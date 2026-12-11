@@ -10,7 +10,7 @@ For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the
 
 **North and units.** Use the simulator compass. All charted courses use grid north, with X east and Z north. Distances are nautical miles (NM), altitude and elevation are feet above the game’s sea level (MSL), airspace floors marked AGL are above local ground, and plate visibility is in statute miles (SM). Print the two enroute sheets at actual size for 1:250,000, or use their graphic scales at any zoom.
 
-**Airport remarks.** Select a runway airport on the [interactive map](https://riscfuture.github.io/bleakrock-charts/) to read its remarks. Airports with nothing to report show none. At Morton and Beggs the same entries appear in a box on the airport diagram. The remarks combine in-game descriptions with surveyed facilities, windsocks and hazards. Wildlife reports come from the game text. Their occurrence in the simulation is unconfirmed. “Thld” means runway threshold.
+**Airport remarks.** Select a runway airport on the [interactive map](https://riscfuture.github.io/bleakrock-charts/) to read its remarks. Airports with nothing to report show none. The remarks combine in-game descriptions with surveyed facilities, windsocks and hazards. Wildlife reports come from the game text. Their occurrence in the simulation is unconfirmed. “Thld” means runway threshold.
 
 ## Reading the enroute sheets
 

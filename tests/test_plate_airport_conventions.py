@@ -226,24 +226,16 @@ def test_plan_shows_hangar_without_player_or_spawn_metadata(tmp_path):
         assert "player" not in text and "spawn" not in text
 
 
-@pytest.mark.parametrize("name", ["Beggs", "Byers", "Morton", "Sparks"])
-def test_airport_plan_boxes_the_same_remarks_as_the_map(tmp_path, name):
+@pytest.mark.parametrize("name", ["Beggs", "Jones", "Morton", "Oakden"])
+def test_airport_plan_leaves_remarks_to_the_supplement(tmp_path, name):
+    # FAA airport diagrams carry no remarks box; remarks stay on the map.
     with render_airport(
         tmp_path / "plan.pdf", airport() | {"name": name}, ground()
     ) as doc:
-        page = doc[0]
-        title = "CAUTION" if name == "Beggs" else "AIRPORT REMARKS"
-        (heading,) = page.search_for(title)
-        boxes = [
-            d["rect"]
-            for d in page.get_drawings()
-            if d["rect"].contains(heading) and d["rect"].height < 60
-        ]
-        (note,) = boxes
-        assert note.y1 < page.search_for("ADDITIONAL RUNWAY INFORMATION")[0].y0
-        assert " ".join(page.get_textbox(note).split()) == " ".join(
-            [title, *airport_remarks(name)]
-        )
+        text = doc[0].get_text()
+        assert "AIRPORT REMARKS" not in text and "CAUTION" not in text
+        for remark in airport_remarks(name):
+            assert remark not in " ".join(text.split())
 
 
 def test_alternate_minimums_use_ceiling_vis(tmp_path):

@@ -4,7 +4,7 @@ The generator evaluates the authored inputs against the local game's facilities 
 
 ## Airport remarks
 
-[Airport remarks](../../src/bleakrock_charts/data/airport_remarks.json) maps a runway airport's game name to an ordered list of short entries. An airport with nothing to report has no entry. The map shows one entry per line on both chart layers. The airport diagram repeats the list in a box on the first sheet only. Beggs uses a caution heading for flight training.
+[Airport remarks](../../src/bleakrock_charts/data/airport_remarks.json) maps a runway airport's game name to an ordered list of short entries. An airport with nothing to report has no entry. The map shows one entry per line on both chart layers. Real FAA airport diagrams carry no remarks box, so the airport diagram does not repeat them.
 
 Use the English `AIRPORT_DESCRIPTIONS` records and the ground survey for the same game build. Check landmarks and wind cones against the runway edges and numbered thresholds. Include only what a Chart Supplement would print: hazards and obstructions, wildlife, services, wind cone locations and flight training. Omit geography, history, traffic counts, airline or cargo routes, and layout the airport diagram already shows, such as hangar, apron and runway intersection locations. Omit game mechanics and player-specific labels. Keep wildlife reports qualified. The [FAA Alaska Chart Supplement](https://aeronav.faa.gov/Upload_313-d/supplements/CS_AK_20250807.pdf#page=171) illustrates the terse airport remarks style. Rebuild the terminal book and [map index](../site.md) together after edits.
 
