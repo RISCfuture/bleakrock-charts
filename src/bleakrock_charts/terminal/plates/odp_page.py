@@ -9,7 +9,7 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from shapely.geometry import LineString, Point, box
 
-from bleakrock_charts.terminal.msa import evaluate_msa, for_chart
+from bleakrock_charts.terminal.msa import evaluate_msa
 from bleakrock_charts.terminal.plates.map import (
     NM,
     Plan,
@@ -474,7 +474,7 @@ def draw_departure(c, a, g, p, page, terrain, msa=None, vcoa=None):
     if msa is None and "msa" not in p:
         origin, reference = msa_reference(a)
         ident, family = reference.rsplit(" ", 1)
-        msa = for_chart(evaluate_msa(terrain, origin, ident, family))
+        msa = evaluate_msa(terrain, origin, ident, family)
     lines = route_lines(p)
     base = 68 + len(lines) * 10 + (24 if p["gradient_ft_nm"] > 200 else 0)
     _map(c, a, g, p, terrain, (L, base, R - L, 497 - base), msa)

@@ -1,10 +1,10 @@
 {
-  "edition": "v1.0.0",
+  "edition": "v1.1.0",
   "game_build": "27120041",
   "pdfs": {
     "Bleakrock-VFR-Sectional.pdf": "cf7eba5cd1b8cd5b01a6a58586f12e0aeea47fadf3e3689eb21c8e2bf382abf6",
     "Bleakrock-IFR-Enroute.pdf": "aaf7a1a0d500e63a663c7a5e4e106433f7c64d3b365a32bc364d0397c4510c09",
-    "Bleakrock-Terminal-Charts.pdf": "ae1f9b515c439b84700fa856deda03cbd7eca449c01e0bb075ec71a40fb4b783"
+    "Bleakrock-Terminal-Charts.pdf": "d31601e7c87ab6733958b5f8788f1741bad2590e50186633442984a0b551e8c8"
   },
   "frame": [
     286.0,
@@ -141,6 +141,29 @@
             "index": "33-1",
             "title": "VOR/DME-A",
             "page": 4
+          }
+        ],
+        "reference_msas": [
+          {
+            "facility": "BS",
+            "radius_nm": 25,
+            "sectors": [
+              {
+                "start_deg": 110,
+                "end_deg": 230,
+                "altitude_ft": 2500
+              },
+              {
+                "start_deg": 230,
+                "end_deg": 320,
+                "altitude_ft": 7600
+              },
+              {
+                "start_deg": 320,
+                "end_deg": 110,
+                "altitude_ft": 18600
+              }
+            ]
           }
         ]
       },
@@ -903,6 +926,29 @@
             "title": "VOR/DME-A",
             "page": 6
           }
+        ],
+        "reference_msas": [
+          {
+            "facility": "MTN",
+            "radius_nm": 25,
+            "sectors": [
+              {
+                "start_deg": 40,
+                "end_deg": 130,
+                "altitude_ft": 18600
+              },
+              {
+                "start_deg": 130,
+                "end_deg": 310,
+                "altitude_ft": 5700
+              },
+              {
+                "start_deg": 310,
+                "end_deg": 40,
+                "altitude_ft": 10000
+              }
+            ]
+          }
         ]
       },
       "navaids": [
@@ -1051,6 +1097,29 @@
             "title": "NDB-B",
             "page": 9
           }
+        ],
+        "reference_msas": [
+          {
+            "facility": "MTN",
+            "radius_nm": 25,
+            "sectors": [
+              {
+                "start_deg": 40,
+                "end_deg": 130,
+                "altitude_ft": 18600
+              },
+              {
+                "start_deg": 130,
+                "end_deg": 310,
+                "altitude_ft": 5700
+              },
+              {
+                "start_deg": 310,
+                "end_deg": 40,
+                "altitude_ft": 10000
+              }
+            ]
+          }
         ]
       },
       "navaids": [
@@ -1196,6 +1265,24 @@
             "index": "16-1",
             "title": "NDB-B",
             "page": 14
+          }
+        ],
+        "reference_msas": [
+          {
+            "facility": "OKN",
+            "radius_nm": 25,
+            "sectors": [
+              {
+                "start_deg": 40,
+                "end_deg": 140,
+                "altitude_ft": 21800
+              },
+              {
+                "start_deg": 140,
+                "end_deg": 40,
+                "altitude_ft": 18600
+              }
+            ]
           }
         ]
       },

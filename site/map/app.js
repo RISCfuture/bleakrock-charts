@@ -166,6 +166,18 @@ function renderAirport(panel, airport) {
     plateOptions(select, airport.plates);
     picker.append(label, select, button("View plate", () => openPlate(airport, select.value), "action"));
     panel.append(picker);
+    for (const msa of airport.reference_msas || []) {
+      const details = element("details");
+      details.className = "msa-reference";
+      details.append(element("summary", msa.radius_nm + " NM MSA · " + msa.facility));
+      const bearing = (deg) => String(deg).padStart(3, "0") + "°";
+      details.append(element("small", "Clockwise grid bearings from " + msa.facility + " · ft MSL"));
+      details.append(facts(msa.sectors.map((s) => [
+        s.end_deg - s.start_deg === 360 ? "All bearings" : bearing(s.start_deg) + "–" + bearing(s.end_deg),
+        intFormat.format(s.altitude_ft)
+      ])));
+      panel.append(details);
+    }
   } else {
     const note = element("small", "No published terminal plates.");
     panel.append(note);

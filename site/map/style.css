@@ -81,6 +81,8 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .plate-picker { border-top: 1px solid var(--faint); margin-top: .4rem; }
 select, input { border: 1px solid var(--rule); border-radius: 4px; background: white; padding: .48rem .35rem; max-width: 100%; }
 .plate-picker select { width: 100%; }
+.msa-reference { border-top: 1px solid var(--faint); margin-top: .65rem; padding-top: .45rem; }
+.msa-reference summary { cursor: pointer; font-weight: 650; }
 .action { background: var(--ink); color: white; border-radius: 4px; padding: .48rem .8rem; font-weight: 650; margin-top: .45rem; }
 .choice-list { list-style: none; padding: 0; margin: .6rem 0 0; }
 .choice-list button, .result-row { width: 100%; display: flex; align-items: center; justify-content: space-between; text-align: left; gap: .75rem; border-top: 1px solid var(--faint); padding: .55rem .12rem; font-weight: 630; }

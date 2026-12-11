@@ -5,7 +5,11 @@ from fractions import Fraction
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 
-from bleakrock_charts.terminal.msa import evaluate_msa, for_chart
+from bleakrock_charts.terminal.msa import (
+    REFERENCE_BUFFER_NM,
+    REFERENCE_RADIUS_NM,
+    evaluate_msa,
+)
 from bleakrock_charts.terminal.plates.airport_page import (
     airport_pages,
     draw_airport_page,
@@ -290,9 +294,19 @@ def build_book(file, data, ground, terrain, apps, deps):
                 )
             key = (tuple(station), ident, family)
             if key not in centers:
-                centers[key] = evaluate_msa(terrain, station, ident, family)
-            p["msa"] = centers[key]
-            msa = for_chart(p["msa"])
+                centers[key] = (
+                    evaluate_msa(terrain, station, ident, family),
+                    evaluate_msa(
+                        terrain,
+                        station,
+                        ident,
+                        family,
+                        radius_nm=REFERENCE_RADIUS_NM,
+                        buffer_nm=REFERENCE_BUFFER_NM,
+                    ),
+                )
+            p["msa"], p["reference_msa"] = centers[key]
+            msa = p["msa"]
             if is_departure:
                 visual = next(
                     (

@@ -256,6 +256,7 @@ def draw_plan_msa(plan, origin, reference, msa, track):
             )
             options.append((score, u, at))
     if options:
+        reference = f"{reference}  {nm:g} NM"
         _, u, at = max(options, key=lambda v: v[0])
         rot = _rotation(np.array([u[1], -u[0]]))
         c.saveState()

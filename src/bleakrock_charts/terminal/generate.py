@@ -70,33 +70,36 @@ def decision_register(path, catalog, approaches, departures, data):
         "",
         "## Minimum safe altitudes",
         "",
-        "The 25 NM sectors below run clockwise on the simulator compass. The first pair of bearings locates the aircraft from the facility. The second pair gives the inbound boundary courses printed on the plates.",
+        "The plates show local 12.5 NM emergency sectors with 2 NM buffers. The 25 NM reference sectors use 4 NM buffers. Both include 1,000 ft of vertical clearance. Bearings run clockwise on the simulator compass.",
         "",
-        "| Facility | Sector from facility | Boundary courses to facility | MSA (ft MSL) |",
-        "|---|---|---|---:|",
+        "| Facility | Radius (NM) | Sector from facility | Boundary courses to facility | MSA (ft MSL) |",
+        "|---|---:|---|---|---:|",
     ]
     seen = set()
     for entry in catalog:
         for procedure in entry["apps"] + entry["graphics"]:
-            msa = procedure.get("msa")
-            if not msa or (msa["facility"], msa["family"]) in seen:
-                continue
-            seen.add((msa["facility"], msa["family"]))
-            for s in msa["sectors"]:
-                start, end = s["start_deg"], s["end_deg"]
-                outbound = (
-                    "All bearings"
-                    if end - start == 360
-                    else f"{start or 360:03d}°–{end or 360:03d}°"
-                )
-                inbound = (
-                    "—"
-                    if end - start == 360
-                    else f"{(start + 180) % 360 or 360:03d}°–{(end + 180) % 360 or 360:03d}°"
-                )
-                report.append(
-                    f"| {msa['facility']} {msa['family']} | {outbound} | {inbound} | {s['altitude_ft']:,} |"
-                )
+            for msa in (procedure["msa"], procedure["reference_msa"]):
+                if (
+                    not msa
+                    or (msa["facility"], msa["family"], msa["radius_nm"]) in seen
+                ):
+                    continue
+                seen.add((msa["facility"], msa["family"], msa["radius_nm"]))
+                for s in msa["sectors"]:
+                    start, end = s["start_deg"], s["end_deg"]
+                    outbound = (
+                        "All bearings"
+                        if end - start == 360
+                        else f"{start or 360:03d}°–{end or 360:03d}°"
+                    )
+                    inbound = (
+                        "—"
+                        if end - start == 360
+                        else f"{(start + 180) % 360 or 360:03d}°–{(end + 180) % 360 or 360:03d}°"
+                    )
+                    report.append(
+                        f"| {msa['facility']} {msa['family']} | {msa['radius_nm']:g} | {outbound} | {inbound} | {s['altitude_ft']:,} |"
+                    )
     report += [
         "",
         "## Runway-end decisions",

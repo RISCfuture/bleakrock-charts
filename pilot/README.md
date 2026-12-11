@@ -31,7 +31,20 @@ The entire island shares one numbering area. The airport sections are alphabetic
 
 **Before departure**, find your runway on the diagram, then read its takeoff minima, departure routing and climb gradient. Textual obstacle departure procedures (ODPs) and visual-climb instructions are on the airport sheets. Oakden’s routing notes continue on 10-9A. A visual climb over the airport requires the printed ceiling, visibility and radius until the stated altitude. Check which runway ends have an assessed instrument departure. [Runway-by-runway terminal register](References/Bleakrock-terminal-register.md)
 
-**Before the approach**, get current local QNH from the airport weather report in the game and set the altimeter. All six approaches have **daytime Category A circling minima**. Read the minimum descent altitude (MDA) and visibility from the circle-to-land row. The parenthesized height is above the airport. Brief the missed approach and tune or preset the receiver it requires. On Morton’s NDB-B, for example, Boyce 506 kHz identifies the final approach fix. After crossing Boyce inbound, tune Morton 421 kHz. The missed approach uses Morton VOR/DME 114.50 MHz. The 25 NM minimum safe altitude (MSA) provides emergency terrain clearance around the named station. Use the segment altitudes to fly the published procedure.
+**Before the approach**, get current local QNH from the airport weather report in the game and set the altimeter. All six approaches have **daytime Category A circling minima**. Read the minimum descent altitude (MDA) and visibility from the circle-to-land row. The parenthesized height is above the airport. Brief the missed approach and tune or preset the receiver it requires. On Morton’s NDB-B, for example, Boyce 506 kHz identifies the final approach fix. After crossing Boyce inbound, tune Morton 421 kHz. The missed approach uses Morton VOR/DME 114.50 MHz. Use the segment and holding altitudes to fly the published procedure.
+
+**Emergency sector altitudes.** On all approaches and graphical departures the MSA applies within **12.5 NM** of the station printed on the plate. This local radius is a Deadstick convention. Beyond 12.5 NM, use the **25 NM** column below for emergency terrain clearance within that distance. Both radii use 1,000 ft of vertical clearance. The Beggs and Morton VOR/DME-A initial fixes and missed holds extend outside the local circle. Jones uses MTN. Bearings run clockwise **from** the station, referenced to game-grid north.
+
+| Station | Sector | Within 12.5 NM (ft MSL) | Within 25 NM (ft MSL) |
+|---|---|---:|---:|
+| BS | 110°–230° | 2,500 | 2,500 |
+| BS | 230°–320° | 7,100 | 7,600 |
+| BS | 320°–110° | 11,000 | 18,600 |
+| MTN | 040°–130° | 7,100 | 18,600 |
+| MTN | 130°–310° | 3,400 | 5,700 |
+| MTN | 310°–040° | 5,000 | 10,000 |
+| OKN | 040°–140° | 21,800 | 21,800 |
+| OKN | 140°–040° | 9,000 | 18,600 |
 
 ## Sources and survey
 

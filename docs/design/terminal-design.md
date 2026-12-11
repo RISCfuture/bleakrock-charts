@@ -18,15 +18,9 @@ The graphic titles are MORTON 1 DEPARTURE at Beggs (`MTN1.MTN`) and OAKDEN 1 DEP
 
 ### Minimum safe altitudes
 
-The simulator uses the local BS and OKN VORs as the geographic references on the Beggs and Oakden graphic departures and VOR/DME approaches. Each NDB approach centers its MSA on the local NDB. At Oakden the VOR and NDB occupy the same surveyed position and yield the same three sectors. Sector boundaries follow the game compass. The airport register lists both the clockwise bearings from each station and the reciprocal courses toward it printed beside the boundary arrows. Each altitude appears inside its geographic sector. The common MTN altitude also serves the Jones approach based on that facility. [Jeppesen to-scale departure legend, page 69](https://recursosdeaviacion.com/wp-content/uploads/2020/05/introduction-to-jeppesen-navigation-charts.pdf#page=69) · [Jeppesen approach legend, page 77](https://recursosdeaviacion.com/wp-content/uploads/2020/05/introduction-to-jeppesen-navigation-charts.pdf#page=77)
+Each plate centers its local MSA on the procedure facility. Jones uses the Morton VOR. The Morton and Oakden NDB approaches share their respective co-located VOR sectors. The spoke labels show inbound courses, and the guide and atlas give clockwise grid bearings from the facility. [Jeppesen departure and approach legends, pp. 69 and 77](https://recursosdeaviacion.com/wp-content/uploads/2020/05/introduction-to-jeppesen-navigation-charts.pdf#page=69)
 
-The 25 NM MSA calculation covers an additional 4 NM beyond the perimeter and 4 NM across each spoke into adjacent sectors. All sectors include the 4 NM disk around the station. The evaluator uses full terrain-cell maxima and stock obstruction tops, adds 1,000 ft and rounds upward to a whole hundred. Sector widths are at least 90°. Adjacent sectors within 300 ft are combined at the higher altitude. The two coastal layouts were selected by testing boundary directions at 5° intervals and checking the chosen sectors against buffered polygons. The terminal data records the controlling cell and its height for every sector. [FAA Order 8260.3G, § 2-3-2](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=45)
-
-| Facility | Clockwise sectors, grid bearings **from** the VOR | MSA in matching order (ft MSL) |
-|---|---|---|
-| BS | 110°–230°, 230°–320°, 320°–110° | 2,500 / 7,600 / 18,600 |
-| OKN | 090°–180°, 180°–350°, 350°–090° | 18,600 / 8,700 / 21,800 |
-| MTN | All bearings | 18,600 |
+For island gameplay the plate radius is 12.5 NM with 2 NM perimeter and spoke buffers. The pilot guide, terminal register and atlas airport popovers also give the independently evaluated 25 NM reference with 4 NM buffers. Both evaluations retain terrain-cell maxima, surveyed stock obstruction tops, a common buffer disk at the station, 1,000 ft clearance and upward rounding to the hundred. Sectors are at least 90° wide. Adjacent sectors within 300 ft merge at the higher altitude. The procedure JSON records each controlling cell. [Pilot guide and sector values](../../pilot/README.md) · [FAA baseline, Order 8260.3G §2-3-2](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=45)
 
 ### Approach plates
 

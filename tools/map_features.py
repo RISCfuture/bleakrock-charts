@@ -337,6 +337,25 @@ def generate(data_path, charts, edition):
         plates = plate_index(procedures, document, register)
     projection = chart_map(data, airspace)
     groups = feature_groups(data, airspace, plates, register, projection)
+    airports = {g["airport"]["ident"]: g["airport"] for g in groups if g["airport"]}
+    for entry in procedures["airports"]:
+        references = []
+        for procedure in entry["approaches"] + entry["departures"]:
+            msa = procedure.get("reference_msa")
+            if not msa:
+                continue
+            reference = {
+                "facility": msa["facility"],
+                "radius_nm": msa["radius_nm"],
+                "sectors": [
+                    {k: sector[k] for k in ("start_deg", "end_deg", "altitude_ft")}
+                    for sector in msa["sectors"]
+                ],
+            }
+            if reference not in references:
+                references.append(reference)
+        if references:
+            airports[entry["ident"]]["reference_msas"] = references
     vfr, ifr = [
         sheet_frame(charts / name, projection, groups, layer)
         for name, layer in zip(SHEETS, ("vfr", "ifr"), strict=True)

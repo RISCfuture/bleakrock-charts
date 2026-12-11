@@ -7,8 +7,10 @@ import numpy as np
 from bleakrock_charts.data.catalog import TERMINAL
 from bleakrock_charts.terminal.terrain import NM
 
-RADIUS_NM = 25
-BUFFER_NM = 4
+LOCAL_RADIUS_NM = 12.5
+LOCAL_BUFFER_NM = 2
+REFERENCE_RADIUS_NM = 25
+REFERENCE_BUFFER_NM = 4
 ROC_FT = 1000
 
 
@@ -36,15 +38,23 @@ def merge_similar(sectors):
     return sorted(sectors, key=lambda s: s["start_deg"])
 
 
-def evaluate_msa(terrain, origin, ident, family):
+def evaluate_msa(
+    terrain,
+    origin,
+    ident,
+    family,
+    *,
+    radius_nm=LOCAL_RADIUS_NM,
+    buffer_nm=LOCAL_BUFFER_NM,
+):
     """Evaluate full cells in the nominal sector, outer ring and side strips.
 
     The distance to an outward ray is perpendicular distance ahead of the
     station and distance to the station behind it. Extend each side strip to
-    the 29 NM limit. The cell half-diagonal protects cells grazed by a boundary.
+    the buffered outer limit. The cell half-diagonal protects cells grazed by a boundary.
     """
     cx, cz = origin
-    outer = (RADIUS_NM + BUFFER_NM) * NM + terrain.margin
+    outer = (radius_nm + buffer_nm) * NM + terrain.margin
     x, z, _, tops, _ = terrain.window((cx - outer, cz - outer, cx + outer, cz + outer))
     dx, dz = x - cx, z - cz
     iz, ix = np.nonzero(dx * dx + dz * dz <= outer * outer)
@@ -58,7 +68,7 @@ def evaluate_msa(terrain, origin, ident, family):
         else ()
     )
     bearings = np.degrees(np.arctan2(dx, dz)) % 360 if bounds else None
-    side = BUFFER_NM * NM + terrain.margin
+    side = buffer_nm * NM + terrain.margin
     center_disk = dx * dx + dz * dz <= side * side
     buffers = {}
     for angle in bounds:
@@ -98,16 +108,10 @@ def evaluate_msa(terrain, origin, ident, family):
         "family": family,
         "x": cx,
         "z": cz,
-        "radius_nm": RADIUS_NM,
-        "outer_buffer_nm": BUFFER_NM,
-        "side_buffer_nm": BUFFER_NM,
+        "radius_nm": radius_nm,
+        "outer_buffer_nm": buffer_nm,
+        "side_buffer_nm": buffer_nm,
         "clearance_ft": ROC_FT,
         "bearings": "Clockwise grid bearings FROM the facility",
         "sectors": merge_similar(sectors),
     }
-
-
-def for_chart(msa):
-    if msa and len(msa["sectors"]) == 1:
-        return msa["sectors"][0]["altitude_ft"]
-    return msa
