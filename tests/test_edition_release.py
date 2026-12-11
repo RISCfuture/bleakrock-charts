@@ -97,7 +97,7 @@ def enroute_cache(directory):
 def test_enroute_sets_the_edition_for_renderers_and_outputs(tmp_path, monkeypatch):
     rendered = []
 
-    def render(kind, data, elev, basemap, file, *rest):
+    def render(kind, data, elev, basemap, file, *rest, maxima=None):
         rendered.append((kind, data["edition"]))
         file.write_bytes(b"%PDF")
         return []

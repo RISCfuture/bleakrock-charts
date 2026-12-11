@@ -149,7 +149,7 @@ def write_register(path, legs, build):
     rows += [
         "## Directional crossing and turn limits",
         "",
-        "MCA is the minimum crossing altitude at the fix for that transition. MTA is a minimum turning altitude for that direction, published wherever the turn assessment needs more than the outbound MEA. A descent toward a lower outbound MEA may begin at the fix, so the higher inbound MEA never substitutes for an MTA. A dash under MCA means the inbound MEA covers the crossing. A dash under MTA means the outbound MEA covers the turn. The same figure is never given as both an MCA and an MTA. N/E marks an unavailable transition. On a dogleg the MEA includes reception of both radials throughout the changeover-fix displacement area.",
+        "MCA is the minimum crossing altitude at the fix for that transition. MTA is a minimum turning altitude for that direction, published wherever the turn assessment needs more than the outbound MEA. A descent toward a lower outbound MEA may begin at the fix, so the higher inbound MEA never substitutes for an MTA. A dash under MCA means the inbound MEA covers the crossing. A dash under MTA means the outbound MEA covers the turn. The same figure is never given as both an MCA and an MTA. N/E marks an unavailable transition. On a dogleg the MEA includes reception of both radials throughout the changeover-fix displacement area. The chart prints each MCA in the FAA form of route, altitude and grid direction of flight (V15 8700NE), giving the highest value below for that route and direction, and each MTA as inbound route and direction to outbound route and direction (V11 S to V15 NE 9600).",
         "",
     ]
     movements = []

@@ -7,7 +7,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from shapely import affinity
 from shapely.geometry import LineString, Point
-from shapely.ops import unary_union
+from shapely.ops import linemerge, unary_union
 
 from bleakrock_charts.cartography.drawing import (
     BLUE,
@@ -21,11 +21,188 @@ from bleakrock_charts.cartography.drawing import (
     stroke,
     text,
 )
-from bleakrock_charts.frequencies import mhz
+from bleakrock_charts.frequencies import dme_channel, mhz
 
 FT_PER_M = 1 / 0.3048
 APT_RADIUS = 4.5
 FREQ_SIZE = 6.5
+
+# Class E overprint, shared by the map and its legend. IAC 2 Appendix 7 (A-27):
+# .020" surface-area line and a .1875" vignette for 700 ft and 1,200 ft floors.
+SURFACE_LINE = MAGENTA
+SURFACE_WIDTH = 0.020 * 72
+SURFACE_DASH = (5.2, 3.2)
+FLOOR_700_TINT = "#bb4c90"
+FLOOR_1200_TINT = "#467ca9"
+VIGNETTE_WIDTH = 0.1875 * 72
+VIGNETTE_STEPS = 15
+VIGNETTE_ALPHA = 0.51
+CLASS_G_SIZE = 7.5
+
+
+def vignette_alpha(step):
+    """Opacity of one vignette ring, strongest at the higher-floor edge."""
+    return VIGNETTE_ALPHA * (1 - step / VIGNETTE_STEPS) ** 1.15
+
+
+def vignette_strip(c, x, y, width, color, up=True):
+    """Legend sample: the map vignette with its strong edge at the bottom."""
+    step = VIGNETTE_WIDTH / VIGNETTE_STEPS
+    for i in range(VIGNETTE_STEPS):
+        c.saveState()
+        fill(c, color)
+        c.setFillAlpha(vignette_alpha(i))
+        c.rect(x, y + (i if up else -i - 1) * step, width, step, fill=1, stroke=0)
+        c.restoreState()
+
+
+def class_g_type(c, x, y, size=CLASS_G_SIZE):
+    """ "CLASS G" in blue condensed bold capitals, centred on (x, y)."""
+    c.saveState()
+    c.translate(x, y - size * 0.36)
+    c.scale(0.82, 1)
+    text(c, 0, 0, "CLASS G", size, BLUE, "Helvetica-Bold", "center", 0.9)
+    c.restoreState()
+
+
+# Obstructions: IAC 2 §3.9.8.6 and Appendix 9 (A-38); CUG p. 33. A blue
+# inverted V with a dot on the true position between its feet. Top MSL in
+# 6.5 pt italic, AGL in parentheses below it in 7 pt upright medium type.
+OBSTRUCTION_INK = BLUE
+OBSTRUCTION_HEIGHT = 6.0
+OBSTRUCTION_HALF_BASE = 2.1
+OBSTRUCTION_STROKE = 0.75
+OBSTRUCTION_DOT = 0.62
+OBSTRUCTION_MSL = (6.5, "Helvetica-Oblique")
+OBSTRUCTION_AGL = (7.0, "Helvetica")
+OBSTRUCTION_MIN_AGL_FT = 200
+
+
+def obstruction_symbol(c, x, y, ink=OBSTRUCTION_INK):
+    """Conventional (under 1,000 ft AGL) obstruction; (x, y) is the base dot."""
+    c.saveState()
+    stroke(c, ink, OBSTRUCTION_STROKE)
+    c.setLineJoin(0)
+    c.setLineCap(0)
+    p = c.beginPath()
+    p.moveTo(x - OBSTRUCTION_HALF_BASE, y)
+    p.lineTo(x, y + OBSTRUCTION_HEIGHT)
+    p.lineTo(x + OBSTRUCTION_HALF_BASE, y)
+    c.drawPath(p, stroke=1, fill=0)
+    fill(c, ink)
+    c.circle(x, y, OBSTRUCTION_DOT, stroke=0, fill=1)
+    c.restoreState()
+
+
+def charted_obstructions(towers):
+    """Built stock structures more than 200 ft above their base, as charted."""
+    return [
+        ob
+        for ob in towers
+        if ob.get("built_stock")
+        and ob.get("height_above_base_m", 0) * FT_PER_M > OBSTRUCTION_MIN_AGL_FT
+    ]
+
+
+def obstruction_rows(ob):
+    msl = str(math.ceil(ob["top_elevation_m"] * FT_PER_M))
+    agl = f"({math.ceil(ob['height_above_base_m'] * FT_PER_M)})"
+    return [
+        (msl, OBSTRUCTION_MSL[0], OBSTRUCTION_INK, OBSTRUCTION_MSL[1]),
+        (agl, OBSTRUCTION_AGL[0], OBSTRUCTION_INK, OBSTRUCTION_AGL[1]),
+    ]
+
+
+def displaced_position(x, y, footprints, used=(), clearance=3.0):
+    """Keep a point symbol clear of airport artwork (IAC 2 §3.9.1).
+
+    ``footprints`` are (x, y, radius) circles around airport ink. A symbol whose
+    true position falls inside one moves radially out to just beyond it,
+    preferring its own bearing from the field and then the NE quadrant,
+    counterclockwise, avoiding occupied boxes. Returns the drawn position and the
+    footprint it was displaced from (None when it stays at its true position).
+    """
+    for fx, fy, r in footprints:
+        dist = math.hypot(x - fx, y - fy)
+        if dist >= r + clearance:
+            continue
+        own = math.degrees(math.atan2(y - fy, x - fx)) if dist > 0.3 else 45
+        reach = r + clearance + OBSTRUCTION_DOT
+        best = None
+        for turn in (0, 45, 90, 135, 180, 225, 270, 315):
+            a = math.radians(own + turn)
+            px, py = fx + reach * math.cos(a), fy + reach * math.sin(a)
+            box = (
+                px - OBSTRUCTION_HALF_BASE - 0.6,
+                py - 0.8,
+                px + OBSTRUCTION_HALF_BASE + 0.6,
+                py + OBSTRUCTION_HEIGHT + 0.5,
+            )
+            hits = sum(
+                1
+                for b in used
+                if box[0] < b[2] and box[2] > b[0] and box[1] < b[3] and box[3] > b[1]
+            )
+            hits += any(
+                math.hypot(px - ox, py - oy) < orr + clearance
+                for ox, oy, orr in footprints
+                if (ox, oy) != (fx, fy)
+            )
+            if best is None or hits < best[0]:
+                best = hits, px, py
+            if not hits:
+                break
+        return best[1], best[2], (fx, fy, r)
+    return x, y, None
+
+
+def draw_obstructions(c, mp, towers, labels):
+    """Draw charted obstructions above the airport artwork, displacing any
+    that the airport symbol would hide, with a dotted blue leader."""
+    placed = []
+    for ob in charted_obstructions(towers):
+        tx, ty = mp.point(ob["x"], ob["z"])
+        x, y, moved = displaced_position(tx, ty, labels.facilities, labels.used)
+        if moved:
+            fx, fy, r = moved
+            dist = math.hypot(x - fx, y - fy)
+            ux, uy = (x - fx) / dist, (y - fy) / dist
+            c.saveState()
+            c.setDash(0.65, 1.2)
+            line(
+                c,
+                fx + (r + 0.8) * ux,
+                fy + (r + 0.8) * uy,
+                x - OBSTRUCTION_DOT * 1.6 * ux,
+                y - OBSTRUCTION_DOT * 1.6 * uy,
+                OBSTRUCTION_INK,
+                0.45,
+            )
+            c.restoreState()
+        obstruction_symbol(c, x, y)
+        labels.used.append(
+            (
+                x - OBSTRUCTION_HALF_BASE - 0.5,
+                y - 0.9,
+                x + OBSTRUCTION_HALF_BASE + 0.5,
+                y + OBSTRUCTION_HEIGHT + 0.5,
+            )
+        )
+        labels.items.append(
+            Label(
+                x + 1.5,
+                y + OBSTRUCTION_HEIGHT / 2,
+                obstruction_rows(ob),
+                priority=90,
+                gap=2.2,
+                pad=0.4,
+                nearby_offsets=(0, 3, 7, 12),
+                leader=False,
+                required=True,
+            )
+        )
+        placed.append((x, y, moved is not None))
+    return placed
 
 
 def _runway_shape(site):
@@ -203,6 +380,38 @@ def _formatted_frequency(value):
     return mhz(value)
 
 
+# The type breaks the top rule. Its baseline sits 2.33 pt below the rule; the
+# name's capitals start a full 2.6 pt below that baseline (IAC 2 §3.9.3.7).
+NAV_TITLE_DROP = 2.33
+NAV_NAME_DROP = 10.3
+NAV_BOX_HEIGHT = 23.8
+
+
+def sectional_vor_type(kind):
+    """Sectional plates print the facility type as the FAA does: VOR-DME."""
+    return (kind or "VOR").replace("VOR/DME", "VOR-DME")
+
+
+def channel_text(frequency):
+    """ "Ch 92" for an X channel, "Ch 74(Y)" for a Y channel."""
+    ch = dme_channel(frequency)
+    return f"Ch {ch[:-1]}(Y)" if ch.endswith("Y") else f"Ch {ch}"
+
+
+# Airport lighting (CUG p. 15; IAC 2 Appendix 5): "L" is lighting from sunset
+# to sunrise; "*L" means lighting limitations exist. Deadstick switches its
+# runway-edge lights on automatically each night (and in fog), so stock
+# lighting is "L".
+LIGHTS_DUSK_TO_DAWN = "L"
+LIGHTS_LIMITED = "*L"
+
+
+def lighting_code(site):
+    if not site.get("runway_lighting"):
+        return "–"
+    return LIGHTS_LIMITED if site.get("lighting_limitations") else LIGHTS_DUSK_TO_DAWN
+
+
 class _NavLabel(Label):
     facility = True
 
@@ -212,7 +421,7 @@ class _NavLabel(Label):
         self.code = morse_rows(site["ident"])
         self.ink = BLUE if site.get("vor") else MAGENTA
         self.type_title = (
-            site.get("charted_vor_kind", site.get("vor_kind", "VOR"))
+            sectional_vor_type(site.get("charted_vor_kind", site.get("vor_kind")))
             if site.get("vor")
             else ""
         )
@@ -225,6 +434,12 @@ class _NavLabel(Label):
             self.fragments.append(
                 (_formatted_frequency(site["vor"]), BLUE, "Helvetica-Bold", True)
             )
+            if site.get("dme_available"):
+                # IAC 2 §3.9.3.2: name, frequency, channel, identifier, Morse.
+                # A DME channel is never underlined (§3.9.3.5).
+                self.fragments.append(
+                    (channel_text(site["vor"]), BLUE, "Helvetica", False)
+                )
         self.fragments.append((site["ident"], self.ink, "Helvetica", False))
         self.row_width = sum(
             stringWidth(s, f, FREQ_SIZE) * (0.84 if under else 1) + 2.6
@@ -241,7 +456,10 @@ class _NavLabel(Label):
         )
 
     def dimensions(self):
-        return max(self.row_width, stringWidth(self.name, "Helvetica", 6.5)) + 5.5, 21.6
+        width = max(self.row_width, stringWidth(self.name, "Helvetica", 6.5))
+        if self.type_title:
+            width = max(width, stringWidth(self.type_title, "Helvetica", 6.5) + 8)
+        return width + 5.5, NAV_BOX_HEIGHT if self.type_title else 21.6
 
     def paint(self, c, x, y, w, h):
         # Reserve actual coordinate space for the broken top border. No white mask.
@@ -263,7 +481,7 @@ class _NavLabel(Label):
             text(
                 c,
                 center,
-                top - 2.33,
+                top - NAV_TITLE_DROP,
                 self.type_title,
                 6.5,
                 self.ink,
@@ -285,7 +503,7 @@ class _NavLabel(Label):
         text(
             c,
             center,
-            top - 8.1,
+            top - (NAV_NAME_DROP if self.type_title else 8.1),
             self.name,
             6.5,
             self.ink,
@@ -330,7 +548,7 @@ class _AirportLabel(Label):
         alt = f"minus {abs(elev)}" if elev < 0 else str(elev) if elev else "00"
         longest = max((r["length_m"] for r in site["runways"]), default=0)
         length = str(math.floor((longest * FT_PER_M + 30) / 100)) if longest else "–"
-        lights = "*L" if site.get("runway_lighting") else "–"
+        lights = lighting_code(site)
         self.parts = [
             (alt, 5.5, "Helvetica-Oblique"),
             (lights, 6.5, "Helvetica"),
@@ -434,3 +652,100 @@ def draw_vfr_facilities(c, mp, airports, labels, base):
         if site.get("vor") or site.get("ndb"):
             labels.items.append(_NavLabel(x, y, site))
     return clip
+
+
+def class_g_runs(low, high, min_length):
+    """Parts of the 700 ft area's edge that laterally abut Class G.
+
+    IAC 2 §3.9.4.4.2: outside a 700 ft AGL area that is not covered by the
+    1,200 ft area, the airspace below 14,500 ft MSL is uncontrolled. Returns
+    LineStrings (world metres) at least ``min_length`` long.
+    """
+    if low.is_empty:
+        return []
+    edge = low.boundary
+    if not high.is_empty:
+        # A small tolerance keeps coincident boundaries from leaving slivers.
+        edge = edge.difference(high.buffer(1.0))
+    if edge.is_empty:
+        return []
+    edge = linemerge(edge) if edge.geom_type == "MultiLineString" else edge
+    parts = edge.geoms if hasattr(edge, "geoms") else [edge]
+    return [
+        part
+        for part in parts
+        if part.geom_type == "LineString" and part.length >= min_length
+    ]
+
+
+def class_g_anchors(run, low, spacing):
+    """Candidate (x, z, nx, nz) points on one abutting run, with the outward
+    normal; evenly spaced notes, each with nearby alternatives."""
+    count = max(1, round(run.length / spacing))
+    out = []
+    for k in range(count):
+        base = (k + 0.5) / count
+        options = []
+        for shift in (0, -0.12, 0.12, -0.24, 0.24):
+            f = min(0.95, max(0.05, base + shift / count))
+            d = f * run.length
+            p = run.interpolate(d)
+            a = run.interpolate(max(0, d - 40))
+            b = run.interpolate(min(run.length, d + 40))
+            tx, tz = b.x - a.x, b.y - a.y
+            norm = math.hypot(tx, tz) or 1
+            nx, nz = -tz / norm, tx / norm
+            if low.contains(Point(p.x + nx * 25, p.y + nz * 25)):
+                nx, nz = -nx, -nz
+            options.append((p.x, p.y, nx, nz))
+        out.append(options)
+    return out
+
+
+def draw_class_g_notes(c, mp, low, high, labels, spacing_nm=20, min_nm=2):
+    """Place "CLASS G" just outside each abutting part of a 700 ft area."""
+    nm = 1852.0
+    w = stringWidth("CLASS G", "Helvetica-Bold", CLASS_G_SIZE) * 0.82
+    h = CLASS_G_SIZE * 0.72
+    placed = []
+    for run in class_g_runs(low, high, min_nm * nm):
+        for options in class_g_anchors(run, low, spacing_nm * nm):
+            best = None
+            for x, z, nx, nz in options:
+                px, py = mp.point(x, z)
+                # Clear the boundary by the projected half-size plus 2.5 pt.
+                off = abs(nx) * w / 2 + abs(nz) * h / 2 + 2.5
+                cx, cy = px + nx * off, py + nz * off
+                box = (
+                    cx - w / 2 - 0.8,
+                    cy - h / 2 - 0.8,
+                    cx + w / 2 + 0.8,
+                    cy + h / 2 + 0.8,
+                )
+                if (
+                    box[0] < mp.left
+                    or box[1] < mp.bottom
+                    or box[2] > mp.right
+                    or box[3] > mp.top
+                ):
+                    continue
+                area = sum(
+                    (min(box[2], b[2]) - max(box[0], b[0]))
+                    * (min(box[3], b[3]) - max(box[1], b[1]))
+                    for b in labels.used
+                    if box[0] < b[2]
+                    and box[2] > b[0]
+                    and box[1] < b[3]
+                    and box[3] > b[1]
+                )
+                if best is None or area < best[0]:
+                    best = area, cx, cy, box
+                if not area:
+                    break
+            if best is None:
+                continue
+            _, cx, cy, box = best
+            class_g_type(c, cx, cy)
+            labels.used.append(box)
+            placed.append((cx, cy))
+    return placed

@@ -62,9 +62,9 @@ def run(args):
     with np.load(cache / "terrain.npz", allow_pickle=False) as npz:
         elev = npz["elevation"]
         native_peaks = "max_elevation" in npz
-        route_heights = (
-            npz["max_elevation"] if native_peaks and not args.source_only else elev
-        )
+        # Native closed-cell maxima give sectional spot heights and MEFs.
+        maxima = npz["max_elevation"] if native_peaks else None
+        route_heights = maxima if native_peaks and not args.source_only else elev
     with Image.open(cache / "island.png") as im:
         basemap = im.convert("RGB")
     if args.source_only:
@@ -86,7 +86,15 @@ def run(args):
             )
             print(f"Drawing {file.name} ...", flush=True)
             toponyms = render_chart(
-                kind, data, elev, basemap, file, design, not args.source_only, args.dpi
+                kind,
+                data,
+                elev,
+                basemap,
+                file,
+                design,
+                not args.source_only,
+                args.dpi,
+                maxima=maxima,
             )
             if kind == "vfr":
                 with (tmp / (stem + "geographic-names.csv")).open(
