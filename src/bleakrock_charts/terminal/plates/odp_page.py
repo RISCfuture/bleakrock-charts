@@ -247,24 +247,17 @@ def _msa(plan, a, track, value):
 
 
 def _obstacles(plan, p, track):
-    obs = p.get("low_close_in", [])
-    if not obs:
+    # Order 8260.46K §2-1-1.l(3): chart takeoff obstacle notes for graphic ODPs,
+    # low, close-in and takeoff minimums obstacles as separate notes.
+    notes = p.get("obstacle_notes", [])
+    if not notes:
         return
     c = plan.c
     left_edge, b, _, _ = plan.rect
-    width = 120
+    width = 150
     lines = []
-    for i, o in enumerate(obs):
-        where = {
-            "center": "near centerline",
-            "left": "left of centerline",
-            "right": "right of centerline",
-        }[o["side"]]
-        txt = (
-            (f"Rwy {p['runway']}: " if i == 0 else "")
-            + f"Terrain/obstacles {where}, {feet(o['nearest_distance_ft'])}–{feet(o['farthest_distance_ft'])} from DER, up to {feet(o['highest_top_ft'])} MSL."
-        )
-        lines += simpleSplit(txt, REGULAR, 6.3, width - 7)
+    for note in notes:
+        lines += simpleSplit(note, REGULAR, 6.1, width - 7)
     height = 13 + 7 * len(lines)
     x, y = _place(
         plan,
@@ -274,9 +267,9 @@ def _obstacles(plan, p, track):
         track,
     )
     _whitebox(c, x, y, width, height)
-    ink(c, x + 4, y + height - 8, "TAKE-OFF OBSTACLE NOTES", 6.7, BOLD)
+    ink(c, x + 4, y + height - 8, "TAKEOFF OBSTACLE NOTES", 6.7, BOLD)
     for i, line in enumerate(lines):
-        ink(c, x + 4, y + height - 16 - i * 7, line, 6.3)
+        ink(c, x + 4, y + height - 16 - i * 7, line, 6.1)
 
 
 def _map(c, a, g, p, terrain, rect, msa):
@@ -380,18 +373,32 @@ def _brief(c, a, p):
     ink(c, x + 6, 555.5, equipment + " required.", 7.8)
 
 
+def minimums_text(p, vcoa=None):
+    """Takeoff minimums in the 8260.46K §2-1-3 form, VCOA option included."""
+    stored = p.get("takeoff_minimums", {}).get(p["runway"])
+    if stored:
+        return f"RWY {p['runway']}: {stored}"
+    grad = p["gradient_ft_nm"]
+    phrase = "STANDARD"
+    if grad > 200:
+        phrase += f" WITH MINIMUM CLIMB OF {grad} FT/NM TO {p['gradient_until_ft']}"
+    if vcoa:
+        v = vcoa["vcoa"]
+        phrase += f", OR {v['ceiling_agl_ft']}-{v['visibility_sm']} FOR VCOA"
+    return f"RWY {p['runway']}: {phrase}."
+
+
+def minimums_lines(p, vcoa=None):
+    return simpleSplit(minimums_text(p, vcoa), REGULAR, 7.6, R - L)
+
+
 def _gradient(c, p, y, vcoa):
     grad = p["gradient_ft_nm"]
     ink(c, L, y, "TAKE-OFF MINIMUMS", 7.7, BOLD)
-    phrase = f"RWY {p['runway']}: Standard"
-    if grad > 200:
-        phrase += f" with minimum climb of {grad}′/NM to " + feet(
-            p["gradient_until_ft"]
-        )
-    if vcoa:
-        v = vcoa["vcoa"]
-        phrase += f" or {v['ceiling_agl_ft']}–{v['visibility_sm']} for VCOA (see airport chart)"
-    ink(c, L, y - 10, phrase + ".", 7.6)
+    lines = minimums_lines(p, vcoa)
+    for i, line in enumerate(lines):
+        ink(c, L, y - 10 - 9.5 * i, line, 7.6)
+    y -= 9.5 * (len(lines) - 1)
     top = y - 14
     if grad <= 200:
         return top
@@ -419,10 +426,13 @@ def _gradient(c, p, y, vcoa):
     return top - 24
 
 
-def route_lines(p):
+def route_lines(p, vcoa=None):
     # The computed route is authoritative, including any DME turn or climb in hold.
     # The separate performance panel already gives the gradient and its upper limit.
-    narrative = " ".join(p["instructions"])
+    # 8260.46K §2-1-3.e(3)(b): VCOA instructions belong in the route description.
+    narrative = f"TAKEOFF RWY {p['runway']}: " + " ".join(p["instructions"])
+    if vcoa and p["runway"] in vcoa.get("runways", [p["runway"]]):
+        narrative += "  " + " ".join(vcoa["instructions"])
     narrative = re.sub(
         r"Maintain at least [0-9,]+ ft/NM to [0-9,]+ ft MSL\.\s*", "", narrative
     )
@@ -476,8 +486,13 @@ def draw_departure(c, a, g, p, page, terrain, msa=None, vcoa=None):
         origin, reference = msa_reference(a)
         ident, family = reference.rsplit(" ", 1)
         msa = evaluate_msa(terrain, origin, ident, family)
-    lines = route_lines(p)
-    base = 68 + len(lines) * 10 + (24 if p["gradient_ft_nm"] > 200 else 0)
+    lines = route_lines(p, vcoa)
+    base = (
+        68
+        + len(lines) * 10
+        + (24 if p["gradient_ft_nm"] > 200 else 0)
+        + 9.5 * (len(minimums_lines(p, vcoa)) - 1)
+    )
     _map(c, a, g, p, terrain, (L, base, R - L, 497 - base), msa)
     y = _gradient(c, p, base - 11, vcoa)
     _route(c, lines, y - 6)

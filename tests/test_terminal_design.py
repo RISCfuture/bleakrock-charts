@@ -263,8 +263,10 @@ def test_initial_climb_low_obstacle_keeps_standard_gradient(tmp_path):
 
 def test_published_gradient_floor_rounding_and_cap():
     assert published_gradient(150) == 200
-    assert published_gradient(201) == 205
-    assert published_gradient(150, 333, 290) == 335
+    # Order 8260.3G Formula 3-5-4 example: 355.8 rounds up to 356 ft/NM.
+    assert published_gradient(200.2) == 201
+    assert published_gradient(355.8) == 356
+    assert published_gradient(150, 333, 290) == 333
     assert published_gradient(MAX_CG) == 500
     assert published_gradient(MAX_CG + 1) is None
 

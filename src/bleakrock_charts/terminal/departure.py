@@ -2,6 +2,7 @@
 
 import math
 from collections import Counter
+from fractions import Fraction
 
 import numpy as np
 from shapely import intersects_xy
@@ -14,6 +15,15 @@ FT = 1 / 0.3048
 MAX_CG = 500
 TURN_KIAS = 120
 SPLAY = math.tan(math.radians(15))
+# 40:1 OCS rise per NM (Order 8260.3G Formulas 13-1-4/13-1-7, d/s with s = 40).
+# §2-1-4.b derives the slope from a 152-ft rounded rise; the surface itself is
+# exactly 40:1, i.e. 1852 m / 40 = 151.9 ft/NM, and 303.8 ft at the 2-NM ICAE.
+OCS_FT_NM = NM * FT / 40
+ICAE_FT = 303.8
+CROSSING_CENTERLINE_FT = 100
+# Next-higher reportable surface visibilities, 1 to 3 SM (§3-5-2.a(2)).
+REPORTABLE_SM = (1, 1.125, 1.25, 1.375, 1.5, 1.625, 1.75, 1.875, 2, 2.25, 2.5, 2.75, 3)
+SM = 1609.344
 
 
 def _ceil100(value):
@@ -53,8 +63,47 @@ def _ica_area(end):
     return p, u, n, finish, poly
 
 
-def _initial(end, terrain):
-    """Current §13-1-4a section 1/2 surfaces; evaluate closed native cell maxima."""
+def _sides(cross, margin):
+    """8260.46K §2-1-3.c(2)(f): within ±100 ft of the extended RCL is crossing."""
+    return np.where(
+        np.abs(cross) - margin <= CROSSING_CENTERLINE_FT / FT,
+        "crossing",
+        np.where(cross < 0, "left", "right"),
+    )
+
+
+def _group(mask, x, z, along, side, h, base, penetration, margin):
+    """Summarize documented obstacle cells for an 8260.46K §2-1-3.c(2) note."""
+    idx = np.flatnonzero(mask)
+    i = idx[np.argmax(h[idx])]
+    return {
+        "count": int(len(idx)),
+        "sides": sorted({str(v) for v in side[idx]}),
+        "nearest_distance_ft": max(
+            0, math.floor(float(along[idx].min() - margin) * FT)
+        ),
+        "farthest_distance_ft": max(
+            0, math.ceil(float(along[idx].max() + margin) * FT)
+        ),
+        "highest_top_ft": math.ceil(float(h[idx].max())),
+        "height_above_der_ft": math.ceil(float(h[idx].max() - base)),
+        "penetration_ft": math.ceil(float(penetration[idx].max())),
+        "x": round(float(x[i]), 1),
+        "z": round(float(z[i]), 1),
+    }
+
+
+def reportable_visibility(sm):
+    """§3-5-2.a(2): next higher reportable value, 1 SM minimum; None past 3 SM."""
+    return next((v for v in REPORTABLE_SM if v >= max(1, sm) - 1e-9), None)
+
+
+def _initial(end, terrain, airport_ft=None):
+    """Current §13-1-4a section 1/2 surfaces; evaluate closed native cell maxima.
+
+    ``airport_ft`` is the airport elevation for the §3-5-2.a ceiling; without
+    it the DER elevation is used, which can only raise the ceiling.
+    """
     p, u, n, finish, poly = _ica_area(end)
     grid = terrain.fine
     samples = grid.samples(poly, with_coarse=True)
@@ -91,9 +140,9 @@ def _initial(end, terrain):
         0,
         1,
     )
-    bonus = np.minimum(150 * sec2, np.maximum(0, 303.8 - 152 * near))
+    bonus = np.minimum(150 * sec2, np.maximum(0, ICAE_FT - OCS_FT_NM * near))
     rise = h - base - bonus
-    penetration = rise - 152 * near
+    penetration = rise - OCS_FT_NM * near
     # Terrain/mesh below the live runway is not a penetrator; no arbitrary
     # above-ground allowance is placed on the departure surface at the DER.
     penetrates = penetration > 0
@@ -112,39 +161,27 @@ def _initial(end, terrain):
             ),
         )
         return result
+    side = _sides(cross, grid.margin)
+
+    def group(mask):
+        return _group(mask, x, z, along, side, h, base, penetration, grid.margin)
+
+    # §13-1-1.d(1): a CG to 200 ft or less above DER (CGTA = E + CG·D, §3-5-3).
     low = penetrates & (bonus + rise / 0.76 <= 200)
     if low.any():
+        # §13-2-2.b(2)(a): the greatest penetration, rounded up to the next
+        # foot, is the DER crossing height when it is 150 ft or less.
         crossing = math.ceil(float(penetration[low].max()))
+        result["low_close_in_penetration_ft"] = crossing
         if crossing <= 150:
-            result["low_obstacle_der_crossing_ft"] = max(35, crossing)
-    side = np.where(
-        cross < -end["width_m"] / 2,
-        "left",
-        np.where(cross > end["width_m"] / 2, "right", "center"),
-    )
-    for region in ("left", "right", "center"):
-        selected = np.flatnonzero(low & (side == region))
-        if not len(selected):
-            continue
-        i = selected[np.argmax(penetration[selected])]
-        result["low_close_in"].append(
-            {
-                "side": region,
-                "distance_ft": max(0, round(along[i] * FT)),
-                "lateral_ft": round(abs(cross[i]) * FT),
-                "top_ft": math.ceil(float(h[i])),
-                "height_above_der_ft": math.ceil(float(h[i] - base)),
-                "x": round(float(x[i]), 1),
-                "z": round(float(z[i]), 1),
-                "nearest_distance_ft": max(
-                    0, math.floor(float(near[selected].min()) * NM * FT)
-                ),
-                "farthest_distance_ft": math.ceil(
-                    float((along[selected].max() + grid.margin) * FT)
-                ),
-                "highest_top_ft": math.ceil(float(h[selected].max())),
-            }
-        )
+            result["low_obstacle_der_crossing_ft"] = crossing
+        # 8260.46K §2-1-3.c(1)/(3): when any low, close-in obstacle penetrates
+        # by more than 35 ft, document only those; otherwise all are "35 FT AND
+        # BELOW" and need no description.
+        over = low & (penetration > 35)
+        documented = group(over if over.any() else low)
+        documented["over_35_ft"] = bool(over.any())
+        result["low_close_in"].append(documented)
     severe = penetrates & ~low
     if severe.any():
         blocked = severe & (near == 0)
@@ -164,6 +201,8 @@ def _initial(end, terrain):
                 ),
             )
             return result
+        # Formula 3-5-2 inside the ICA: E is the section 1/2 OCS start
+        # elevation and D the along-RCL distance from the ICAB.
         requirement = np.divide(
             rise, 0.76 * near, out=np.zeros_like(near), where=severe
         )
@@ -179,11 +218,43 @@ def _initial(end, terrain):
                 lateral_ft=round(abs(cross[i]) * FT),
             ),
         )
+        # Takeoff minimums obstacles (§13-1-1.d(2)): §13-2-2.b(3)(a) and
+        # 8260.46K §2-1-3.d(2) options. All lie inside the ≤ 2.3 SM ICA.
+        tom = group(severe)
+        reference = base if airport_ft is None else airport_ft
+        # §3-5-2.a(1): 100-ft increments upward and never 200 ft or less.
+        tom["ceiling_ft"] = max(300, _ceil100(float(h[severe].max()) - reference))
+        # §3-5-2.a(2): direct distance DER to the farthest point of any cell.
+        reach = float(np.max(np.hypot(dx[severe], dz[severe]))) + grid.margin
+        tom["visibility_sm"] = reportable_visibility(reach / SM)
+        crossing = math.ceil(float(penetration[severe].max()))
+        # §3-5-4 / §13-2-2.b(3)(a): DER crossing height of 150 ft or less.
+        tom["der_crossing_ft"] = crossing if crossing <= 150 else None
+        result["takeoff_minimums_obstacles"] = tom
     return result
 
 
+def airport_elevation(ends):
+    """Airport elevation: the highest measured point of the landing surfaces.
+
+    Formula 13-2-2 (diverse B) and §3-5-2 use airport elevation, not a
+    threshold. Both pavement ends and a surveyed touchdown-zone maximum of
+    every runway are the measured landing-surface points available here.
+    """
+    values = []
+    for e in ends:
+        values += [e.get("elevation_ft"), e.get("der_elevation_ft")]
+        if e.get("tdz_pavement_coverage", 0) >= 0.85:
+            values.append(e.get("tdz_pavement_max_ft"))
+    values = [v for v in values if v is not None]
+    return max(values) if values else None
+
+
 def _diverse(end, field_alt, terrain):
-    """A single measured penetration rejects unrestricted diverse flight."""
+    """A single measured penetration rejects unrestricted diverse flight.
+
+    ``field_alt`` is the airport elevation, ``b`` in Formula 13-2-2.
+    """
     if field_alt is None or end["der_elevation_ft"] is None:
         return {"status": "unassessed"}
     p, u, _, _, _ = _ica_area(end)
@@ -199,7 +270,8 @@ def _diverse(end, field_alt, terrain):
     # Upper bound on both A/B OCS. For A, the DER belongs to the starting
     # line; for B the distance is to the DRP. Exclude the complete ICA.
     upper = np.maximum(
-        end["der_elevation_ft"] + 303.8 + 152 * d, field_alt + 400 + 152 * dr
+        end["der_elevation_ft"] + ICAE_FT + OCS_FT_NM * d,
+        field_alt + 400 + OCS_FT_NM * dr,
     )
     delta = np.where(
         (d > 3) & (np.maximum(d, dr) < 44) & np.isfinite(h), h - upper, -np.inf
@@ -274,14 +346,28 @@ def _radio_reaches(station, distance_nm, altitude, sea_m):
 
 
 def published_gradient(*requirements):
-    """The standard 200 ft/NM or the highest requirement, rounded up to 5 ft/NM.
+    """The standard 200 ft/NM or the highest requirement, rounded up to 1 ft/NM.
 
-    Returns None when the requirement exceeds the 500 ft/NM design cap.
+    Order 8260.3G Formula 3-5-4 example: 355.8 rounds to 356 ft/NM; 8260.46K
+    publishes whole-foot gradients (204, 238, 251 FT/NM). Returns None when
+    the requirement exceeds the 500 ft/NM design cap.
     """
-    required = max(200, *requirements)
+    required = math.ceil(max(200, *requirements) - 1e-9)
     if required > MAX_CG:
         return None
-    return int(math.ceil(required / 5) * 5)
+    return int(required)
+
+
+def outside_ica_gradient(top, der_ft, distance_nm):
+    """Formula 3-5-2 for obstacles beyond the ICA, per §13-3-5.a / 13-2-1.d.
+
+    The OCS origin outside the ICA is the closest point on the ICA boundary
+    (or the RCL from DRP to ICAB) at the ICAE OCS elevation, so E is the DER
+    elevation plus 303.8 ft and D the shortest distance from that boundary.
+    """
+    rise = np.asarray(top, dtype=float) - der_ft - ICAE_FT
+    d = np.maximum(np.asarray(distance_nm, dtype=float), 1e-5)
+    return np.where(rise > 0, rise / (0.76 * d), 0.0)
 
 
 def _halfwidth(station, distance_nm):
@@ -424,6 +510,8 @@ def _climb_hold(terrain, station, inbound, target, min_entry, sea):
         peak = terrain.peak(shape)
         if peak is None:
             continue
+        # §16-2-4 -> §2-4-3.c 1,000 ft ROC plus the largest Appendix C holding
+        # precipitous adjustment (1.5 x 250 = 375, rounded up to 380 ft).
         start = _ceil100(max(min_entry, peak + 1380))
         if start >= target:
             continue
@@ -477,8 +565,7 @@ def _instrument(terrain, end, station, geometry, initial, sea, allow_hold=False)
     for a, b in zip(edges, edges[1:]):
         np.minimum(dist, _seg_dist(x, z, a, b), out=dist)
     d = np.maximum(0, dist - terrain.margin) / NM
-    rise = top - base - 303.8
-    ratios = np.where(outside & (rise > 0), rise / (0.76 * np.maximum(d, 1e-5)), 0)
+    ratios = np.where(outside, outside_ica_gradient(top, base, d), 0)
     idx = int(np.argmax(ratios))
     terrain_cg = math.ceil(float(ratios[idx]))
     # Protect a conservative course-change disk and the two-mile early-crossing
@@ -499,9 +586,8 @@ def _instrument(terrain, end, station, geometry, initial, sea, allow_hold=False)
             if hold is None:
                 continue
             entry = hold["entry_ft"]
-        gradient = published_gradient(
-            terrain_cg, initial["gradient_ft_nm"], math.ceil((entry - base) / join_dist)
-        )
+        join_cg = (entry - base) / join_dist
+        gradient = published_gradient(terrain_cg, initial["gradient_ft_nm"], join_cg)
         if join_alt >= 18000 or gradient is None:
             continue
         points = [
@@ -529,6 +615,7 @@ def _instrument(terrain, end, station, geometry, initial, sea, allow_hold=False)
                 if abs(change) > 15
                 else "straight direct to facility",
                 "terrain_gradient_ft_nm": terrain_cg,
+                "outside_ica_gradient_ft_nm": published_gradient(terrain_cg, join_cg),
                 "join_distance_credit_nm": round(join_dist, 2),
                 "join_turn_deg": round(turn, 1),
                 "controlling_cell": _wp(
@@ -548,7 +635,8 @@ def _instrument(terrain, end, station, geometry, initial, sea, allow_hold=False)
 
 def _vcoa(site, ends, terrain, stations, sea):
     center = np.array([site["x"], site["z"]])
-    field = max(e["elevation_ft"] for e in ends)
+    # §3-5-2.b(1): the ceiling is a height above airport elevation.
+    field = airport_elevation(ends)
     # Table 13-4-1 R1 = 2 NM for the charted 120 KIAS limitation, at all
     # altitude bands. Expand until every corner of every evaluated ICA is inside.
     radius = max(
@@ -633,7 +721,7 @@ def _vcoa(site, ends, terrain, stations, sea):
                 )
                 / NM
             )
-            highest = max(vca_peak, float(np.max(h - 151.9 * d)))
+            highest = max(vca_peak, float(np.max(h - OCS_FT_NM * d)))
             minimum = max(_ceil100(highest + 1000), design_floor, float(h.max()) + 1000)
             options = []
             for onward in exits:
@@ -667,17 +755,17 @@ def _vcoa(site, ends, terrain, stations, sea):
         vis = 5 if floor >= 10000 else 3
         permitted_radius = min(radius / NM, math.floor(10 * vis * 1609.344 / NM) / 10)
         ceiling = max(1000, _ceil100(floor - field + 100))
-        desc = [
-            f"Remain over {site['name']} within {permitted_radius:.1f} NM of the airport in visual conditions. Climb to {floor:,} ft MSL, maximum 120 KIAS."
-        ]
-        if not same:
-            desc.append(
-                f"Cross {local_name} at or above {floor:,} ft MSL, then proceed direct {station['ident']} on course {round(inbound) % 360 or 360:03d}°G."
-            )
-            if join_alt > floor:
-                desc.append(f"Climb at least 200 ft/NM to {join_alt:,} ft MSL.")
-        desc.append(
-            f"Cross {station['ident']} at or above {join_alt:,} ft MSL, aligned outbound on {ex['airway']} toward {ex['toward']}."
+        desc = _vcoa_text(
+            site,
+            local_name,
+            radio.upper(),
+            station,
+            ex,
+            floor,
+            join_alt,
+            ex["course"] if same else inbound,
+            permitted_radius,
+            same,
         )
         best = (
             *rank,
@@ -725,6 +813,59 @@ def _vcoa(site, ends, terrain, stations, sea):
     return best[-1], None
 
 
+_BOUND = (
+    "NORTH",
+    "NORTHEAST",
+    "EAST",
+    "SOUTHEAST",
+    "SOUTH",
+    "SOUTHWEST",
+    "WEST",
+    "NORTHWEST",
+)
+
+
+def _bound(course):
+    """Direction of flight word for a VCOA crossing, from a grid course."""
+    return _BOUND[round(course % 360 / 45) % 8] + "BOUND"
+
+
+def _sm(value):
+    """Visibility in the 8260.46K form: 3, 1 3/4, 2 1/2."""
+    n = Fraction(value).limit_denominator(8)
+    whole, rest = divmod(n.numerator, n.denominator)
+    if not rest:
+        return str(whole)
+    return (f"{whole} " if whole else "") + f"{rest}/{n.denominator}"
+
+
+def _vcoa_text(site, local, family, station, ex, floor, join_alt, course, radius, same):
+    """8260.46K §2-1-2.i(1) and §2-1-3.e(3)(c)-(d) VCOA instructions.
+
+    The caller prefixes the runway list ("VCOA RWY 18, 36:"). Simulator
+    allowances (the 120-KIAS visual area radius) follow the prescribed text.
+    """
+    if same:
+        route = f"THEN ON {ex['airway']} TO {ex['toward']}"
+    else:
+        route = f"THEN DIRECT {station['ident']} {station['family']}"
+    out = [
+        "OBTAIN ATC APPROVAL FOR VCOA WHEN REQUESTING IFR CLEARANCE.",
+        f"CLIMB IN VISUAL CONDITIONS TO CROSS {local} {family} {_bound(course)} "
+        f"AT OR ABOVE {floor}, {route}.",
+    ]
+    if not same:
+        out.append(
+            f"CROSS {station['ident']} {station['family']} AT OR ABOVE {join_alt}, "
+            f"THEN ON {ex['airway']} TO {ex['toward']}."
+        )
+    out.append(
+        f"REMAIN WITHIN {radius:.1f} NM OF {site['name'].upper()} AIRPORT. "
+        f"DO NOT EXCEED 120 KIAS UNTIL {local} {family}."
+    )
+    return out
+
+
 def _instrument_text(proc, end):
     join = proc["join"]
     direct = f"proceed direct {join['ident']} {join['family']}"
@@ -739,12 +880,19 @@ def _instrument_text(proc, end):
     )
     out = [first]
     if proc["speed_limit_kt"]:
+        # Order 8260.3G §13-3-3.a(3)(d) standard note.
         out.append(
-            f"Maximum {proc['speed_limit_kt']} KIAS until established inbound to {join['ident']}."
+            f"Do not exceed {proc['speed_limit_kt']} KIAS until {join['ident']} {join['family']}."
         )
-    out.append(
+    # 8260.46K §2-1-5.h(3)(a): only a gradient above standard is published.
+    climb = (
         f"Maintain at least {proc['gradient_ft_nm']} ft/NM to {proc['gradient_until_ft']:,} ft MSL. "
-        f"Cross {join['ident']} at or above {proc['gradient_until_ft']:,} ft MSL."
+        if proc["gradient_ft_nm"] > 200
+        else ""
+    )
+    out.append(
+        climb
+        + f"Cross {join['ident']} at or above {proc['gradient_until_ft']:,} ft MSL."
     )
     h = proc.get("hold")
     if h:
@@ -757,30 +905,157 @@ def _instrument_text(proc, end):
     return out
 
 
+_QUARTERS = {1: "1/4 NM", 2: "1/2 NM", 3: "3/4 NM", 4: "1 NM"}
+
+
+def obstacle_distance(ft, up):
+    """8260.46K §2-1-3.c(2)(b)-(e) distance bands from DER.
+
+    Feet in 500-ft steps below 1/4 NM, quarter miles to 1 NM, then tenths to a
+    2.6-NM maximum. Inner limits round down (None means "WITHIN 500 FT"),
+    outer limits and single obstacles round up.
+    """
+    nm = NM * FT
+    quarter = nm / 4
+    if up:
+        if ft <= 1500:
+            return f"{max(500, math.ceil(ft / 500) * 500)} FT"
+        if ft <= nm:
+            return _QUARTERS[max(1, math.ceil(ft / quarter - 1e-9))]
+        return f"{min(2.6, math.ceil(ft / nm * 10 - 1e-9) / 10):g} NM"
+    if ft < 500:
+        return None
+    if ft < quarter:
+        return f"{min(1000, int(ft // 500) * 500)} FT"
+    if ft < nm:
+        return _QUARTERS[int(ft // quarter)]
+    return f"{min(2.5, math.floor(ft / nm * 10) / 10):g} NM"
+
+
+def _lateral(sides):
+    """8260.46K §2-1-3.c(2)(f) horizontal limits."""
+    words = [w.upper() for w in ("left", "right") if w in sides]
+    if "crossing" not in sides:
+        return " AND ".join(words) + " OF CENTERLINE"
+    if not words:
+        return "CROSSING CENTERLINE"
+    return (
+        ", ".join(words) + ("," if len(words) > 1 else "") + " AND CROSSING CENTERLINE"
+    )
+
+
+def _obstacle_text(g):
+    """Type, distance band, lateral limits, MSL and height above DER (§2-1-3.c(2))."""
+    single = g["count"] == 1
+    inner = obstacle_distance(g["nearest_distance_ft"], up=single)
+    if single:
+        where = (
+            f"{inner} FROM DER"
+            if g["nearest_distance_ft"] >= 500
+            else "WITHIN 500 FT FROM DER"
+        )
+        height = (
+            f"{g['highest_top_ft']} FT MSL, {g['height_above_der_ft']} FT ABOVE DER"
+        )
+    else:
+        outer = obstacle_distance(g["farthest_distance_ft"], up=True)
+        if inner is None:
+            where = "WITHIN 500 FT FROM DER" + (
+                f" EXTENDING TO {outer}" if g["farthest_distance_ft"] > 500 else ""
+            )
+        else:
+            where = f"BEGINNING {inner} FROM DER EXTENDING TO {outer}"
+        height = f"UP TO {g['highest_top_ft']} FT MSL, {g['height_above_der_ft']} FT ABOVE DER"
+    kind = "TERRAIN/OBSTACLE" if single else "TERRAIN/OBSTACLES"
+    return f"{kind} {where}, {_lateral(g['sides'])}, {height}."
+
+
 def _obstacle_notes(rw, initial):
+    """8260.46K §2-1-3.a(3): low, close-in and takeoff minimums notes apart."""
     notes = []
     if initial.get("coverage") == "coarse":
-        notes.append(
-            f"Rwy {rw} close-in obstacles have regional elevation coverage only."
+        notes.append(f"RWY {rw} CLOSE-IN TERRAIN HAS REGIONAL ELEVATION COVERAGE ONLY.")
+    for g in initial["low_close_in"]:
+        body = (
+            _obstacle_text(g) if g.get("over_35_ft") else "OBSTACLES 35 FT AND BELOW."
         )
-    for ob in initial["low_close_in"]:
-        where = (
-            "near centerline"
-            if ob["side"] == "center"
-            else ob["side"] + " of centerline"
-        )
-        notes.append(
-            f"Rwy {rw} low terrain/obstacles {where}, "
-            f"{ob['nearest_distance_ft']:,}–{ob['farthest_distance_ft']:,} ft from DER, "
-            f"up to {ob['highest_top_ft']:,} ft MSL."
-        )
-    c = initial.get("controlling")
-    if c:
-        notes.append(
-            f"Rwy {rw} controlling takeoff-area cell {c['distance_nm']:.2f} NM from DER, "
-            f"{c['lateral_ft']:,} ft {c['side']} of course, {c['top_ft']:,} ft MSL."
-        )
+        crossing = initial.get("low_obstacle_der_crossing_ft")
+        if crossing is not None:
+            body += f" CROSSING DER {crossing} FT ABOVE DER ELEV CLEARS LOW, CLOSE-IN OBSTACLES."
+        notes.append(f"RWY {rw} LOW, CLOSE-IN OBSTACLES: {body}")
+    tom = initial.get("takeoff_minimums_obstacles")
+    if tom:
+        body = _obstacle_text(tom)
+        if tom["der_crossing_ft"] is not None:
+            body += f" CROSSING DER {tom['der_crossing_ft']} FT ABOVE DER ELEV CLEARS TAKEOFF MINIMUMS OBSTACLES."
+        notes.append(f"RWY {rw} TAKEOFF MINIMUMS OBSTACLES: {body}")
     return notes
+
+
+def takeoff_options(proc, initial):
+    """Instrument takeoff minimums options (8260.46K §2-1-3.b, d(2), e(2), f).
+
+    With ICA takeoff minimums obstacles controlling the CG (§2-1-3.f(2)) the
+    §13-2-2.b(3)(a) ceiling and visibility, standard-with-CG and DER crossing
+    options are given, each with the CG still needed beyond the ICA; otherwise
+    the route CG alone (§2-1-3.f(3)). ``gradient_ft_nm`` is None for standard.
+    """
+    grad, until = proc["gradient_ft_nm"], proc["gradient_until_ft"]
+    outside = proc.get("design", {}).get("outside_ica_gradient_ft_nm") or grad
+
+    def option(kind, g, **extra):
+        return {
+            "kind": kind,
+            "gradient_ft_nm": g if g > 200 else None,
+            "until_ft": until if g > 200 else None,
+            **extra,
+        }
+
+    tom = initial.get("takeoff_minimums_obstacles")
+    ica = bool(tom) and initial["gradient_ft_nm"] >= outside
+    options = []
+    if ica and tom["visibility_sm"] is not None:
+        options.append(
+            option(
+                "ceiling",
+                outside,
+                ceiling_ft=tom["ceiling_ft"],
+                visibility_sm=tom["visibility_sm"],
+            )
+        )
+    options.append(option("standard", grad))
+    if ica and tom["der_crossing_ft"] is not None:
+        options.append(option("der", outside, der_crossing_ft=tom["der_crossing_ft"]))
+    return options
+
+
+def takeoff_minimums(proc, initial, vcoa=None):
+    """Takeoff minimums text after "RWY xx:" in the 8260.46K §2-1-3 format.
+
+    A VCOA option is appended in the §2-1-3.e(3)(a) form.
+    """
+    text = []
+    for o in takeoff_options(proc, initial) if proc is not None else []:
+        climb = (
+            f" WITH MINIMUM CLIMB OF {o['gradient_ft_nm']} FT/NM TO {o['until_ft']}"
+            if o["gradient_ft_nm"]
+            else ""
+        )
+        if o["kind"] == "ceiling":
+            text.append(f"{o['ceiling_ft']}-{_sm(o['visibility_sm'])}{climb}")
+        elif o["kind"] == "standard":
+            text.append("STANDARD" + climb)
+        else:
+            text.append(
+                f"STANDARD AND CROSSING DER {o['der_crossing_ft']} FT ABOVE DER ELEV "
+                f"CLEARS TAKEOFF MINIMUMS OBSTACLES{climb}"
+            )
+    text = " OR ".join(text)
+    if vcoa is not None:
+        v = vcoa["vcoa"]
+        visual = f"{v['ceiling_agl_ft']}-{_sm(v['visibility_sm'])} FOR VCOA"
+        text = f"{text}, OR {visual}" if text else visual
+    return text + "."
 
 
 def design_departures(data, terrain, runway_ends_by_airport, airspace, candidates=None):
@@ -823,14 +1098,14 @@ def design_departures(data, terrain, runway_ends_by_airport, airspace, candidate
         visual_ends = []
         visual_obstacles = []
         visual_notes = []
+        visual_minimums = {}
+        field_ft = airport_elevation(viable)
         for end in ends:
             rw = end["ident"]
             record = {"airport": field, "airport_ident": site["ident"], "runway": rw}
             result = None
-            initial = _initial(end, terrain)
-            diverse = _diverse(
-                end, max((e["elevation_ft"] for e in viable), default=None), terrain
-            )
+            initial = _initial(end, terrain, field_ft)
+            diverse = _diverse(end, field_ft, terrain)
             notes = _obstacle_notes(rw, initial)
             causes = Counter()
             checked = Counter()
@@ -919,13 +1194,20 @@ def design_departures(data, terrain, runway_ends_by_airport, airspace, candidate
                     instructions=result.get("instructions")
                     or _instrument_text(result, end),
                     obstacle_notes=notes,
+                    # A DER crossing height is published only in the
+                    # §2-1-3.c/d obstacle notes and takeoff minimums.
                     notes=[
-                        f"Cross the DER at least {initial.get('low_obstacle_der_crossing_ft', 35)} ft above runway-end elevation.",
                         "Courses use the simulator grid. Follow the charted route to the stated airway.",
                     ],
                 )
                 if result["gradient_ft_nm"] > 200:
                     visual_ends.append(rw)
+                result["takeoff_options"] = takeoff_options(result, initial)
+                result["takeoff_minimums"] = {
+                    rw: takeoff_minimums(
+                        result, initial, visual if rw in visual_ends else None
+                    )
+                }
                 procedures.append(result)
                 record.update(
                     status="instrument",
@@ -934,6 +1216,7 @@ def design_departures(data, terrain, runway_ends_by_airport, airspace, candidate
                 )
             elif visual is not None and end in viable:
                 visual_ends.append(rw)
+                visual_minimums[rw] = takeoff_minimums(None, initial, visual)
                 record.update(
                     status="visual-climb-only",
                     procedure_id=site["ident"] + "-VCOA",
@@ -960,7 +1243,15 @@ def design_departures(data, terrain, runway_ends_by_airport, airspace, candidate
             )
             runways.append(record)
         if visual_ends:
+            every = {e["ident"] for e in ends} <= set(visual_ends)
+            label = (
+                "VCOA ALL RWYS: " if every else f"VCOA RWY {', '.join(visual_ends)}: "
+            )
+            visual["instructions"] = [label + visual["instructions"][0]] + visual[
+                "instructions"
+            ][1:]
             visual.update(
+                takeoff_minimums=visual_minimums,
                 id=site["ident"] + "-VCOA",
                 title=f"{field.upper()} VISUAL CLIMB",
                 airport=field,

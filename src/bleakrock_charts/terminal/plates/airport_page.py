@@ -186,6 +186,39 @@ def _runway_table(g):
     )
 
 
+def _odp_rows(rw, p):
+    """One table row per ODP takeoff minimums option (8260.46K §2-1-3).
+
+    The standard 200 ft/NM gradient is never charted as a requirement
+    (8260.46K §2-1-5.h(3)(a)); such a runway reads "Standard".
+    """
+    grad = p["gradient_ft_nm"]
+    options = p.get("takeoff_options") or [
+        {
+            "kind": "standard",
+            "gradient_ft_nm": grad if grad > 200 else None,
+            "until_ft": p["gradient_until_ft"],
+        }
+    ]
+    rows = []
+    for o in options:
+        climb = (
+            f"\n{o['gradient_ft_nm']}′/NM\nto {feet(o['until_ft'])}"
+            if o["gradient_ft_nm"]
+            else ""
+        )
+        if o["kind"] == "ceiling":
+            vis = _vis(o["visibility_sm"])
+            rows.append((f"{rw}  ODP{climb}", feet(o["ceiling_ft"]), vis, vis))
+        elif o["kind"] == "der":
+            crossing = f"\nCross DER {o['der_crossing_ft']}′\nabove DER elev"
+            rows.append((f"{rw}  ODP{crossing}{climb}", "—", "1", "1/2"))
+        else:
+            label = f"{rw}  ODP" + (climb or "\nStandard")
+            rows.append((label, "—", "1", "1/2"))
+    return rows
+
+
 def _minima(g, apps, deps):
     takeoffs = []
     for p in deps:
@@ -201,15 +234,7 @@ def _minima(g, apps, deps):
                 )
             )
         else:
-            limit = feet(p["gradient_until_ft"])
-            takeoffs.append(
-                (
-                    f"{rw}  ODP\n{p['gradient_ft_nm']}′/NM\nto {limit}",
-                    "—",
-                    "1",
-                    "1/2",
-                )
-            )
+            takeoffs.extend(_odp_rows(rw, p))
     covered = {r for p in deps for r in p["runways"]}
     missing = "/".join(
         sorted(e["ident"] for e in g["ends"] if e["ident"] not in covered)
@@ -248,38 +273,31 @@ def _nearby_notes(deps):
     by_end = defaultdict(list)
     for p in deps:
         for s in p.get("obstacle_notes", []):
-            match = re.match(r"Rwy (\d{2}) (.*)", s, re.IGNORECASE)
+            match = re.match(r"Rwy (\S+) (.*)", s, re.IGNORECASE)
             ident, body = (match.group(1), match.group(2)) if match else ("", s)
             if body in by_end[ident]:
                 continue
             by_end[ident].append(body)
     for ident, notes in sorted(by_end.items()):
-        # Common source phrasing is condensed while preserving side, range,
-        # altitude and unit reference. Special-case only the exact known wording.
-        rows = []
-        for s in notes:
-            match = re.fullmatch(
-                r"low terrain/obstacles (left of|right of|near) centerline, (.+?) ft from DER, up to ([\d,]+) ft MSL\.",
-                s,
-            )
-            if match:
-                side = {
-                    "left of": "Left",
-                    "right of": "Right",
-                    "near": "Near centerline",
-                }[match.group(1)]
-                rows.append(
-                    f"{side} {match.group(2)} ft from DER, up to {match.group(3)} ft MSL."
-                )
-            else:
-                s = s.replace(
-                    "controlling takeoff-area cell", "controlling terrain/obstacle"
-                )
-                rows.append(s[:1].upper() + s[1:])
-        yield TextBlock(f"RWY {ident}   TAKE-OFF OBSTACLES", " ".join(rows))
+        # 8260.46K §2-1-3.a(3): low, close-in and takeoff minimums obstacle
+        # notes stay separate, each in its prescribed wording.
+        yield TextBlock(f"RWY {ident}   TAKEOFF OBSTACLE NOTES", "\n".join(notes))
+
+
+def _takeoff_text(deps):
+    """Takeoff minimums in the 8260.46K §2-1-3 wording, per runway."""
+    rows = {}
+    for p in deps:
+        rows.update(p.get("takeoff_minimums") or {})
+    if rows:
+        yield TextBlock(
+            "TAKE-OFF MINIMUMS",
+            "\n".join(f"RWY {rw}: {text}" for rw, text in sorted(rows.items())),
+        )
 
 
 def _routing_notes(a, g, apps, deps):
+    yield from _takeoff_text(deps)
     for p in deps:
         rw = "/".join(sorted(p["runways"]))
         if p["format"] == "graphic":
