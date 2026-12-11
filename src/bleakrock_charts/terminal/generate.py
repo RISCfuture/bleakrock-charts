@@ -5,6 +5,7 @@ import tempfile
 import warnings
 from pathlib import Path
 
+from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.game.installation import load_or_extract
 from bleakrock_charts.game.paths import find_game
 from bleakrock_charts.game.radios import apply_receiver_data
@@ -34,6 +35,8 @@ def airways(data, cache):
 def decision_register(path, catalog, approaches, departures, data):
     report = [
         "# Bleakrock terminal procedure register",
+        "",
+        data["edition"].register_text(),
         "",
         f"Deadstick game build {data['build']}. Only airports with a published approach receive charts. Each surveyed runway end appears below. Pages refer to the terminal chart book.",
         "",
@@ -249,6 +252,7 @@ def publish(out, data, ground, terrain, approaches, departures):
                     )
         payload = {
             "build": data["build"],
+            "edition": data["edition"].as_json(),
             "coordinates": "Simulator x east, z north in metres. Elevations are MSL feet.",
             "approach_method": approaches.get("criteria"),
             "departure_method": departures.get("method"),
@@ -283,6 +287,9 @@ def run(args):
     )
     data = read(cache / "data.json")
     apply_receiver_data(data)
+    # The plates print this revision, effective date and build on every page.
+    data["edition"] = ChartEdition.from_args(args, data["build"])
+    print(f"Chart edition: {data['edition'].line()}", flush=True)
     print("Reading airport geometry and obstacle survey ...", flush=True)
     if args.ground:
         ground = read(args.ground)

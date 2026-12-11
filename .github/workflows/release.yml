@@ -67,7 +67,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/pdfcheck"
           "$RUNNER_TEMP/pdfcheck/bin/python" -m pip install --require-hashes --only-binary=:all: -r verifier/tools/requirements-release.txt
 
-      - name: Verify reviewed charts, pilot guide and previews
+      - name: Verify reviewed charts, edition dates, pilot guide and previews
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/incoming"
@@ -75,7 +75,13 @@ jobs:
           cd "$RUNNER_TEMP/incoming"
           printf '%s  %s\n' "$EXPECTED_SHA256" "$ARCHIVE" | sha256sum --check --strict
           cd "$GITHUB_WORKSPACE"
+          # Every chart page must print this tag, the guide's Steam build and an
+          # effective date equal to the release date: today (UTC) for a draft, or
+          # the recorded publication date when reverifying a published edition.
+          release_id=$(gh release view "$EDITION" --json databaseId --jq .databaseId)
+          gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/release-before.json"
           build=$("$RUNNER_TEMP/pdfcheck/bin/python" verifier/tools/edition.py verify "$RUNNER_TEMP/incoming/$ARCHIVE" \
+            --edition "$EDITION" --release "$RUNNER_TEMP/release-before.json" \
             --guide edition/pilot/README.md --out "$RUNNER_TEMP/verified")
           python3 verifier/tools/build_site.py --check-pack "$RUNNER_TEMP/verified" \
             --features edition/site/map/features.json --edition "$EDITION" --game-build "$build"
@@ -112,9 +118,12 @@ jobs:
           check_release || { echo "Release assets or edition tag differ from the verified edition" >&2; exit 1; }
           if jq -e '.draft' "$snapshot" >/dev/null; then
             gh api --method PATCH "$api" -F draft=false > /dev/null
-            # Catch an asset or tag change made between the check above and publication.
-            if ! check_release || ! jq -e '.draft == false' "$snapshot" >/dev/null; then
-              echo "::error::Release $EDITION changed while publishing. Returning it to draft."
+            # Catch an asset or tag change made between the check above and publication,
+            # and a publication that crossed midnight UTC after the date was checked.
+            if ! check_release || ! jq -e '.draft == false' "$snapshot" >/dev/null ||
+              ! "$RUNNER_TEMP/pdfcheck/bin/python" "$GITHUB_WORKSPACE/verifier/tools/edition.py" release-date \
+                "$RUNNER_TEMP/verified" --edition "$EDITION" --release "$snapshot"; then
+              echo "::error::Release $EDITION changed or missed its effective date while publishing. Returning it to draft."
               gh api --method PATCH "$api" -F draft=true > /dev/null ||
                 echo "::error::Could not return $EDITION to draft. Withdraw it manually."
               exit 1

@@ -162,3 +162,22 @@ def test_feature_index_requires_a_plain_release_tag(tmp_path, edition):
     # Pages and the release workflow accept only vX.Y.Z editions.
     with pytest.raises(ValueError, match="chart edition tag"):
         map_features.generate(tmp_path / "data.json", tmp_path, edition)
+
+
+def test_feature_index_takes_the_effective_date_from_both_generators():
+    printed = {"revision": "1.4.0", "effective": "2026-12-15", "build": "27120041"}
+    airspace, procedures = {"edition": printed}, {"edition": dict(printed)}
+    assert (
+        map_features.source_edition("v1.4.0", "27120041", airspace, procedures)
+        == "2026-12-15"
+    )
+    preview = printed | {"revision": None, "effective": None}
+    for other in (
+        {"edition": printed | {"effective": "2026-12-16"}},
+        {"edition": preview},
+        {},
+    ):
+        with pytest.raises(ValueError, match="--edition v1.4.0"):
+            map_features.source_edition("v1.4.0", "27120041", airspace, other)
+    with pytest.raises(ValueError, match="one chart edition"):
+        map_features.source_edition("v1.4.1", "27120041", airspace, procedures)

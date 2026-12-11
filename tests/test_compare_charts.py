@@ -100,3 +100,67 @@ def test_changed_register_is_reported(tmp_path, monkeypatch):
     )
     with pytest.raises(ValueError, match="register changed"):
         run(monkeypatch, reference, candidate)
+
+
+def edition_chart(path, line, extra=None):
+    with pymupdf.open() as document:
+        page = document.new_page(width=300, height=200)
+        page.insert_text((20, 40), "CHART BUILD 27120041")
+        page.insert_text((20, 180), line, fontsize=6)
+        if extra:
+            page.insert_text((20, 100), extra)
+        document.save(path)
+
+
+RELEASED = "REV 1.3.0  EFF 01 NOV 26  BUILD 27120041"
+PREVIEWED = "PREVIEW  NOT FOR RELEASE  BUILD 27120041"
+
+
+def test_edition_line_change_is_reported_separately(tmp_path):
+    first, second = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    edition_chart(first, RELEASED)
+    edition_chart(second, PREVIEWED)
+    assert compare_charts.compare_chart(first, second) == [
+        ([" ".join(RELEASED.split())], [" ".join(PREVIEWED.split())])
+    ]
+    assert compare_charts.compare_chart(first, first) == []
+
+
+def test_edition_mask_keeps_other_changes(tmp_path):
+    first, second, third = (tmp_path / f"{n}.pdf" for n in "abc")
+    edition_chart(first, RELEASED)
+    edition_chart(second, PREVIEWED, extra="NEW LABEL")
+    with pytest.raises(ValueError, match="layout or text changed"):
+        compare_charts.compare_chart(first, second)
+    edition_chart(third, PREVIEWED)
+    with pymupdf.open(third) as document:
+        document[0].draw_line((200, 100), (290, 100))
+        document.saveIncr()
+    with pytest.raises(ValueError, match="rendered image changed"):
+        compare_charts.compare_chart(first, third)
+
+
+def test_register_edition_line_is_ignored(tmp_path, monkeypatch, capsys):
+    reference = pack(
+        tmp_path / "published",
+        "D:20250101000000Z",
+        register=f"# Register\n\nChart edition {RELEASED}.\n",
+    )
+    candidate = pack(
+        tmp_path / "generated",
+        "D:20250101000000Z",
+        nested=False,
+        register=f"# Register\n\nChart edition {PREVIEWED}.\n",
+    )
+    run(monkeypatch, reference, candidate)
+    assert "Ignored edition line REV 1.3.0" in capsys.readouterr().out
+
+
+def test_mixed_case_plate_heading_date_is_masked(tmp_path):
+    first, second = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    for path, heading, line in (
+        (first, "REV 1.3.0 Eff 1 Nov 26", RELEASED),
+        (second, "PREVIEW Not for release", PREVIEWED),
+    ):
+        edition_chart(path, line, extra=heading)
+    assert len(compare_charts.compare_chart(first, second)) == 1

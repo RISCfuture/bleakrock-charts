@@ -105,3 +105,13 @@ def test_map_requires_a_plain_release_tag(tmp_path, edition):
     path.write_text(json.dumps(index), encoding="utf-8")
     with pytest.raises(ValueError, match="vX.Y.Z"):
         build_site.read_index(path)
+
+
+def test_map_effective_date_is_optional_but_checked(tmp_path):
+    path = tmp_path / "features.json"
+    index = build_site.read_index()
+    path.write_text(json.dumps(index | {"effective": "2026-12-15"}), encoding="utf-8")
+    assert build_site.read_index(path)["effective"] == "2026-12-15"
+    path.write_text(json.dumps(index | {"effective": "15 DEC 26"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        build_site.read_index(path)

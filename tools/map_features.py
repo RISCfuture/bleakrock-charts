@@ -320,6 +320,24 @@ def sheet_frame(path, projection, groups, layer):
         return list(frame)
 
 
+def source_edition(edition, build, airspace, procedures):
+    """Require both generator runs to print this release; return its effective date."""
+    printed = [source.get("edition") for source in (airspace, procedures)]
+    if (
+        printed[0] != printed[1]
+        or not printed[0]
+        or printed[0]["revision"] != edition[1:]
+        or str(printed[0]["build"]) != build
+        or not printed[0]["effective"]
+    ):
+        raise ValueError(
+            "The enroute and terminal outputs must print one chart edition "
+            f"{edition} for build {build}. Generate both with --edition {edition} "
+            "--effective YYYY-MM-DD"
+        )
+    return printed[0]["effective"]
+
+
 def generate(data_path, charts, edition):
     import pymupdf
 
@@ -335,6 +353,7 @@ def generate(data_path, charts, edition):
         or f"Deadstick game build {build}." not in register
     ):
         raise ValueError("Source game build mismatch")
+    effective = source_edition(edition, build, airspace, procedures)
     with pymupdf.open(charts / BOOK) as document:
         plates = plate_index(procedures, document, register)
     projection = chart_map(data, airspace)
@@ -366,6 +385,7 @@ def generate(data_path, charts, edition):
         raise ValueError("VFR and IFR chart frames differ")
     return {
         "edition": edition,
+        "effective": effective,
         "game_build": build,
         "pdfs": {name: sha256(charts / name) for name in (*SHEETS, BOOK)},
         "frame": vfr,

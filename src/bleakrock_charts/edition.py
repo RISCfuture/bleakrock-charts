@@ -11,6 +11,12 @@ from dataclasses import dataclass
 
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 REVISION = re.compile(r"v?(\d+\.\d+\.\d+)")
+# The printed line, read back from PDF text with any run of whitespace.
+PRINTED = re.compile(
+    r"(?:REV\s+(?P<revision>\d+\.\d+\.\d+)|(?P<preview>PREVIEW))\s+"
+    r"(?:EFF\s+(?P<day>\d\d)\s+(?P<month>[A-Z]{3})\s+(?P<year>\d\d)"
+    r"|(?P<draft>NOT\s+FOR\s+RELEASE))\s+BUILD\s+(?P<build>\d+)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,18 @@ class ChartEdition:
         if (revision is None) != (effective is None):
             raise ValueError("Give both an edition revision and an effective date.")
         return cls(revision, effective, str(build))
+
+    @classmethod
+    def from_args(cls, args, build):
+        """The edition named by the generator's --edition and --effective options."""
+        return cls.create(
+            getattr(args, "edition", None), getattr(args, "effective", None), build
+        )
+
+    @classmethod
+    def from_json(cls, record):
+        """Inverse of as_json, as written to the generators' JSON outputs."""
+        return cls.create(record["revision"], record["effective"], record["build"])
 
     @property
     def published(self):
@@ -66,9 +84,34 @@ class ChartEdition:
             (self.revision_text(), self.effective_text(), self.build_text())
         )
 
+    def register_text(self):
+        """Markdown register header line carrying the printed edition line."""
+        return f"Chart edition {self.line()}."
+
     def as_json(self):
         return {
             "revision": self.revision,
             "effective": self.effective.isoformat() if self.effective else None,
             "build": self.build,
         }
+
+
+def parse_date_text(text):
+    """Inverse of ChartEdition.date_text: 15 DEC 26 is 2026-12-15."""
+    day, month, year = text.split()
+    if month not in MONTHS or len(year) != 2:
+        raise ValueError(f"Unrecognized chart date {text!r}.")
+    return dt.date(2000 + int(year), MONTHS.index(month) + 1, int(day))
+
+
+def printed_editions(text):
+    """Every edition line printed in a page's extracted text, in order."""
+    found = []
+    for m in PRINTED.finditer(text):
+        if (m["preview"] is None) != (m["draft"] is None):
+            raise ValueError(f"Inconsistent edition line {' '.join(m[0].split())!r}.")
+        effective = None
+        if m["day"]:
+            effective = parse_date_text(f"{m['day']} {m['month']} {m['year']}")
+        found.append(ChartEdition.create(m["revision"], effective, m["build"]))
+    return found

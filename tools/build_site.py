@@ -34,6 +34,11 @@ def read_index(path=FEATURES):
         raise ValueError("The map must identify its chart edition as vX.Y.Z")
     if not re.fullmatch(r"[0-9]+", str(index["game_build"])):
         raise ValueError("The map must identify a Steam build number")
+    # Indexes registered before charts printed an effective date have none.
+    if "effective" in index and not re.fullmatch(
+        r"\d{4}-\d\d-\d\d", str(index["effective"])
+    ):
+        raise ValueError("The map must give its effective date as YYYY-MM-DD")
     if set(index["pdfs"]) != PDFS or not index["groups"]:
         raise ValueError("The map needs all three source PDFs and its facility index")
     return index
@@ -65,6 +70,7 @@ def write_frontend(output, repository, index):
     page = page.replace("__REPOSITORY_URL__", f"https://github.com/{repository}")
     page = page.replace("__EDITION__", index["edition"])
     page = page.replace("__GAME_BUILD__", str(index["game_build"]))
+    page = page.replace("__EFFECTIVE__", index.get("effective", ""))
     (output / "index.html").write_text(page, encoding="utf-8")
     for filename, query in OLD_LINKS.items():
         target = escape(f"index.html{query}", quote=True)

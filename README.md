@@ -20,11 +20,11 @@ Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/b
 
 ```sh
 python -m pip install -e .
-bleakrock-charts terminal --out charts
-bleakrock-charts enroute --out charts --dpi 200
+bleakrock-charts terminal --out charts --edition v1.4.0 --effective 2026-12-15
+bleakrock-charts enroute --out charts --dpi 200 --edition v1.4.0 --effective 2026-12-15
 ```
 
-Windows Steam library discovery includes secondary drives. Supply `--game "path/to/Deadstick"` to either command for a custom location. The first run builds a local extraction cache and needs several GB of memory and temporary storage. Running terminal first lets the IFR sheet use the published approach list for its airport colors. Use `bleakrock-charts survey --help` to save a reusable ground survey and `--help` on either generator for cache and rendering options.
+Windows Steam library discovery includes secondary drives. Supply `--game "path/to/Deadstick"` to either command for a custom location. The first run builds a local extraction cache and needs several GB of memory and temporary storage. Running terminal first lets the IFR sheet use the published approach list for its airport colors. Every sheet and plate prints its edition line (revision, effective date and game build). `--edition` takes the release tag and `--effective` the UTC date the release will be published. Omit both for a draft marked `PREVIEW  NOT FOR RELEASE`. Use `bleakrock-charts survey --help` to save a reusable ground survey and `--help` on either generator for cache and rendering options.
 
 ## Maintain the charts
 
@@ -50,4 +50,4 @@ python -m build
 
 The hosted checks use fixtures and the packaged definitions. A maintainer generates the full edition from a local game install, reviews the PDFs and stages the ZIP for release. The release tag identifies the chart edition, and the release notes identify the compatible Steam build.
 
-After a refactor, compare the new output with a previously unpacked edition using `python tools/compare_charts.py path/to/previous-pack charts`. This checks every PDF page, the index links and both registers while allowing PDF creation timestamps to differ.
+After a refactor, compare the new output with a previously unpacked edition using `python tools/compare_charts.py path/to/previous-pack charts`. This checks every PDF page, the index links and both registers while allowing PDF creation timestamps to differ. A changed edition line is masked and reported separately.

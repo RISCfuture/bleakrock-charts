@@ -18,9 +18,9 @@ Pages tests the built site in Chrome before deployment. Pull requests run the sa
 
 ## Update the facilities for a new chart edition
 
-The small file [features.json](../site/map/features.json) registers each facility against the chart frame and associates its plates with terminal-book page numbers. The release tag, Steam build and source PDF hashes travel with it. Regenerate it after changing the surveyed facilities, chart framing or terminal pagination.
+The small file [features.json](../site/map/features.json) registers each facility against the chart frame and associates its plates with terminal-book page numbers. The release tag, effective date, Steam build and source PDF hashes travel with it. Regenerate it after changing the surveyed facilities, chart framing or terminal pagination.
 
-1. Generate the enroute and terminal products in the same output directory. Retain the extraction cache and the chart generator’s machine-readable outputs.
+1. Generate the enroute and terminal products in the same output directory with the same `--edition` and `--effective` values. Retain the extraction cache and the chart generator’s machine-readable outputs. Both JSON outputs record the edition, and the feature index takes its effective date from them; preview output is refused.
 2. With the generator installed in the development environment, run the following commands against that edition. `--data` points to the extracted `data.json`. `--charts` points to the full generator output, including its procedure and airspace registers.
 
    ```sh

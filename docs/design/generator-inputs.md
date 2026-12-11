@@ -31,4 +31,6 @@ bleakrock-charts terminal --out charts
 bleakrock-charts enroute --dpi 200 --out charts
 ```
 
+Each sheet and plate prints an edition line such as `REV 1.4.0  EFF 15 DEC 26  BUILD 27120041`. Without options it reads `PREVIEW  NOT FOR RELEASE` with the build. For a release, pass the tag and the UTC date the GitHub release will be published to both commands, as `--edition v1.4.0 --effective 2026-12-15`. The options go together. The airspace and terminal procedure JSON outputs record them as `"edition": {"revision": "1.4.0", "effective": "2026-12-15", "build": "27120041"}` (`revision` and `effective` are `null` for a preview), and both registers print the line below their headings. [Release guide](../releases.md)
+
 For repeated local builds, supply `--from-cache PATH` to reuse a directory containing `data.json`, `terrain.npz`, and `island.png`. For the terminal book, also supply `--ground FILE` to reuse a survey made with `bleakrock-charts survey --game INSTALL --out ground.json`. The terminal evaluator can use an existing enroute network via `--airspace FILE`. Keep the cache, survey and enroute network from the same game build.

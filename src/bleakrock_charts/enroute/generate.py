@@ -11,10 +11,17 @@ from PIL import Image
 from shapely.geometry import GeometryCollection
 
 from bleakrock_charts.cartography.sheets import render_chart
+from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.enroute.network import design_airspace, design_features
 from bleakrock_charts.enroute.register import write_register
 from bleakrock_charts.game.installation import load_or_extract
 from bleakrock_charts.game.paths import find_game
+
+
+def stamp_register(path, edition):
+    """Add the chart edition below the register's heading."""
+    heading, rest = path.read_text(encoding="utf-8").split("\n", 1)
+    path.write_text(f"{heading}\n\n{edition.register_text()}\n{rest}", encoding="utf-8")
 
 
 def run(args):
@@ -29,6 +36,9 @@ def run(args):
     from bleakrock_charts.game.radios import apply_receiver_data
 
     apply_receiver_data(data)
+    # The renderers print this revision, effective date and build in each margin.
+    edition = data["edition"] = ChartEdition.from_args(args, data["build"])
+    print(f"Chart edition: {edition.line()}", flush=True)
     if not args.source_only and args.chart in ("both", "ifr"):
         local = args.out / "Bleakrock-terminal-procedures.json"
         catalog = args.terminal_procedures or (
@@ -97,11 +107,12 @@ def run(args):
                     writer.writeheader()
                     writer.writerows(toponyms)
         if not args.source_only:
-            write_register(
-                tmp / "Bleakrock-airway-register.md", design[0], data["build"]
-            )
+            register = tmp / "Bleakrock-airway-register.md"
+            write_register(register, design[0], data["build"])
+            stamp_register(register, edition)
             features = design_features(design[0], design[1], design[3])
             features["game_build"] = data["build"]
+            features["edition"] = edition.as_json()
             features["vor_stations"] = [
                 dict(
                     name=s["name"],
