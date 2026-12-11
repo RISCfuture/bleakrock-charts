@@ -16,6 +16,12 @@ The approach search tries pairs of final and intermediate segment lengths in the
 
 The enroute renderer first looks in its output directory for `Bleakrock-terminal-procedures.json`. If it is absent, the renderer uses the bundled approach index for the named game build. The `--terminal-procedures PATH` option explicitly selects a register. Update the bundled index when a new edition changes the build or the airports qualifying for approaches. [Bundled approach index](../../src/bleakrock_charts/data/published-approaches.json)
 
+## Game build
+
+Every extraction and survey records the Steam build of the installation it read. The generator finds the game's `appmanifest_*.acf` in the `steamapps` folder above `common`, or in any Steam library listed in `libraryfolders.vdf`, by matching the manifest's `installdir` to the selected installation. If no manifest matches, for example in a copied installation, generation stops. Supply `--build ID` with the Steam build ID (Steam › Deadstick › Properties › Updates), or set `BLEAKROCK_GAME_BUILD`. The build forms part of the extraction cache key. It must match the bundled approach index for the enroute sheets to use it. The VOR receiver model applies only to builds whose cockpit DME code has been checked. For any other build, plain VORs are charted without DME and the generator prints a warning. [Receiver data](../../src/bleakrock_charts/game/radios.py)
+
+Unknown or misspelled keys in `airways.json` and `terminal.json` are rejected, as are station lists that repeat a station.
+
 ## Reproduce the released sheets
 
 From the activated environment, generate the terminal book before the enroute sheets. The first edition used 200 DPI for the enroute terrain raster.
@@ -24,5 +30,7 @@ From the activated environment, generate the terminal book before the enroute sh
 bleakrock-charts terminal --out charts
 bleakrock-charts enroute --dpi 200 --out charts
 ```
+
+Each sheet and plate prints an edition line such as `REV 1.4.0  EFF 15 DEC 26  BUILD 27120041`. Without options it reads `PREVIEW  NOT FOR RELEASE` with the build. For a release, pass the tag and the UTC date the GitHub release will be published to both commands, as `--edition v1.4.0 --effective 2026-12-15`. The options go together. The airspace and terminal procedure JSON outputs record them as `"edition": {"revision": "1.4.0", "effective": "2026-12-15", "build": "27120041"}` (`revision` and `effective` are `null` for a preview), and both registers print the line below their headings. [Release guide](../releases.md)
 
 For repeated local builds, supply `--from-cache PATH` to reuse a directory containing `data.json`, `terrain.npz`, and `island.png`. For the terminal book, also supply `--ground FILE` to reuse a survey made with `bleakrock-charts survey --game INSTALL --out ground.json`. The terminal evaluator can use an existing enroute network via `--airspace FILE`. Keep the cache, survey and enroute network from the same game build.

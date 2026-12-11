@@ -40,7 +40,8 @@ def plate_index(procedures, document, register):
     titles = {}
     for ident, airport in airports.items():
         expected = {
-            idx: "Airport information" if i else "Airport diagram"
+            # Second sheet title as printed on 10-9 and in its 10-9A band.
+            idx: "Take-off & obstacle departure notes" if i else "Airport diagram"
             for i, idx in enumerate(airport["diagram_indices"])
         }
         expected.update(
@@ -181,6 +182,9 @@ def add_radio_hits(page, frame, groups, layer):
     """Locate the radio label's actual printed name, frequency and callsign."""
     import pymupdf
 
+    from bleakrock_charts.cartography.aviation_symbols import channel_text
+    from bleakrock_charts.frequencies import mhz
+
     spans = defaultdict(set)
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     for block in page.get_text("dict", clip=frame, flags=flags)["blocks"]:
@@ -219,11 +223,11 @@ def add_radio_hits(page, frame, groups, layer):
         primary = next((r for r in radios if r["type"] != "NDB"), radios[0])
         lf = next((r for r in radios if r is not primary), None)
         value, ident = primary["frequency"], primary["ident"]
+        number = str(int(value)) if primary["type"] == "NDB" else mhz(value)
+        channel = channel_text(value) if primary["type"] == "VOR/DME" else ""
+        token = number
         if layer == "ifr":
-            number = str(int(value)) if primary["type"] == "NDB" else f"{value:.2f}"
-            token = f"{number} {ident}"
-        else:
-            token = f"{value:.2f}".rstrip("0").rstrip(".")
+            token = " ".join(filter(None, [number, ident, channel.removeprefix("Ch ")]))
         # A chart includes other numbers (altitudes, courses and UNICOM).
         # Match the station's printed name immediately above its tuning row.
         # Ede's name and ident coincide, so verify their vertical order as well.
@@ -239,16 +243,19 @@ def add_radio_hits(page, frame, groups, layer):
         )
         main = title | tuning
         if layer == "vfr":
-            # Sectional prints the frequency and identifier as separate spans.
-            code = only(
-                [
-                    rect
-                    for rect in boxes(ident)
-                    if abs(rect.y1 - tuning.y1) < 1 and 0 <= rect.x0 - tuning.x1 < 5
-                ],
-                ident,
-            )
-            main |= code
+            # The sectional prints channel (when present) and ID after the frequency.
+            previous = tuning
+            for field in filter(None, [channel, ident]):
+                previous = only(
+                    [
+                        rect
+                        for rect in boxes(field)
+                        if abs(rect.y1 - previous.y1) < 1
+                        and 0 <= rect.x0 - previous.x1 < 5
+                    ],
+                    ident,
+                )
+                main |= previous
         if lf:
             lf_boxes = boxes(str(int(lf["frequency"])))
             if layer == "vfr":
@@ -318,10 +325,28 @@ def sheet_frame(path, projection, groups, layer):
         return list(frame)
 
 
+def source_edition(edition, build, airspace, procedures):
+    """Require both generator runs to print this release; return its effective date."""
+    printed = [source.get("edition") for source in (airspace, procedures)]
+    if (
+        printed[0] != printed[1]
+        or not printed[0]
+        or printed[0]["revision"] != edition[1:]
+        or str(printed[0]["build"]) != build
+        or not printed[0]["effective"]
+    ):
+        raise ValueError(
+            "The enroute and terminal outputs must print one chart edition "
+            f"{edition} for build {build}. Generate both with --edition {edition} "
+            "--effective YYYY-MM-DD"
+        )
+    return printed[0]["effective"]
+
+
 def generate(data_path, charts, edition):
     import pymupdf
 
-    if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", edition):
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", edition):
         raise ValueError("Use a chart edition tag such as v1.0.0")
     data = read_json(data_path)
     airspace = read_json(charts / "Bleakrock-airspace.json")
@@ -333,6 +358,7 @@ def generate(data_path, charts, edition):
         or f"Deadstick game build {build}." not in register
     ):
         raise ValueError("Source game build mismatch")
+    effective = source_edition(edition, build, airspace, procedures)
     with pymupdf.open(charts / BOOK) as document:
         plates = plate_index(procedures, document, register)
     projection = chart_map(data, airspace)
@@ -364,6 +390,7 @@ def generate(data_path, charts, edition):
         raise ValueError("VFR and IFR chart frames differ")
     return {
         "edition": edition,
+        "effective": effective,
         "game_build": build,
         "pdfs": {name: sha256(charts / name) for name in (*SHEETS, BOOK)},
         "frame": vfr,
@@ -384,7 +411,7 @@ def main():
         help="Final chart generator output directory",
     )
     parser.add_argument(
-        "--edition", required=True, help="Pilot release tag, e.g. v1.0.0"
+        "--edition", required=True, help="Pilot release tag (vX.Y.Z), e.g. v1.0.0"
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(

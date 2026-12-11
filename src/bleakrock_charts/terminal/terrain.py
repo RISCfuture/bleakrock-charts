@@ -223,19 +223,26 @@ class TerminalTerrain:
             np.maximum(vals, self.obstacles[idx]["top_ft"], out=vals)
         return x, z[:, None], terrain, top, coarse
 
-    def samples(self, polygon):
+    def samples(self, polygon, with_coarse=False):
+        """Cell centres and tops intersecting ``polygon`` plus its cell margin.
+
+        With ``with_coarse`` also return the window's coarse-data mask for the
+        selected cells (regional map maxima or game envelope, not native relief).
+        """
         if polygon.is_empty:
             return None
         padded = polygon.buffer(self.margin)
         window = self.window(padded.bounds)
         if window is None:
             return None
-        x, z, _, tops, _ = window
+        x, z, _, tops, coarse = window
         mask = intersects_xy(padded, x, z)
         iz, ix = np.nonzero(mask)
         selected = tops[iz, ix]
         if not len(selected) or not np.isfinite(selected).all():
             return None
+        if with_coarse:
+            return x[ix], z[iz, 0], selected, coarse[iz, ix]
         return x[ix], z[iz, 0], selected
 
     def peak(self, polygon):

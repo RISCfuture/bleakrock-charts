@@ -1,6 +1,6 @@
 # Bleakrock pilot chart pack
 
-For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates.
+For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.4.0  EFF 11 DEC 26  BUILD 27120041`. The effective date is the day the edition was published.
 
 | Open | What to look for |
 |---|---|
@@ -12,13 +12,13 @@ For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the
 
 ## Reading the enroute sheets
 
-**Sectional.** Four ticks around an airport symbol indicate stock fuel service. The airport data line gives elevation, lighting, longest runway in hundreds of feet, and UNICOM. The `*L` marks lighting that operates at night or in fog. In surveyed areas the contours are 500 ft apart vertically, with heavier lines every 2,500 ft. A dashed magenta boundary encloses Class E to the surface. At a feathered boundary the shading extends toward the lower floor.
+**Sectional.** Four ticks around an airport symbol indicate stock fuel service. The airport data line gives elevation, lighting, longest runway in hundreds of feet, and UNICOM. The `L` marks runway lighting that operates at night and in fog. Blue maximum elevation figures include terrain and surveyed obstructions in each measured grid square. In surveyed areas the contours are 500 ft apart vertically, with heavier lines every 2,500 ft. A dashed magenta boundary encloses Class E to the surface. At a feathered boundary the shading extends toward the lower floor.
 
 The light-blue strips carry the six Victor airways. Read the V-number along the strip. Beside a VOR compass rose, the arrow and degree value give the outbound radial. A boxed number gives the station-to-station distance in NM on a direct leg. At TAVRI, NORVA and KELVO the small arrows point back to the two VORs that define the bend. Use the IFR sheet for airway altitudes and crossing restrictions.
 
 **Low enroute.** Black V airways use VOR/DME. The number beside a VOR course is a radial **from** the station. Brown A, B, G and R airways use NDBs. Their arrowed bearings point **toward** the beacon. Tune VORs in MHz and NDBs in kHz. All five island VORs provide cockpit DME, which measures slant range.
 
-Victor terrain checks use 2 NM primary and 3 NM total half-widths, widened with the tracking distance. Turns use full-size protection. Read the minimum enroute altitude (MEA) above each route badge. An asterisk identifies a lower minimum obstruction clearance altitude (MOCA) when applicable. Boxed mileages span successive stations, and plain mileages break the route at fixes. An X flag calls for a crossing or turning altitude check. When changing airways, look up the incoming and outgoing legs in the directional table. `N/E` means that transfer is unavailable. For example, V17 from Beggs toward Sparks has a 11,300 ft MEA to KELVO, a 15,200 ft minimum crossing at KELVO, and a 16,000 ft MEA onward to Sparks. [Airway register and directional restrictions](References/Bleakrock-airway-register.md)
+Victor terrain checks use 2 NM primary and 3 NM total half-widths, widened with the tracking distance. Turns use full-size protection. Read the minimum enroute altitude (MEA) above each route badge. An asterisk identifies a lower minimum obstruction clearance altitude (MOCA) when applicable. Boxed mileages span successive stations, and plain mileages break the route at fixes. An X flag calls for a crossing or turning altitude check. When changing airways, look up the incoming and outgoing legs in the directional table. `N/E` means that transfer is unavailable. For example, V17 from Beggs toward Sparks has an 11,300 ft MEA to KELVO, a 16,100 ft minimum turning altitude at KELVO, and a 16,000 ft MEA onward to Sparks. In the reverse direction the KELVO turn requires 13,600 ft. [Airway register and directional restrictions](References/Bleakrock-airway-register.md)
 
 ## Using the terminal book
 
@@ -26,14 +26,14 @@ The entire island shares one numbering area. The airport sections are alphabetic
 
 | Airport | First PDF page | Airport diagram / info | Graphic obstacle departure | Approaches |
 |---|---:|---|---|---|
-| Oakden (OKN) | 10 | 10-9, 10-9A | 10-3 | 13-1 VOR/DME-A, 16-1 NDB-B |
-| Morton (MTN) | 7 | 20-9 | — | 23-1 VOR/DME-A, 26-1 NDB-B |
+| Oakden (OKN) | 11 | 10-9, 10-9A | 10-3 | 13-1 VOR/DME-A, 16-1 NDB-B |
+| Morton (MTN) | 7 | 20-9, 20-9A | — | 23-1 VOR/DME-A, 26-1 NDB-B |
 | Beggs (BS) | 2 | 30-9 | 30-3 | 33-1 VOR/DME-A |
 | Jones (JS) | 5 | 40-9 | — | 43-1 VOR/DME-A |
 
-**Before departure**, find your runway on the diagram, then read its takeoff minima, departure routing and climb gradient. Textual obstacle departure procedures (ODPs) and visual-climb instructions are on the airport sheets. Oakden’s routing notes continue on 10-9A. A visual climb over the airport requires the printed ceiling, visibility and radius until the stated altitude. Check which runway ends have an assessed instrument departure. [Runway-by-runway terminal register](References/Bleakrock-terminal-register.md)
+**Before departure**, find your runway on the diagram, then read its takeoff minima, departure routing and climb gradient. Textual obstacle departure procedures (ODPs) and visual-climb instructions are on the airport sheets. Oakden’s departure notes continue on 10-9A and Morton’s on 20-9A. A visual climb over the airport requires the printed ceiling, visibility and radius until the stated altitude. Check which runway ends have an assessed instrument departure. [Runway-by-runway terminal register](References/Bleakrock-terminal-register.md)
 
-**Before the approach**, get current local QNH from the airport weather report in the game and set the altimeter. All six approaches have **daytime Category A circling minima**. Read the minimum descent altitude (MDA) and visibility from the circle-to-land row. The parenthesized height is above the airport. Brief the missed approach and tune or preset the receiver it requires. On Morton’s NDB-B, for example, Boyce 506 kHz identifies the final approach fix. After crossing Boyce inbound, tune Morton 421 kHz. The missed approach uses Morton VOR/DME 114.50 MHz. Use the segment and holding altitudes to fly the published procedure. On the Beggs, Jones and Morton VOR/DME-A plates, the V11 feeder entry remains 8,200 ft even though the Beggs–Morton airway MEA is now 7,400 ft. Plan the climb before entering the feeder.
+**Before the approach**, get current local QNH from the airport weather report in the game and set the altimeter. All six approaches have **daytime Category A circling minima**. Read the minimum descent altitude (MDA) and visibility from the circle-to-land row. The parenthesized height is above the airport. Brief the missed approach and tune or preset the receiver it requires. Morton NDB-B uses Morton 421 kHz on the procedure turn and on the 150° inbound course to station passage. For the missed approach, use Morton VOR/DME 114.5 MHz to reach the hold on R-150 at 14 DME. Use the segment and holding altitudes to fly the published procedure. The V11 feeder entry on Beggs VOR/DME-A is 8,100 ft at BS. The Jones and Morton VOR/DME-A feeder entries are 7,600 ft at MTN.
 
 **Emergency sector altitudes.** On all approaches and graphical departures the MSA applies within **12.5 NM** of the station printed on the plate. This local radius is a Deadstick convention. Beyond 12.5 NM, use the **25 NM** column below for emergency terrain clearance within that distance. Both radii use 1,000 ft of vertical clearance. The Beggs and Morton VOR/DME-A initial fixes and missed holds extend outside the local circle. Jones uses MTN. Bearings run clockwise **from** the station, referenced to game-grid north.
 

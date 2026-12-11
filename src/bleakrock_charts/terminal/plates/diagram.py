@@ -8,6 +8,7 @@ import math
 
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from shapely import union_all
+from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
 from bleakrock_charts.terminal.plates.type import BOLD, REGULAR, feet
@@ -71,11 +72,19 @@ class _LabelLayout:
                     dx, dy = math.cos(angle), math.sin(angle)
                     yield (width * 0.5 + distance) * dx, (height * 0.5 + distance) * dy
 
+        hub = source.buffer(1.5)
+
         def clear(path):
+            # Leaders from one anchor (a threshold's badge and elevation) may
+            # meet at that anchor, but must part within 1.5 pt of it.
+            tail = path.difference(hub)
             return (
                 all(path.distance(g) > 0.45 for g in avoid)
                 and all(path.distance(g) > 0.65 for g in self.labels)
-                and all(path.distance(g) > 0.55 for g in self.leaders)
+                and all(
+                    tail.is_empty or other.is_empty or tail.distance(other) > 0.55
+                    for other in (g.difference(hub) for g in self.leaders)
+                )
             )
 
         options = []
@@ -133,6 +142,33 @@ class _LabelLayout:
                     self.labels.append(q)
                     self.leaders.append(route)
                     return cx, cy, q.bounds, route
+        return None
+
+    def place_shape(self, anchor, shapes, gap=1.2):
+        """First free footprint polygon, with a direct leader when detached.
+
+        Used for rotated runway-number badges. A footprint within `gap` of
+        its anchor needs no leader.
+        """
+        source = Point(anchor)
+        avoid = [g for g in self.fixed if g.distance(source) > 0.8]
+        avoid.extend(p.buffer(0.35) for p in self.anchors if source.distance(p) > 0.1)
+        for shape in shapes:
+            if not self.free(shape):
+                continue
+            if shape.distance(source) <= gap:
+                self.labels.append(shape)
+                return shape, None
+            port = shape.exterior.interpolate(shape.exterior.project(source))
+            route = LineString([anchor, (port.x, port.y)])
+            if (
+                all(route.distance(g) > 0.45 for g in avoid)
+                and all(route.distance(g) > 0.65 for g in self.labels)
+                and all(route.distance(g) > 0.55 for g in self.leaders)
+            ):
+                self.labels.append(shape)
+                self.leaders.append(route)
+                return shape, route
         return None
 
 
@@ -239,47 +275,164 @@ def _permanent_labels(field, buildings, existing, min_separation):
     return chosen
 
 
+def badge_angle(course):
+    """Rotation of a runway-number badge, following Jeppesen (legend p. 72).
+
+    The number reads along the runway axis, as on the Jeppesen planview, and
+    is turned so it is never upside down: an east-west runway (within 10° of
+    it) reads from bottom to top, a north-south runway is upright.
+    """
+    angle = -float(course) % 180  # runway axis measured counterclockwise from up
+    return angle - 180 if angle > 100 else angle
+
+
 def _threshold_box(c, end, anchor, layout):
     rad = math.radians(end["course"])
     ux, uy = math.sin(rad), math.cos(rad)
+    w, h = 19.5, 17
+    angle = badge_angle(end["course"])
+    t = math.radians(angle)
+    # Badge axes on the page: along its lettering (bx) and up its lettering (by).
+    bx, by = (math.cos(t), math.sin(t)), (-math.sin(t), math.cos(t))
     # Keep the sightline to the approach lights open outside a runway end.
     offsets = (
         ((18, 11), (18, -11), (23, 15), (23, -15), (25, 0))
         if end.get("approach_light_fixtures")
-        else ((17, 0), (18, 8), (18, -8), (25, 15), (25, -15))
+        else ((h / 2 + 1, 0), (h / 2 + 3, 0), (17, 0), (18, 8), (18, -8), (25, 15))
     )
-    positions = [
-        (-ux * length + uy * side, -uy * length - ux * side) for length, side in offsets
-    ]
-    w, h = 19.5, 17
-    match = layout.place(anchor, w, h, positions)
-    if match is None:
-        raise ValueError(f"Unable to place runway end {end['ident']}")
-    cx, cy, r, route = match
+    shapes = []
+    for length, side in offsets:
+        cx = anchor[0] - ux * length + uy * side
+        cy = anchor[1] - uy * length - ux * side
+        shapes.append(
+            (
+                (cx, cy),
+                Polygon(
+                    [
+                        (
+                            cx + bx[0] * i * w / 2 + by[0] * j * h / 2,
+                            cy + bx[1] * i * w / 2 + by[1] * j * h / 2,
+                        )
+                        for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+                    ]
+                ),
+            )
+        )
+    match = layout.place_shape(anchor, [shape for _, shape in shapes], gap=3.5)
+    if match is not None:
+        shape, route = match
+        cx, cy = next(center for center, s in shapes if s is shape)
+    else:
+        # Dense ramps: fall back to an upright badge anywhere nearby.
+        angle = 0
+        positions = [
+            (-ux * length + uy * side, -uy * length - ux * side)
+            for length, side in offsets
+        ]
+        found = layout.place(anchor, w, h, positions)
+        if found is None:
+            raise ValueError(f"Unable to place runway end {end['ident']}")
+        cx, cy, _, route = found
     _leader(c, route)
+    c.saveState()
+    c.translate(cx, cy)
+    c.rotate(angle)
     c.setStrokeGray(0.10)
     c.setFillGray(1)
     c.setLineWidth(0.65)
-    c.roundRect(r[0], r[1], w, h, 5, stroke=1, fill=1)
+    c.roundRect(-w / 2, -h / 2, w, h, 5, stroke=1, fill=1)
     c.setFillGray(0.01)
     c.setFont(BOLD, 8.3)
-    c.drawCentredString(cx, cy + 0.2, end["ident"])
+    c.drawCentredString(0, 0.2, end["ident"])
     c.setFont(REGULAR, 5.7)
-    c.drawCentredString(cx, cy - 6.2, f"{round(end['course']) % 360 or 360:03}°")
+    c.drawCentredString(0, -6.2, f"{round(end['course']) % 360 or 360:03}°")
+    c.restoreState()
 
 
-def _approach_lights(c, xy, end):
-    """Plot each verified approach-light bar at its measured plan position."""
+BARRETTE_PT = 2.6  # smallest printed light bar, as Jeppesen exaggerates barrettes
+
+
+def _approach_lights(c, xy, end, scale):
+    """Draw the approach light configuration to scale (Jeppesen legend item 15).
+
+    A centreline runs from the threshold to the farthest light. Lights at the
+    same distance from the threshold form one bar, drawn across its measured
+    lateral extent, or at least BARRETTE_PT wide, so a crossbar keeps its
+    true width and a single barrette remains visible.
+    """
+    lamps = end.get("approach_light_fixtures") or []
+    if not lamps:
+        return None
     rad = math.radians(end["course"])
-    dx, dy = math.cos(rad) * 0.46, -math.sin(rad) * 0.46
-    bars = []
+    ux, uy = math.sin(rad), math.cos(rad)  # landing direction
+    px, py = math.cos(rad), -math.sin(rad)  # to the right of it
+    tx, ty = xy(end["x"], end["z"])
+
+    def along(lamp):
+        return (lamp["x"] - end["x"]) * ux + (lamp["z"] - end["z"]) * uy
+
+    def across(lamp):
+        return (lamp["x"] - end["x"]) * px + (lamp["z"] - end["z"]) * py
+
+    stations = []
+    for lamp in sorted(lamps, key=along):
+        if stations and abs(along(lamp) - along(stations[-1][-1])) < 6:
+            stations[-1].append(lamp)
+        else:
+            stations.append([lamp])
+    c.saveState()
     c.setStrokeGray(0.07)
-    c.setLineWidth(0.43)
-    for lamp in end.get("approach_light_fixtures", []):
-        x, y = xy(lamp["x"], lamp["z"])
-        c.line(x - dx, y - dy, x + dx, y + dy)
-        bars.append(LineString([(x - dx, y - dy), (x + dx, y + dy)]))
-    return union_all(bars).convex_hull.buffer(0.30) if bars else None
+    shapes = []
+    far = min(along(lamp) for lamp in lamps)
+    if far < 0:
+        c.setLineWidth(0.45)
+        start = (tx, ty)
+        end_pt = (tx + ux * far * scale, ty + uy * far * scale)
+        c.line(*start, *end_pt)
+        shapes.append(LineString([start, end_pt]))
+    c.setLineWidth(0.9)
+    for group in stations:
+        s = sum(map(along, group)) / len(group) * scale
+        lo = min(map(across, group)) * scale
+        hi = max(map(across, group)) * scale
+        mid = (lo + hi) / 2
+        half = max((hi - lo) / 2, BARRETTE_PT / 2)
+        cx, cy = tx + ux * s + px * mid, ty + uy * s + py * mid
+        bar = (
+            (cx - px * half, cy - py * half),
+            (cx + px * half, cy + py * half),
+        )
+        c.line(*bar[0], *bar[1])
+        shapes.append(LineString(bar))
+    c.restoreState()
+    return union_all(shapes).convex_hull.buffer(0.45)
+
+
+# Jeppesen man-made obstacle (legend item 27): an open Λ over a position dot.
+OBSTACLE_SHAPE = ((-2.4, -0.4), (0, 5.6), (2.4, -0.4))
+OBSTACLE = Polygon(OBSTACLE_SHAPE).buffer(0.9)
+
+
+def _obstacle(c, sx, sy):
+    c.saveState()
+    c.setStrokeGray(0.05)
+    c.setFillGray(0.05)
+    c.setLineWidth(0.6)
+    c.setLineJoin(0)
+    p = c.beginPath()
+    p.moveTo(sx + OBSTACLE_SHAPE[0][0], sy + OBSTACLE_SHAPE[0][1])
+    for dx, dy in OBSTACLE_SHAPE[1:]:
+        p.lineTo(sx + dx, sy + dy)
+    c.drawPath(p, stroke=1, fill=0)
+    c.circle(sx, sy + 0.6, 0.55, stroke=0, fill=1)
+    c.restoreState()
+
+
+def _grid_text(coord, positive, negative):
+    """Edge grid value in km. The zero line needs no direction: 0 km."""
+    if abs(coord) < 1e-6:
+        return "0 km"
+    return f"{positive if coord > 0 else negative} {abs(coord) / 1000:g} km"
 
 
 def _edge_grid(c, rect, xy, center, scale):
@@ -310,7 +463,7 @@ def _edge_grid(c, rect, xy, center, scale):
                     c.drawCentredString(
                         q,
                         y + h - 7.5,
-                        f"{'E' if coord >= 0 else 'W'} {abs(coord) / 1000:g} km",
+                        _grid_text(coord, "E", "W"),
                     )
             else:
                 _, q = xy(cx, coord)
@@ -320,10 +473,59 @@ def _edge_grid(c, rect, xy, center, scale):
                     c.saveState()
                     c.translate(x + w - 4, q)
                     c.rotate(90)
-                    c.drawCentredString(
-                        0, 0, f"{'N' if coord >= 0 else 'S'} {abs(coord) / 1000:g} km"
-                    )
+                    c.drawCentredString(0, 0, _grid_text(coord, "N", "S"))
                     c.restoreState()
+
+
+SCALE_STEPS = (50, 100, 200, 250, 500, 1000, 2000, 2500, 5000)
+
+
+def scale_bar_values(longest_pt, scale_pt_per_m, metres_per_unit, min_gap_pt=17):
+    """Round graduations for one scale bar: (step, count) in its own units.
+
+    Chooses the largest total of 2-6 round steps, each at least `min_gap_pt`
+    long so the graduation labels stay apart, that fits in `longest_pt`.
+    """
+    per_unit = scale_pt_per_m * metres_per_unit
+    best = None
+    for step in SCALE_STEPS:
+        if step * per_unit < min_gap_pt:
+            continue  # graduation labels would collide
+        for count in (6, 5, 4, 3, 2):
+            if step * count * per_unit <= longest_pt:
+                total = step * count
+                if best is None or total > best[0] * best[1]:
+                    best = (step, count)
+                break
+    return best or (SCALE_STEPS[0], 1)
+
+
+def _scale_bars(c, x0, y0, longest, scale):
+    """Separate graduated Feet and Meters bars sharing a zero (legend item 29)."""
+    c.saveState()
+    label_w = stringWidth("Meters", REGULAR, 5.4) + 3
+    zero = x0 + label_w
+    extent = []
+    for row, (name, unit) in enumerate((("Meters", 1.0), ("Feet", 0.3048))):
+        step, count = scale_bar_values(longest - label_w, scale, unit)
+        base = y0 + row * 11
+        length = step * count * unit * scale
+        c.setFillGray(1)
+        c.rect(x0 - 3, base - 2.5, label_w + length + 16, 11, fill=1, stroke=0)
+        c.setFillGray(0)
+        c.setStrokeGray(0)
+        c.setLineWidth(0.55)
+        c.line(zero, base, zero + length, base)
+        c.setFont(REGULAR, 5.4)
+        c.drawString(x0, base - 0.5, name)
+        c.setFont(REGULAR, 4.9)
+        for i in range(count + 1):
+            tick = zero + i * step * unit * scale
+            c.line(tick, base, tick, base + 2.4)
+            c.drawCentredString(tick, base + 3.4, f"{i * step:g}")
+        extent.append(zero + length + 8)
+    c.restoreState()
+    return box(x0 - 4, y0 - 3, max(extent), y0 + 20)
 
 
 def draw_ground(c, rect, airport, ground):
@@ -433,7 +635,7 @@ def draw_ground(c, rect, airport, ground):
             c.line(ax + ux * 2, ay + uy * 2, bx - ux * 2, by - uy * 2)
             c.restoreState()
     layout.fixed.extend(
-        g for e in ends if (g := _approach_lights(c, xy, e)) is not None
+        g for e in ends if (g := _approach_lights(c, xy, e, scale)) is not None
     )
     # The orientation compass and scale are inside the clipped plan frame.
     c.setFillGray(0)
@@ -451,28 +653,7 @@ def draw_ground(c, rect, airport, ground):
     c.setFont(BOLD, 7)
     c.drawCentredString(nx, ny + 16, "N")
     layout.fixed.append(box(x + 4, ny - 7, nx + 7, y + h - 3))
-    desired = min(75, w * 0.27) / scale
-    magnitude = 10 ** math.floor(math.log10(max(desired, 1)))
-    metres = max(
-        (magnitude * i for i in (1, 2, 5, 10) if magnitude * i <= desired),
-        default=magnitude,
-    )
-    bar = metres * scale
-    lx = x + 9
-    ly = y + 8
-    c.setFillGray(1)
-    c.rect(lx - 3, ly - 4, bar + 9, 14, fill=1, stroke=0)
-    c.setStrokeGray(0)
-    c.setFillGray(0)
-    c.setLineWidth(0.55)
-    c.rect(lx, ly, bar / 2, 2, fill=1)
-    c.rect(lx + bar / 2, ly, bar / 2, 2, fill=0)
-    c.setFont(REGULAR, 6.1)
-    c.drawString(lx, ly + 4.2, "0")
-    c.drawString(
-        lx + bar + 3, ly - 0.7, f"{metres:g} m / {round(metres / 0.3048):,} ft"
-    )
-    layout.fixed.append(box(lx - 4, ly - 4, lx + bar + 54, ly + 12))
+    layout.fixed.append(_scale_bars(c, x + 9, y + 6, min(110, w * 0.32), scale))
     if isinstance(airport, dict) and "x" in airport:
         layout.protect_point(xy(airport["x"], airport["z"]), 3.3)
     labels = []
@@ -502,7 +683,10 @@ def draw_ground(c, rect, airport, ground):
             obj["kind"] in ("tower", "mast")
             and obj["top_ft"] >= min(e["elevation_ft"] for e in ends) + 50
         ):
-            layout.protect_point(xy(obj["x"], obj["z"]), 2.5)
+            ox, oy = xy(obj["x"], obj["z"])
+            layout.protect_point((ox, oy), 1.5)
+            # Labels and leaders keep clear of the whole symbol, not only its base.
+            layout.fixed.append(translate(OBSTACLE, ox, oy))
     for r in runways:
         axis = LineString([xy(e["x"], e["z"]) for e in r["ends"]])
         layout.fixed.append(
@@ -552,23 +736,26 @@ def draw_ground(c, rect, airport, ground):
         for e in r["ends"]:
             qx, qy = xy(e["x"], e["z"])
             _threshold_box(c, e, (qx, qy), layout)
+            # Beside its own threshold, a little way in along the runway, so
+            # the leader is short and the label cannot be read against the
+            # other end of a nearby runway (Jeppesen legend item 6).
             slope = math.radians(e["course"])
+            inward = (math.sin(slope), math.cos(slope))
             lateral = (math.cos(slope), -math.sin(slope))
             spots = [
-                (lateral[0] * width + ux * 3, lateral[1] * width + uy * 3)
-                for width in (25, -25, 36, -36, 48, -48)
-            ]
-            spots += [
-                (dx, dy)
-                for dx in (24, -24, 38, -38, 53, -53)
-                for dy in (8, -8, 18, -18, 28, -28)
+                (
+                    lateral[0] * width + inward[0] * depth,
+                    lateral[1] * width + inward[1] * depth,
+                )
+                for depth in (8, 14, 2, 22)
+                for width in (14, -14, 20, -20, 28, -28, 38, -38)
             ]
             ee = e.get("pavement_threshold_ft")
             if ee is None:
                 ee = e["elevation_ft"]
             along_labels.append(("Elev " + feet(ee), (qx, qy), spots))
     for msg, where, spots in along_labels:
-        _pick_label(c, msg, where, layout, spots, size=5.8, leader=False)
+        _pick_label(c, msg, where, layout, spots, size=5.8)
     obstructions = []
     for obj in nearby:
         if (
@@ -577,16 +764,7 @@ def draw_ground(c, rect, airport, ground):
         ):
             continue
         sx, sy = xy(obj["x"], obj["z"])
-        # The numbered triangle gives the installed structure's top elevation MSL.
-        c.setStrokeGray(0.05)
-        c.setFillGray(1)
-        c.setLineWidth(0.50)
-        symbol = c.beginPath()
-        symbol.moveTo(sx, sy + 3)
-        symbol.lineTo(sx - 2.6, sy - 1.8)
-        symbol.lineTo(sx + 2.6, sy - 1.8)
-        symbol.close()
-        c.drawPath(symbol, stroke=1, fill=1)
+        _obstacle(c, sx, sy)
         obstructions.append((feet(obj["top_ft"]), sx, sy))
     # Short leader labels refer to actual facility-component and spawn positions.
     # A fresh-game chart omits facilities that require an upgrade.

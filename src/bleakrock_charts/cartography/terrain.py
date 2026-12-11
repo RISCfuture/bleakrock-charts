@@ -14,7 +14,10 @@ from scipy.ndimage import distance_transform_edt, maximum_filter
 
 METRES_PER_FOOT = 0.3048
 CONTOUR_FT = 500
-INDEX_FT = 2500
+# IAC 2 §3.8.2.2.1 and Appendix 3 (A-16): basic, intermediate and auxiliary
+# contours are all solid .006" lines. The FAA has no heavier index contour.
+CONTOUR_WIDTH_PT = 0.006 * 72
+CONTOUR_OPACITY = 0.72
 # Lower edge of each band in feet. Colors sampled from the FAA Chart
 # Users' Guide elevation scale and Juneau sectional.
 TINTS = (
@@ -75,7 +78,7 @@ def _slope(heights, axis):
     return np.nan_to_num(np.gradient(heights, axis=axis), nan=0.0)
 
 
-def _vfr_plate(heights, metres_x, metres_y, line_scale):
+def _vfr_plate(heights, metres_x, metres_y, line_scale, pixels_per_point=None):
     grad_x = _slope(heights, 1)
     grad_south = _slope(heights, 0)
     dry = np.nan_to_num(heights, nan=0)
@@ -95,11 +98,11 @@ def _vfr_plate(heights, metres_x, metres_y, line_scale):
     divisor = np.maximum(rise, 0.0001)
     interval = CONTOUR_FT * METRES_PER_FOOT
     nearest = np.rint(dry / interval)
-    index = np.remainder(nearest, INDEX_FT // CONTOUR_FT) == 0
     distance = np.abs(dry - nearest * interval) / divisor
-    half_width = line_scale * np.where(index, 0.66, 0.36)
+    # Box-filtered coverage of a line of the specified printed width.
+    half_width = CONTOUR_WIDTH_PT * (pixels_per_point or line_scale) / 2
     coverage = np.clip(0.5 + half_width - distance, 0, 1)
-    opacity = coverage * np.where(index, 0.66, 0.48) * (nearest >= 1) * (rise > 0.0001)
+    opacity = coverage * CONTOUR_OPACITY * (nearest >= 1) * (rise > 0.0001)
     rgb += (_rgb("#625e52") - rgb) * opacity[..., None]
 
     wet = dry <= 0
@@ -195,8 +198,14 @@ def _cartographic_strip(bitmap, bitmap_bounds, edges, pixels):
     )
 
 
-def make_base(elevation, terrain, bounds, pixels, kind, basemap=None):
-    """Return a north-up RGB PIL image for the indicated world-coordinate bounds."""
+def make_base(
+    elevation, terrain, bounds, pixels, kind, basemap=None, pixels_per_point=None
+):
+    """Return a north-up RGB PIL image for the indicated world-coordinate bounds.
+
+    ``pixels_per_point`` (the raster's dpi / 72) sizes the contour lines to
+    their printed width. Without it, a width proportional to the image is used.
+    """
     if kind not in ("vfr", "ifr"):
         raise ValueError("kind must be 'vfr' or 'ifr'")
     width, height = map(int, pixels)
@@ -263,7 +272,7 @@ def make_base(elevation, terrain, bounds, pixels, kind, basemap=None):
             land |= fallback & ~bitmap_wet
             unknown = unknown & ~fallback
         if kind == "vfr":
-            rgb = _vfr_plate(heights, metres_x, metres_y, line_scale)
+            rgb = _vfr_plate(heights, metres_x, metres_y, line_scale, pixels_per_point)
             if fallback is not None:
                 tinted = np.asarray(source_strip.filter(_terrain_lut()))
                 # Feather relief detail at the limit of the measured tiles.
@@ -338,8 +347,22 @@ def highest_measured(elevation, terrain, bounds=None):
     return best
 
 
-def peaks(elevation, terrain, bounds):
-    """Select spatially separated, measured terrain maxima, as (x, z, feet MSL)."""
+def _native_summit(maxima, row, col):
+    """Highest native sample in the four closed cells around a lattice point."""
+    block = maxima[max(0, row - 1) : row + 1, max(0, col - 1) : col + 1]
+    if block.size == 0 or not np.isfinite(block).any():
+        return None
+    return float(np.nanmax(block))
+
+
+def peaks(elevation, terrain, bounds, maxima=None):
+    """Select spatially separated, measured terrain maxima, as (x, z, feet MSL).
+
+    The display lattice locates each summit. When ``maxima`` (the cache's
+    closed-cell native maxima, terrain.npz ``max_elevation``) is supplied, the
+    charted value is the highest native sample next to that lattice point, so
+    a narrow summit is not understated by the coarser display grid.
+    """
     source = np.asarray(elevation)
     xmin, zmin, xmax, zmax = bounds
     x0, z0, spacing = (float(terrain[key]) for key in ("x0", "z0", "spacing"))
@@ -378,8 +401,133 @@ def peaks(elevation, terrain, bounds):
                 continue
             x, z = x0 + float(col) * spacing, z0 + float(row) * spacing
             candidates.append((x, z, h))
+            if maxima is not None:
+                h = max(h, _native_summit(maxima, row, col) or h)
+            candidates.append((x, z, h))
     chosen = []
     for x, z, h in sorted(candidates, key=lambda item: -item[2]):
         if all((x - a) ** 2 + (z - b) ** 2 >= distance**2 for a, b, _ in chosen):
             chosen.append((x, z, round(h / METRES_PER_FOOT)))
     return chosen
+
+
+# Maximum Elevation Figures: IAC 2 §3.9.8.7 (pp. 3-83 to 3-85), CUG p. 12.
+MEF_VERTICAL_ERROR_FT = 100
+MEF_OBSTACLE_ALLOWANCE_FT = 200
+
+
+def round_up_hundred(feet):
+    """Raise to the next 100 ft level; an exact hundred is already a level."""
+    return int(math.ceil(round(feet, 3) / 100) * 100)
+
+
+def terrain_mef(terrain_ft):
+    """Natural terrain controls: + vertical error + uncharted obstacles."""
+    return round_up_hundred(
+        terrain_ft + MEF_VERTICAL_ERROR_FT + MEF_OBSTACLE_ALLOWANCE_FT
+    )
+
+
+def obstruction_mef(top_ft):
+    """A man-made obstruction controls: its top + vertical error."""
+    return round_up_hundred(top_ft + MEF_VERTICAL_ERROR_FT)
+
+
+def mef_value(terrain_ft=None, obstruction_tops_ft=()):
+    """The MEF for one quadrangle, or None over open water without obstacles.
+
+    An obstruction governs only when it lies more than 200 ft above the
+    highest terrain, which is exactly when its figure exceeds the terrain's.
+    """
+    figures = [obstruction_mef(top) for top in obstruction_tops_ft]
+    if terrain_ft is not None and terrain_ft > 0:
+        figures.append(terrain_mef(terrain_ft))
+    return max(figures, default=None)
+
+
+def _unmeasured_land(nan_x, nan_z, bitmap, basemap_bounds):
+    """Whether the island bitmap (an RGB array) shows land at any unmeasured
+    sample. Without a bitmap, any unmeasured sample counts as possible land."""
+    if not len(nan_x):
+        return False
+    if bitmap is None or basemap_bounds is None:
+        return True
+    bx0, bz0, bx1, bz1 = basemap_bounds
+    h, w = bitmap.shape[:2]
+    inside = (nan_x >= bx0) & (nan_x <= bx1) & (nan_z >= bz0) & (nan_z <= bz1)
+    if not inside.any():
+        return False
+    cols = np.clip(((nan_x[inside] - bx0) / (bx1 - bx0) * w).astype(int), 0, w - 1)
+    rows = np.clip(((bz1 - nan_z[inside]) / (bz1 - bz0) * h).astype(int), 0, h - 1)
+    return bool((~_bitmap_wet(bitmap[rows, cols])).any())
+
+
+def maximum_elevation_figures(
+    elevation, terrain, cells, obstructions=(), maxima=None, basemap=None
+):
+    """MEF for each quadrangle ``(x0, z0, x1, z1)`` in world metres.
+
+    Terrain comes from ``maxima`` (closed-cell native maxima) where supplied,
+    else from the display grid. ``obstructions`` are (x, z, top_ft) of every
+    built structure. A quadrangle whose land is partly unmeasured cannot be
+    assured, so it is reported with ``reliable`` False and no figure.
+    """
+    source = np.asarray(maxima if maxima is not None else elevation)
+    x0, z0, s = (float(terrain[k]) for k in ("x0", "z0", "spacing"))
+    rows, cols = source.shape
+    bitmap = None if basemap is None else np.asarray(basemap.convert("RGB"))
+    stride = 4
+    out = []
+    for qx0, qz0, qx1, qz1 in cells:
+        if maxima is not None:
+            # Closed native cell maxima: index r covers [r, r + 1] grid steps.
+            r0, r1 = math.floor((qz0 - z0) / s), math.ceil((qz1 - z0) / s)
+            c0, c1 = math.floor((qx0 - x0) / s), math.ceil((qx1 - x0) / s)
+        else:
+            # Display lattice points inside the quadrangle.
+            r0, r1 = math.ceil((qz0 - z0) / s), math.floor((qz1 - z0) / s) + 1
+            c0, c1 = math.ceil((qx0 - x0) / s), math.floor((qx1 - x0) / s) + 1
+        r0, c0, r1, c1 = max(0, r0), max(0, c0), min(rows, r1), min(cols, c1)
+        block = source[r0:r1, c0:c1] if r1 > r0 and c1 > c0 else np.empty((0, 0))
+        finite = np.isfinite(block)
+        high_m = float(np.max(block[finite])) if finite.any() else None
+        terrain_ft = high_m / METRES_PER_FOOT if high_m is not None else None
+        covered = block.size and finite.all()
+        reliable = True
+        if not covered:
+            # Missing tiles or the area beyond the source grid.
+            grid_r, grid_c = np.mgrid[
+                math.ceil((qz0 - z0) / s) : math.floor((qz1 - z0) / s) + 1 : stride,
+                math.ceil((qx0 - x0) / s) : math.floor((qx1 - x0) / s) + 1 : stride,
+            ]
+            lattice_r, lattice_c = grid_r.ravel(), grid_c.ravel()
+            inside = (
+                (lattice_r >= 0)
+                & (lattice_r < rows)
+                & (lattice_c >= 0)
+                & (lattice_c < cols)
+            )
+            unknown = ~inside
+            unknown[inside] = ~np.isfinite(source[lattice_r[inside], lattice_c[inside]])
+            reliable = not _unmeasured_land(
+                x0 + lattice_c[unknown] * s,
+                z0 + lattice_r[unknown] * s,
+                bitmap,
+                terrain.get("basemap_bounds"),
+            )
+        tops = [
+            top
+            for x, z, top in obstructions
+            if qx0 <= x < qx1 and qz0 <= z < qz1 and top is not None
+        ]
+        value = mef_value(terrain_ft, tops) if reliable else None
+        out.append(
+            {
+                "cell": (qx0, qz0, qx1, qz1),
+                "terrain_ft": None if terrain_ft is None else round(terrain_ft),
+                "obstruction_ft": max(tops, default=None),
+                "mef_ft": value,
+                "reliable": reliable,
+            }
+        )
+    return out

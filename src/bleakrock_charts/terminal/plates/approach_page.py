@@ -12,16 +12,31 @@ from bleakrock_charts.terminal.fix_names import radio_text
 from bleakrock_charts.terminal.plates.msa_symbols import draw_briefing_msa
 from bleakrock_charts.terminal.plates.type import (
     BOLD,
+    BOTTOM,
     ITALIC,
     REGULAR,
+    TOP,
+    L,
+    R,
     feet,
     footer,
     header,
     ink,
+    mhz,
+    radio_frequency,
+    vis_text,
 )
 
-LEFT, RIGHT = 14, 382
+LEFT, RIGHT = L, R
 WIDTH = RIGHT - LEFT
+# Jeppesen prints the United States transition altitude in the briefing strip
+# (legend p. 77 item 8). The departure plates print the same value.
+TRANS_ALT = "Trans alt: 18000′"
+# Category A speeds of the published timing tables (terminal/ndb.py).
+GROUND_SPEEDS = (60, 75, 90)
+# TERPS maximum circling speeds (8260.3G Table 2-2-2), Jeppesen legend p. 83.
+CATEGORY_KNOTS = {"A": 90, "B": 120, "C": 140, "D": 165}
+FT_PER_NM = 6076.12
 
 
 def course(bearing):
@@ -29,11 +44,7 @@ def course(bearing):
 
 
 def visibility(value):
-    whole, part = divmod(Fraction(str(value)).limit_denominator(16), 1)
-    fraction = {Fraction(1, 4): "¼", Fraction(1, 2): "½", Fraction(3, 4): "¾"}
-    return (str(whole) if whole or not part else "") + fraction.get(
-        part, str(part) if part else ""
-    )
+    return vis_text(Fraction(str(value)))
 
 
 def tenths(number):
@@ -137,21 +148,83 @@ def reference_elevation(p, end):
 
 
 def chart_missed(p):
+    """Missed approach text in Jeppesen form: "direct EDE NDB", "MTN VOR/DME".
+
+    Jeppesen names a navaid by its identifier and type in the missed approach
+    text (El Monte VOR-A: "to PDZ VOR"); the frequency is on the plan view.
+    """
     text = p["missed"]["text"].replace("; hold", ". Hold")
     text = re.sub(r"([\d,]+) ft\b", lambda m: feet(int(m[1].replace(",", ""))), text)
+    text = re.sub(r"(?:[A-Z][a-z]+ )+NDB,? ([A-Z0-9]{2,3}) [\d.]+ kHz", r"\1 NDB", text)
+    text = re.sub(r"(?:[A-Z][a-z]+ )+(VOR/DME|VOR) ([A-Z0-9]{2,3})\b", r"\2 \1", text)
     return re.sub(r"([A-Z0-9]+) R-(\d{3}) / ([\d.]+) DME", r"D\3 \1 R-\2", text)
+
+
+def procedure_notes(g, p):
+    """Numbered briefing-strip notes (Jeppesen legend p. 77 item 9)."""
+    fac = p["facility"]
+    hold = p["missed"]["hold"]
+    notes = [
+        "Current local QNH required."
+        if g.get("weather_station_stock")
+        else "Local QNH required."
+    ]
+    if not p["minima"].get("night"):
+        notes.append(
+            "Circling NA at night." if p["circling"] else "Procedure NA at night."
+        )
+    if hold["family"] == "VOR" and fac["family"] == "NDB":
+        notes.append(
+            f"{hold['facility']} VOR/DME ({mhz(hold['frequency'])}) required for missed approach."
+        )
+    remote = p.get("remote_faf")
+    if remote:
+        start = remote["ident"]
+        if remote.get("fix") and remote["fix"] != remote["ident"]:
+            start = f"{remote['fix']} ({remote['ident']})"
+        if p.get("timed_map"):
+            notes.append(
+                f"At the final crossing of {start} ({radio_frequency(remote['frequency'], 'NDB')} kHz), start timing. Track {course(p['course_deg'])} outbound."
+            )
+        else:
+            notes.append(
+                f"Cross {start} ({radio_frequency(remote['frequency'], 'NDB')} kHz) inbound on final, then tune and identify {fac['ident']} ({radio_frequency(fac['frequency'], 'NDB')} kHz)."
+            )
+    return notes
+
+
+def numbered(notes):
+    return "  ".join(f"{i}. {text}" for i, text in enumerate(notes, 1))
+
+
+def fix_column(p, faf, elev):
+    """Briefing-strip altitude column: FAF crossing or, without one, the PT minimum.
+
+    Jeppesen legend p. 77 item 3 and Aspen VOR/DME-C: a procedure without a
+    final approach fix shows "Minimum Alt" with the fix or maneuver it applies to.
+    Returns (heading lines, altitude, height or None).
+    """
+    ident = p["facility"]["ident"]
+    if faf:
+        altitude = faf["altitude_ft"]
+        keys = [fix_text(faf, ident)]
+    elif p.get("procedure_turn"):
+        altitude = p["procedure_turn"]["altitude_ft"]
+        keys = ["Minimum Alt", "Procedure Turn"]
+    else:
+        return ["Final Apch Fix"], None, None
+    height = altitude - elev if elev is not None else None
+    return keys, altitude, height
 
 
 def brief(c, a, g, p, msa):
     fac = p["facility"]
-    m = p["minima"]
     elev = reference_elevation(p, landing_end(g, p))
     faf = next((f for f in p["fixes"] if f["role"] == "FAF"), None)
-    hold = p["missed"]["hold"]
     comms = []
     if a.get("unicom_mhz"):
-        comms.append(("UNICOM", f"{a['unicom_mhz']:.3f}".rstrip("0").rstrip(".")))
-    top = 577
+        comms.append(("UNICOM", mhz(a["unicom_mhz"])))
+    top = TOP
     if comms:
         bottom = top - 19
         for i, (label, freq) in enumerate(comms):
@@ -171,29 +244,45 @@ def brief(c, a, g, p, msa):
     radio_x = LEFT + 26.5
     ink(c, radio_x, top - 7.1, fac["family"], 6.7, REGULAR, "center")
     ink(c, radio_x, top - 14.9, fac["ident"], 7.7, BOLD, "center")
-    ink(c, radio_x, y + 1.5, f"{fac['frequency']:g}", 10.5, BOLD, "center")
+    ink(
+        c,
+        radio_x,
+        y + 1.5,
+        radio_frequency(fac["frequency"], fac["family"]),
+        10.5,
+        BOLD,
+        "center",
+    )
+    keys, fix_alt, fix_height = fix_column(p, faf, elev)
     columns = [
-        (50, "Final Apch Crs", course(p["course_deg"])),
-        (
-            81,
-            fix_text(faf, fac["ident"]) if faf else "Final Apch Fix",
-            feet(faf["altitude_ft"]) if faf else "No FAF",
-        ),
-        (70, "MDA(H)", "Refer to Minimums"),
+        (50, ["Final Apch Crs"], course(p["course_deg"]), None),
+        (81, keys, feet(fix_alt) if fix_alt is not None else "No FAF", fix_height),
+        (70, ["MDA(H)"], "Refer to Minimums", None),
         (
             end - LEFT - 254,
-            "Apt Elev" if p["circling"] else "TDZE",
+            ["Apt Elev" if p["circling"] else "TDZE"],
             feet(elev) if elev is not None else "N/E",
+            None,
         ),
     ]
     x = LEFT + 53
-    for col, (w, key, value) in enumerate(columns):
+    for w, key, value, height in columns:
         rule(c, x, y, x, top)
-        ink(c, x + w / 2, top - 9, key, 6.9, REGULAR, "center")
-        if col == 1 and faf and elev is not None:
-            height = f" ({feet(faf['altitude_ft'] - elev)})"
+        if len(key) == 1:
+            ink(c, x + w / 2, top - 9, key[0], 6.9, REGULAR, "center")
+        else:
+            for i, line in enumerate(key):
+                ink(c, x + w / 2, top - 6.9 - 6.6 * i, line, 6.2, REGULAR, "center")
+        if height is not None:
             centered_spans(
-                c, x + w / 2, y + 4, [(value, BOLD, 10.9), (height, ITALIC, 7.8)], w - 4
+                c,
+                x + w / 2,
+                y + (2.6 if len(key) > 1 else 4),
+                [
+                    (value, BOLD, 10.9 if len(key) == 1 else 9.6),
+                    (f" ({feet(height)})", ITALIC, 7.8 if len(key) == 1 else 7.0),
+                ],
+                w - 4,
             )
         else:
             size = min(10.6, (w - 4) / stringWidth(value, BOLD, 1))
@@ -216,23 +305,15 @@ def brief(c, a, g, p, msa):
         [("MISSED APCH:", BOLD), (chart_missed(p), REGULAR)],
         end - LEFT - 8,
     )
-    rule(c, LEFT, y - 3.4, end, y - 3.4)
-    altimeter = (
-        "Current local QNH required."
-        if g.get("weather_station_stock")
-        else "Local QNH required."
-    )
-    night = (
-        ""
-        if m.get("night")
-        else (
-            "  Circling NA at night." if p["circling"] else "  Procedure NA at night."
-        )
-    )
-    notes = f"Alt Set: {altimeter}{night}"
-    if hold["family"] == "VOR" and fac["family"] == "NDB":
-        notes += f" {hold['facility']} VOR/DME ({hold['frequency']:g}) required for missed approach."
-    y = note(c, LEFT + 4, y - 11.4, notes, end - LEFT - 8)
+    # Jeppesen legend p. 77 items 7-9: altimeter setting and transition
+    # altitude on one ruled line, then the numbered procedure notes.
+    y -= 3.4
+    rule(c, LEFT, y, end, y)
+    ink(c, LEFT + 4, y - 7.9, "Alt Set: QNH", 7, REGULAR)
+    ink(c, end - 4, y - 7.9, TRANS_ALT, 7, REGULAR, "right")
+    y -= 10.4
+    rule(c, LEFT, y, end, y, 0.4)
+    y = note(c, LEFT + 4, y - 8.2, numbered(procedure_notes(g, p)), end - LEFT - 8)
     bottom = y - 3.5
     rule(c, LEFT, bottom, LEFT, top)
     rule(c, end, bottom, end, top)
@@ -244,17 +325,6 @@ def brief(c, a, g, p, msa):
         msa,
         f"{fac['ident']} {fac['family']}",
     )
-
-    remote = p.get("remote_faf")
-    if remote:
-        start = remote["ident"]
-        if remote.get("fix") and remote["fix"] != remote["ident"]:
-            start = f"{remote['fix']} ({remote['ident']})"
-        if p.get("timed_map"):
-            handling = f"At the final crossing of {start} ({remote['frequency']:g} kHz), start timing. Track {course(p['course_deg'])} outbound."
-        else:
-            handling = f"Cross {start} ({remote['frequency']:g} kHz) inbound on final, then tune and identify {fac['ident']} ({fac['frequency']:g} kHz)."
-        bottom = note(c, LEFT + 3, bottom - 8.6, handling, WIDTH - 6) - 3
     return bottom
 
 
@@ -323,19 +393,20 @@ def draw_runway_block(c, p, interval, map_x, scale, base, sign):
     width = max(5.1, right - left)
     c.setFillGray(0)
     c.rect(center - width / 2, base - 2.6, width, 2.8, stroke=0, fill=1)
-    if not p["circling"]:
-        label = "Rwy " + p["runway"]
-        margin = stringWidth(label, BOLD, 6.1) / 2 + 1
-        ink(
-            c,
-            max(LEFT + margin, min(RIGHT - margin, center)),
-            base - 8.8,
-            label,
-            6.1,
-            BOLD,
-            "center",
-        )
     return center
+
+
+def runway_caption(c, p, end, center, base):
+    """'Rwy 09 TDZE 984′' under the runway block of a straight-in profile."""
+    spans = [("Rwy " + p["runway"], BOLD, 6.1)]
+    elev = reference_elevation(p, end)
+    if elev is not None:
+        spans.append(("  TDZE " + feet(elev), REGULAR, 6.1))
+    total = sum(stringWidth(t, f, z) for t, f, z in spans)
+    x = max(LEFT + 1, min(RIGHT - 1 - total, center - total / 2))
+    for text, font, size in spans:
+        ink(c, x, base - 8.8, text, size, font)
+        x += stringWidth(text, font, size)
 
 
 def procedure_turn_profile(c, p, fixes, xs, ys, base, top, sign):
@@ -522,7 +593,8 @@ def profile(c, p, bottom, top, ends=()):
             y - 10,
             val,
             8.4,
-            BOLD if f["role"] in ("MAP", "FAF") else REGULAR,
+            # Jeppesen legend p. 81 item 8: only the FAF altitude is bold.
+            BOLD if f["role"] == "FAF" else REGULAR,
             align,
         )
     x, y = xs[0], ys[0]
@@ -630,6 +702,11 @@ def profile(c, p, bottom, top, ends=()):
         if last_m > 0
         else None
     )
+    # Jeppesen legend pp. 81-82: threshold crossing height beside the runway
+    # end (item 17) and the touchdown zone (item 16) or airport elevation.
+    end = next((e for e in ends if e["ident"] == p.get("runway")), None)
+    tch = threshold_crossing_height(p)
+    tch_text = "TCH " + feet(tch) if tch is not None else None
     if p["circling"]:
         elev = reference_elevation(p, None)
         if elev is not None:
@@ -647,50 +724,88 @@ def profile(c, p, bottom, top, ends=()):
                 REGULAR,
                 "center",
             )
+        if tch_text:
+            ink(
+                c,
+                x + sign * 5,
+                base_y - 8.8,
+                tch_text,
+                6.5,
+                REGULAR,
+                "left" if sign > 0 else "right",
+            )
+    else:
+        if tch_text:
+            ink(
+                c,
+                x + sign * 5,
+                base_y + 3,
+                tch_text,
+                6.5,
+                REGULAR,
+                "left" if sign > 0 else "right",
+            )
+        runway_caption(c, p, end, center if center is not None else x, base_y)
     rule(c, LEFT, bottom, RIGHT, bottom)
+
+
+MINIMA_BOTTOM = BOTTOM + 4
+# Title, column heading, Category A row, then one row each for B, C and D.
+MINIMA_ROWS = (10, 9, 12, 7.5, 7.5, 7.5)
+MINIMA_TOP = MINIMA_BOTTOM + sum(MINIMA_ROWS)
+
+
+def minima_categories(p):
+    """Rows of the minimums box: (category, max kts, published?).
+
+    Jeppesen lists each aircraft category on its own row (legend p. 83,
+    El Monte VOR-A); categories the procedure does not serve read NA.
+    """
+    served = set(p["category"])
+    return [(cat, CATEGORY_KNOTS[cat], cat in served) for cat in "ABCD"]
 
 
 def minimums(c, p, end=None):
     m = p["minima"]
     circle = p["circling"]
     x1, x2 = LEFT + 33, LEFT + 75
-    top, mid, head, row, bottom = 64.5, 54, 44, 30.5, 19.5
+    bottom = MINIMA_BOTTOM
+    edges = [MINIMA_TOP]
+    for h in MINIMA_ROWS:
+        edges.append(edges[-1] - h)
+    top, mid, head = edges[:3]
     c.setLineWidth(0.65)
     c.rect(LEFT, bottom, WIDTH, top - bottom)
     title = "CIRCLE-TO-LAND" if circle else "STRAIGHT-IN LANDING RWY " + p["runway"]
-    ink(c, (LEFT + RIGHT) / 2, top - 8.0, title, 8.1, BOLD, "center")
+    ink(c, (LEFT + RIGHT) / 2, top - 7.6, title, 8.1, BOLD, "center")
     if circle:
         # The circling survey is expanded at MDA/TAS by terminal_approach.circle_min.
         d = c.beginPath()
         cx, cy = LEFT + 7.6, (top + mid) / 2
-        d.moveTo(cx, cy + 4.6)
-        d.lineTo(cx + 4.6, cy)
-        d.lineTo(cx, cy - 4.6)
-        d.lineTo(cx - 4.6, cy)
+        d.moveTo(cx, cy + 4.3)
+        d.lineTo(cx + 4.3, cy)
+        d.lineTo(cx, cy - 4.3)
+        d.lineTo(cx - 4.3, cy)
         d.close()
         c.setFillGray(0)
         c.drawPath(d, stroke=0, fill=1)
-        ink(c, cx, cy - 2.0, "C", 5.7, BOLD, "center", "#ffffff")
+        ink(c, cx, cy - 1.9, "C", 5.4, BOLD, "center", "#ffffff")
     rule(c, LEFT, mid, RIGHT, mid)
     for x in (x1, x2) if circle else (x2,):
         rule(c, x, bottom, x, mid)
     cat_center = (LEFT + (x1 if circle else x2)) / 2
-    ink(c, cat_center, mid - 7.5, "Cat", 6.9, REGULAR, "center")
+    ink(c, cat_center, mid - 6.8, "Cat", 6.9, REGULAR, "center")
     if circle:
-        ink(c, (x1 + x2) / 2, mid - 7.5, "Max Kts", 6.9, REGULAR, "center")
+        ink(c, (x1 + x2) / 2, mid - 6.8, "Max Kts", 6.9, REGULAR, "center")
     ink(
         c,
         (x2 + RIGHT) / 2,
-        mid - 7.5,
+        mid - 6.8,
         "With Local Altimeter Setting    MDA(H) – Visibility (SM)",
         7.0,
         REGULAR,
         "center",
     )
-    rule(c, LEFT, head, RIGHT, head)
-    ink(c, cat_center, row + 3.0, p["category"], 9.7, BOLD, "center")
-    if circle:
-        ink(c, (x1 + x2) / 2, row + 3.0, "90", 9.0, REGULAR, "center")
     elev = reference_elevation(p, end)
     height = f" ({feet(m['mda_ft'] - elev)})" if elev is not None else ""
     readings = [
@@ -699,30 +814,133 @@ def minimums(c, p, end=None):
         (" – ", REGULAR, 8.8),
         (visibility(m["visibility_sm"]), BOLD, 11.1),
     ]
-    centered_spans(c, (x2 + RIGHT) / 2, row + 2.6, readings, RIGHT - x2 - 8)
-    rule(c, LEFT, row, RIGHT, row)
-    ink(c, cat_center, bottom + 3.0, "B–D", 7.4, REGULAR, "center")
-    ink(c, (x2 + RIGHT) / 2, bottom + 2.8, "NA", 7.8, REGULAR, "center")
+    rows = minima_categories(p)
+    row_edges = edges[2:]
+    unserved = []
+    for (cat, knots, served), upper, lower in zip(
+        rows, row_edges[:-1], row_edges[1:], strict=True
+    ):
+        rule(c, LEFT, upper, RIGHT if served or not unserved else x2, upper)
+        big = upper - lower > 10
+        base = lower + (3.0 if big else 1.9)
+        ink(c, cat_center, base, cat, 9.7 if big else 6.2, BOLD, "center")
+        if circle:
+            ink(
+                c,
+                (x1 + x2) / 2,
+                base,
+                knots,
+                9.0 if big else 6.0,
+                REGULAR,
+                "center",
+            )
+        if served:
+            centered_spans(c, (x2 + RIGHT) / 2, base - 0.4, readings, RIGHT - x2 - 8)
+        else:
+            unserved.append((upper, lower))
+    if unserved:
+        # One NA spans the consecutive categories the procedure does not serve.
+        middle = (unserved[0][0] + unserved[-1][1]) / 2
+        ink(c, (x2 + RIGHT) / 2, middle - 2.7, "NA", 7.8, REGULAR, "center")
 
 
-def time_strip(c, timing, faf, y):
-    distance = timing["distance_nm"]
-    times = timing.get("time_seconds") or {
-        str(gs): round(3600 * distance / gs) for gs in (60, 75, 90)
-    }
-    entries = sorted((int(gs), int(sec)) for gs, sec in times.items())
-    label_end = LEFT + 110
-    cell = (RIGHT - label_end) / len(entries)
-    ink(c, LEFT + 3, y + 10.2, "Gnd speed – Kts", 6.8, REGULAR)
-    ink(c, LEFT + 3, y + 2.0, f"{faf} to MAP  {tenths(distance)} NM", 7.1, BOLD)
-    for i, (gs, sec) in enumerate(entries):
-        x = label_end + i * cell
-        rule(c, x, y, x, y + 18, 0.4)
-        ink(c, x + cell / 2, y + 10.2, gs, 6.9, REGULAR, "center")
-        ink(
-            c, x + cell / 2, y + 2.0, f"{sec // 60}:{sec % 60:02d}", 7.3, BOLD, "center"
+def ground_speeds(p):
+    timing = p.get("timed_map")
+    if timing and timing.get("time_seconds"):
+        return tuple(sorted(int(gs) for gs in timing["time_seconds"]))
+    return GROUND_SPEEDS
+
+
+def descent_rate(ground_speed_kt, angle_deg):
+    """Feet per minute on a descent angle, as in the Jeppesen conversion table.
+
+    GS (NM/h) x tan(angle) x 6076.12 ft/NM / 60 min/h, rounded to the nearest
+    foot per minute: 70 kt on 3.10 deg gives 384 (legend p. 82).
+    """
+    return round(ground_speed_kt * math.tan(math.radians(angle_deg)) * FT_PER_NM / 60)
+
+
+def charted_vda(p):
+    """Descent angle charted for the procedure (see descent_notes)."""
+    if p.get("straight_in_aligned", not p["circling"]):
+        return p.get("vda_deg")
+    return None
+
+
+def threshold_crossing_height(p):
+    if p.get("straight_in_aligned", not p["circling"]):
+        return p.get("tch_ft")
+    return None
+
+
+def timing_fix_label(p):
+    faf = next(f for f in p["fixes"] if f["role"] == "FAF")
+    return fix_text(faf, p["facility"]["ident"])
+
+
+def conversion_rows(p):
+    """Rows of the descent/timing conversion table (Jeppesen legend p. 82).
+
+    The ground-speed row heads a VDA row with descent rates and, for a timed
+    missed approach point, the FAF-to-MAP distance with times.
+    """
+    speeds = ground_speeds(p)
+    rows = []
+    vda = charted_vda(p)
+    if vda is not None:
+        rows.append((f"VDA {vda:.2f}°", [str(descent_rate(gs, vda)) for gs in speeds]))
+    timing = p.get("timed_map")
+    if timing:
+        distance = timing["distance_nm"]
+        stored = {int(k): int(v) for k, v in (timing.get("time_seconds") or {}).items()}
+        times = [stored.get(gs, round(3600 * distance / gs)) for gs in speeds]
+        rows.append(
+            (
+                f"{timing_fix_label(p)} to MAP {tenths(distance)}",
+                [f"{sec // 60}:{sec % 60:02d}" for sec in times],
+            )
         )
-    rule(c, LEFT, y, RIGHT, y)
+    if rows:
+        rows.insert(0, ("Gnd speed-Kts", [str(gs) for gs in speeds]))
+    return rows
+
+
+def map_text(p):
+    """MAP definition for a procedure without a timed MAP."""
+    map_fix = next(f for f in p["fixes"] if f["role"] == "MAP")
+    label = fix_text(map_fix, p["facility"]["ident"])
+    radial = re.search(r"R-\d{3}", map_fix["description"])
+    if p["facility"]["family"] == "NDB":
+        if map_fix.get("name"):
+            label += f" ({map_fix.get('radio_label', p['facility']['ident'])})"
+        label += " station passage"
+    elif radial:
+        label += " " + radial[0]
+    return label
+
+
+def lighting_text(p, end):
+    """Lighting box lines (legend p. 82 item 5). No approach light credit."""
+    if p["circling"] or end is None:
+        return ["Lighting –", "Refer to", "Airport Chart"]
+    lines = [f"Rwy {p['runway']}", "No ALS"]
+    if end.get("papi"):
+        lines.append("PAPI")
+    return lines
+
+
+def hold_fix_text(p):
+    hold = p["missed"]["hold"]
+    fix = hold["fix"]
+    if re.fullmatch(r"D\d+(?:\.\d+)?", fix):
+        return f"{fix} {hold['facility']}"
+    return fix
+
+
+TABLE_LABEL = 80
+TABLE_RIGHT = LEFT + 172
+LIGHT_RIGHT = TABLE_RIGHT + 48
+ROW = 9
 
 
 def first_missed(p):
@@ -742,64 +960,155 @@ def first_missed(p):
     return "on " + course(leg["course_deg"] if leg else p["course_deg"])
 
 
-def draw_approach(c, a, g, p, page, terrain, msa):
-    from bleakrock_charts.terminal.plates.approach_plan import draw_plan
+def descent_notes(p):
+    """Profile descent-angle and TCH entries.
 
-    c.saveState()
-    header(c, a, p["index"], p["title"])
-    plan_top = brief(c, a, g, p, msa)
-    end = landing_end(g, p)
-    timing = p.get("timed_map")
-    descent = []
-    if not p["circling"]:
+    8260.19K ¶8-6-11.o(1): a straight-in aligned course charts its formula
+    2-6-1 angle and TCH, also when only circling minimums are published (the
+    angle may then exceed the maximum). A course not aligned for straight-in
+    charts no descent angle. Older data without the flag stored a circling
+    angle for circling procedures.
+    """
+    notes = []
+    if p.get("straight_in_aligned", not p["circling"]):
         if p.get("vda_deg") is not None:
-            descent.append(f"Descent angle {p['vda_deg']:.2f}°")
+            notes.append(f"Descent angle {p['vda_deg']:.2f}°")
         if p.get("tch_ft") is not None:
-            descent.append("TCH " + feet(p["tch_ft"]))
-    profile_bottom = 83 + (18 if timing else 0) + (12 if descent else 0)
-    plan_bottom = profile_bottom + 95
-    draw_plan(
-        c, (LEFT, plan_bottom, WIDTH, plan_top - plan_bottom), p, a, g, terrain, msa
-    )
-    profile(c, p, profile_bottom, plan_bottom, g.get("ends", ()))
-    if timing:
-        faf = next(f for f in p["fixes"] if f["role"] == "FAF")
-        time_strip(c, timing, faf["label"], 83)
-    if descent:
-        ink(c, LEFT + 3, profile_bottom - 8.3, "     ".join(descent), 7.4, REGULAR)
-        rule(c, LEFT, profile_bottom - 12, RIGHT, profile_bottom - 12)
-    map_fix = next(f for f in p["fixes"] if f["role"] == "MAP")
-    map_label = fix_text(map_fix, p["facility"]["ident"])
-    radial = re.search(r"R-\d{3}", map_fix["description"])
-    if timing:
-        map_label = f"{tenths(timing['distance_nm'])} NM by time from {faf['label']}"
-    elif p["facility"]["family"] == "NDB":
-        if map_fix.get("name"):
-            map_label += f" ({map_fix.get('radio_label', p['facility']['ident'])})"
-        map_label += " station passage"
-    mixed(
-        c,
-        LEFT + 3,
-        71.5,
-        [("MAP at", REGULAR), (map_label + (" " + radial[0] if radial else ""), BOLD)],
-        180,
-        8,
-    )
-    rule(c, 210, 64.5, 210, 83)
-    if p["missed"]["altitude_ft"] > p["minima"]["mda_ft"]:
-        arrow(c, 225, 77.5, 1, 1, 4)
-        rule(c, 215.5, 69, 219.5, 69, 0.95)
-        rule(c, 219.5, 69, 224, 76, 0.95)
+            notes.append("TCH " + feet(p["tch_ft"]))
+    return notes
+
+
+def conversion_height(p, rows):
+    return max(22, ROW * (len(rows) + (0 if p.get("timed_map") else 1)) + 2)
+
+
+def climb_icon(c, x, y, climb):
+    """Missed approach 'up' icon (legend p. 82 item 6) with its lower left at x, y."""
+    if climb:
+        rule(c, x, y, x + 4, y, 0.95)
+        rule(c, x + 4, y, x + 8.5, y + 7, 0.95)
+        arrow(c, x + 9.5, y + 8.5, 1, 1.4, 4)
     else:
-        rule(c, 215.5, 74, 224, 74, 0.95)
-        arrow(c, 225, 74, 1, 0, 4)
+        rule(c, x, y + 4, x + 8.5, y + 4, 0.95)
+        arrow(c, x + 9.5, y + 4, 1, 0, 4)
+
+
+def hold_icon(c, x, y, right_turns=True):
+    """A small racetrack for the missed approach holding fix icon."""
+    c.saveState()
+    c.setStrokeGray(0)
+    c.setLineWidth(0.8)
+    c.roundRect(x, y, 15, 6, 3, stroke=1, fill=0)
+    arrow(c, x + 9, y + (6 if right_turns else 0), 1, 0, 3)
+    arrow(c, x + 6, y + (0 if right_turns else 6), -1, 0, 3)
+    c.restoreState()
+
+
+def conversion_band(c, p, end, rows, bottom, top):
+    """Conversion table, lighting box and missed approach icons (legend p. 82)."""
+    rule(c, LEFT, bottom, LEFT, top)
+    rule(c, RIGHT, bottom, RIGHT, top)
+    rule(c, LEFT, top, RIGHT, top)
+    rule(c, TABLE_RIGHT, bottom, TABLE_RIGHT, top)
+    rule(c, LIGHT_RIGHT, bottom, LIGHT_RIGHT, top)
+    y = top
+    if rows:
+        cells = len(rows[0][1])
+        cell = (TABLE_RIGHT - LEFT - TABLE_LABEL) / cells
+        for i, (label, values) in enumerate(rows):
+            y -= ROW
+            rule(c, LEFT, y, TABLE_RIGHT, y, 0.4)
+            size = min(6.8, (TABLE_LABEL - 5) / stringWidth(label, REGULAR, 1))
+            ink(c, LEFT + 3, y + 2.4, label, size, BOLD if i else REGULAR)
+            for j, value in enumerate(values):
+                x = LEFT + TABLE_LABEL + j * cell
+                rule(c, x, y, x, y + ROW, 0.4)
+                ink(
+                    c,
+                    x + cell / 2,
+                    y + 2.4,
+                    value,
+                    6.9,
+                    BOLD if i else REGULAR,
+                    "center",
+                )
+    if not p.get("timed_map"):
+        text = map_text(p)
+        width = TABLE_RIGHT - LEFT - 6
+        size = min(7.8, width / stringWidth("MAP at " + text, BOLD, 1))
+        baseline = (bottom + y) / 2 - size * 0.33
+        ink(c, LEFT + 3, baseline, "MAP at ", size, REGULAR)
+        ink(
+            c,
+            LEFT + 3 + stringWidth("MAP at ", REGULAR, size),
+            baseline,
+            text,
+            size,
+            BOLD,
+        )
+    lines = lighting_text(p, end)
+    middle = (bottom + top) / 2 + 2.9 * (len(lines) - 1) - 2
+    for i, line in enumerate(lines):
+        ink(
+            c,
+            (TABLE_RIGHT + LIGHT_RIGHT) / 2,
+            middle - 6 * i,
+            line,
+            5.6,
+            REGULAR,
+            "center",
+        )
+    # Icons for the first missed approach actions and the holding fix.
+    hold_x = RIGHT - 46
+    rule(c, hold_x, bottom + 3, hold_x, top - 3, 0.4)
+    climb = p["missed"]["altitude_ft"] > p["minima"]["mda_ft"]
     command = first_missed(p)
     spans = (
         [("on", REGULAR), (command[3:], BOLD)]
         if command.startswith("on ")
         else [(command, BOLD)]
     )
-    mixed(c, 231, 71.5, [(feet(p["missed"]["altitude_ft"]), BOLD), *spans], 145, 9.2)
+    spans = [(feet(p["missed"]["altitude_ft"]), BOLD), *spans]
+    size = 9.2
+    words = " ".join(t for t, _ in spans)
+    room = hold_x - LIGHT_RIGHT - 22
+    lines_needed = 1 if stringWidth(words, BOLD, size) <= room else 2
+    size = min(size, 2 * room / stringWidth(words, BOLD, 1) * 0.95)
+    first = (bottom + top) / 2 + (4.5 if lines_needed == 2 else 0) - size * 0.33
+    climb_icon(c, LIGHT_RIGHT + 5, (bottom + top) / 2 - 4.5, climb)
+    mixed(c, LIGHT_RIGHT + 19, first, spans, room, size, size + 1)
+    hold = p["missed"]["hold"]
+    hold_icon(
+        c, hold_x + 15.5, (bottom + top) / 2 + 1.5, hold["turns"].lower() == "right"
+    )
+    label = hold_fix_text(p)
+    ink(
+        c,
+        (hold_x + RIGHT) / 2,
+        (bottom + top) / 2 - 7,
+        label,
+        min(7.6, 42 / stringWidth(label, BOLD, 1)),
+        BOLD,
+        "center",
+    )
+    rule(c, LEFT, bottom, RIGHT, bottom)
+
+
+def draw_approach(c, a, g, p, page, terrain, msa, edition=None):
+    from bleakrock_charts.terminal.plates.approach_plan import draw_plan
+
+    c.saveState()
+    header(c, a, p["index"], p["title"], edition)
+    plan_top = brief(c, a, g, p, msa)
+    end = landing_end(g, p)
+    rows = conversion_rows(p)
+    profile_bottom = MINIMA_TOP + conversion_height(p, rows)
+    plan_bottom = profile_bottom + 95
+    draw_plan(
+        c, (LEFT, plan_bottom, WIDTH, plan_top - plan_bottom), p, a, g, terrain, msa
+    )
+    profile(c, p, profile_bottom, plan_bottom, g.get("ends", ()))
+    conversion_band(c, p, end, rows, MINIMA_TOP, profile_bottom)
     minimums(c, p, end)
-    footer(c, page)
+    footer(c, page, edition)
     c.restoreState()

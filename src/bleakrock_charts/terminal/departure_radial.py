@@ -22,6 +22,9 @@ from bleakrock_charts.terminal.departure import (
     _seg_dist,
     _vec,
     _wp,
+    facility_name,
+    outside_ica_gradient,
+    published_gradient,
 )
 
 
@@ -84,15 +87,10 @@ def design_radial(site, end, terrain, initial, stations, sea):
             np.minimum(away, _seg_dist(x, z, a, b), out=away)
         outside = ~intersects_xy(ica, x, z)
         credit = np.maximum(0, away - terrain.margin) / NM
-        # Apply the selected gradient from the DER on this straight, outward
-        # course. Cap credit at both actual along-track advancement and the
-        # two-mile ICA plus the shortest §13-3-5 distance past its boundary.
-        advancement = ((x - p[0]) * u[0] + (z - p[1]) * u[1] - terrain.margin) / NM
-        credit = np.maximum(0, np.minimum(2 + credit, advancement))
-        first_gradient = np.max(
-            np.where(
-                outside, np.maximum(0, h - base) / (0.76 * np.maximum(credit, 1e-5)), 0
-            )
+        # Formula 3-5-2 with the §13-3-5.a origin, as in departure._instrument:
+        # ICAE OCS elevation and the shortest distance from the ICA boundary.
+        first_gradient = float(
+            np.max(np.where(outside, outside_ica_gradient(h, base, credit), 0))
         )
         if first_gradient > MAX_CG:
             continue
@@ -136,7 +134,7 @@ def design_radial(site, end, terrain, initial, stations, sea):
                 - 4.05
                 - terrain.margin / NM,
             )
-            g = np.max(np.maximum(0, hh - base - 303.8) / (0.76 * np.maximum(d2, 1e-5)))
+            g = float(np.max(outside_ica_gradient(hh, base, d2)))
             if g > MAX_CG:
                 continue
             minimum = max(float(h.max()), float(hh.max())) + 2000
@@ -146,20 +144,9 @@ def design_radial(site, end, terrain, initial, stations, sea):
                 alt = _join_altitude(terrain, st, inbound, ex, minimum)
                 if alt is None or alt >= 18000:
                     continue
-                grad = int(
-                    math.ceil(
-                        max(
-                            200,
-                            initial["gradient_ft_nm"],
-                            first_gradient,
-                            g,
-                            (alt - base) / early,
-                        )
-                        / 5
-                    )
-                    * 5
-                )
-                if grad > MAX_CG:
+                outside_cg = published_gradient(first_gradient, g, (alt - base) / early)
+                grad = published_gradient(initial["gradient_ft_nm"], outside_cg or 0)
+                if grad is None or outside_cg is None:
                     continue
                 rank = (grad, alt, distance)
                 if best and rank >= best[0]:
@@ -168,10 +155,19 @@ def design_radial(site, end, terrain, initial, stations, sea):
                 local_id = site["ident"]
                 fixname = f"{local_id} {distance} DME"
                 join = _join(st, ex, alt)
+                station = facility_name(st)
+                origin = facility_name({"ident": local_id, "family": "VOR"})
+                # 8260.46K ¶2-1-5 and Appendix D route description form; the
+                # minimum climb is published in the takeoff minimums only.
                 instructions = [
-                    f"Climb on runway course {round(end['course']) % 360 or 360:03d}°G to {math.ceil(base + 400):,} ft MSL, then heading {intercept:03d}°G to intercept {local_id} R-{radial:03d} outbound.",
-                    f"At {fixname}, turn {side} direct {st['ident']} {st['family']}. Maximum 120 KIAS through the turn.",
-                    f"Maintain at least {grad} ft/NM to {alt:,} ft MSL. Cross {st['ident']} at or above {alt:,} ft MSL, then join {ex['airway']} toward {ex['toward']}.",
+                    f"CLIMB ON HEADING {round(end['course']) % 360 or 360:03d}° TO "
+                    f"{math.ceil(base + 400)}, THEN HEADING {intercept:03d}° TO "
+                    f"INTERCEPT {origin} R-{radial:03d} OUTBOUND TO {fixname}, "
+                    f"THEN CLIMBING {side.upper()} TURN DIRECT {station}.",
+                    f"DO NOT EXCEED 120 KIAS UNTIL {station}.",
+                    f"CROSS {station} AT OR ABOVE {alt}, THEN ON {ex['airway']} "
+                    f"OUTBOUND {round(ex['course']) % 360 or 360:03d}° TO "
+                    f"{str(ex['toward']).upper()}.",
                 ]
                 best = (
                     rank,
@@ -204,6 +200,7 @@ def design_radial(site, end, terrain, initial, stations, sea):
                             "path_kind": "outbound VOR radial / DME turn and direct facility",
                             "ica": initial,
                             "first_leg_gradient_ft_nm": math.ceil(first_gradient),
+                            "outside_ica_gradient_ft_nm": outside_cg,
                             "second_leg_gradient_ft_nm": math.ceil(g),
                             "dme_displacement_nm": round(tol, 2),
                             "join_distance_credit_nm": round(early, 2),

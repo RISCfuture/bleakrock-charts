@@ -41,17 +41,33 @@ jobs:
             echo "Supply the lowercase SHA-256 from the local staging command." >&2; exit 1;
           }
 
+      # Run the verifier from this workflow's commit on main. The edition tag supplies
+      # only the data it is bound to: the pilot guide and the map feature index.
+      - name: Require the trusted main branch
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || {
+            echo "Dispatch this workflow from main (gh workflow run release.yml --ref main)." >&2; exit 1;
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: verifier
+          persist-credentials: false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.edition }}
+          path: edition
           persist-credentials: false
 
       - name: Install the PDF reader
         run: |
           python3 -m venv "$RUNNER_TEMP/pdfcheck"
-          "$RUNNER_TEMP/pdfcheck/bin/python" -m pip install --require-hashes --only-binary=:all: -r tools/requirements-release.txt
+          "$RUNNER_TEMP/pdfcheck/bin/python" -m pip install --require-hashes --only-binary=:all: -r verifier/tools/requirements-release.txt
 
-      - name: Verify reviewed charts, pilot guide and previews
+      - name: Verify reviewed charts, edition dates, pilot guide and previews
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/incoming"
@@ -59,8 +75,16 @@ jobs:
           cd "$RUNNER_TEMP/incoming"
           printf '%s  %s\n' "$EXPECTED_SHA256" "$ARCHIVE" | sha256sum --check --strict
           cd "$GITHUB_WORKSPACE"
-          build=$("$RUNNER_TEMP/pdfcheck/bin/python" tools/edition.py verify "$RUNNER_TEMP/incoming/$ARCHIVE" --out "$RUNNER_TEMP/verified")
-          python3 tools/build_site.py --check-pack "$RUNNER_TEMP/verified" --edition "$EDITION" --game-build "$build"
+          # Every chart page must print this tag, the guide's Steam build and an
+          # effective date equal to the release date: today (UTC) for a draft, or
+          # the recorded publication date when reverifying a published edition.
+          release_id=$(gh release view "$EDITION" --json databaseId --jq .databaseId)
+          gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/release-before.json"
+          build=$("$RUNNER_TEMP/pdfcheck/bin/python" verifier/tools/edition.py verify "$RUNNER_TEMP/incoming/$ARCHIVE" \
+            --edition "$EDITION" --release "$RUNNER_TEMP/release-before.json" \
+            --guide edition/pilot/README.md --out "$RUNNER_TEMP/verified")
+          python3 verifier/tools/build_site.py --check-pack "$RUNNER_TEMP/verified" \
+            --features edition/site/map/features.json --edition "$EDITION" --game-build "$build"
 
       - name: Complete the draft and publish the checked edition
         shell: bash
@@ -68,6 +92,7 @@ jobs:
           release_id=$(gh release view "$EDITION" --json databaseId --jq .databaseId)
           api="repos/$GH_REPO/releases/$release_id"
           snapshot="$RUNNER_TEMP/release.json"
+          tagged=$(git -C "$GITHUB_WORKSPACE/edition" rev-parse HEAD)
           gh api "$api" > "$snapshot"
           jq -e --arg tag "$EDITION" '.tag_name == $tag and (.prerelease | not)' "$snapshot" >/dev/null
           cd "$RUNNER_TEMP/verified"
@@ -78,18 +103,31 @@ jobs:
             jq -e '.draft' "$snapshot" >/dev/null || { echo "Published release lacks $asset" >&2; exit 1; }
             gh release upload "$EDITION" "$asset"
           done
-
-          # Compare every hosted asset, including the checksum file itself, before publication.
-          gh api "$api" > "$snapshot"
           sha256sum * | LC_ALL=C sort > "$RUNNER_TEMP/local-sums"
-          jq -er '.assets[] | select(.state == "uploaded") | ((.digest | sub("^sha256:"; "")) + "  " + .name)' "$snapshot" |
-            LC_ALL=C sort > "$RUNNER_TEMP/hosted-sums"
-          jq -e --arg tag "$EDITION" '.tag_name == $tag and (.prerelease | not) and all(.assets[]; .state == "uploaded")' "$snapshot" >/dev/null
-          diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/hosted-sums"
-          commit=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$EDITION" --jq .sha)
-          [[ "$commit" == "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" ]] || { echo "Edition tag moved" >&2; exit 1; }
+
+          # Every hosted asset, including the checksum file itself, must match the
+          # verified bytes, and the tag must still identify the reviewed commit.
+          check_release() {
+            gh api "$api" > "$snapshot"
+            jq -e --arg tag "$EDITION" '.tag_name == $tag and (.prerelease | not) and all(.assets[]; .state == "uploaded")' "$snapshot" >/dev/null &&
+              jq -er '.assets[] | ((.digest | sub("^sha256:"; "")) + "  " + .name)' "$snapshot" |
+                LC_ALL=C sort > "$RUNNER_TEMP/hosted-sums" &&
+              diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/hosted-sums" &&
+              [[ "$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$EDITION" --jq .sha)" == "$tagged" ]]
+          }
+          check_release || { echo "Release assets or edition tag differ from the verified edition" >&2; exit 1; }
           if jq -e '.draft' "$snapshot" >/dev/null; then
-            gh api --method PATCH "$api" -F draft=false > "$snapshot"
+            gh api --method PATCH "$api" -F draft=false > /dev/null
+            # Catch an asset or tag change made between the check above and publication,
+            # and a publication that crossed midnight UTC after the date was checked.
+            if ! check_release || ! jq -e '.draft == false' "$snapshot" >/dev/null ||
+              ! "$RUNNER_TEMP/pdfcheck/bin/python" "$GITHUB_WORKSPACE/verifier/tools/edition.py" release-date \
+                "$RUNNER_TEMP/verified" --edition "$EDITION" --release "$snapshot"; then
+              echo "::error::Release $EDITION changed or missed its effective date while publishing. Returning it to draft."
+              gh api --method PATCH "$api" -F draft=true > /dev/null ||
+                echo "::error::Could not return $EDITION to draft. Withdraw it manually."
+              exit 1
+            fi
           fi
           url=$(jq -er 'select(.draft == false and .prerelease == false) | .html_url' "$snapshot")
           printf '[Published pilot charts](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"

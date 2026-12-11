@@ -8,6 +8,7 @@ import numpy as np
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from bleakrock_charts.data.catalog import TERMINAL
+from bleakrock_charts.frequencies import mhz
 from bleakrock_charts.terminal.visual import check_circuit
 
 NM = 1852.0
@@ -19,10 +20,171 @@ DEG = math.pi / 180
 FINAL_ROC = 250 + 250
 INTER_ROC = 500 + 320
 HOLD_ROC = 1000 + 380
+# Table 2-6-1, Category A 81-90 kt.
+MAX_VDA_CAT_A = 5.70
+# Table 3-4-1 standard NPA alternate minimums.
+STANDARD_ALTERNATE = (800, 2)
 
 
 def up(value, step=100):
     return int(math.ceil(value / step) * step)
+
+
+def excess_length_roc(final_nm, stepdown_to_map_nm=None):
+    """Order 8260.3G ¶3-2-2.d, formula 3-2-5: 5 ft per 0.1 NM of PFAF-to-MAP
+    length over 6 NM, added to the final primary ROC before rounding.
+
+    ``stepdown_to_map_nm`` gives the exception: between a stepdown fix and
+    the MAP the basic ROC applies when that remaining length is under 6 NM.
+    """
+    if stepdown_to_map_nm is not None and stepdown_to_map_nm < 6:
+        return 0.0
+    return 50 * max(0.0, final_nm - 6)
+
+
+def alternate_minima(hat_ft, visibility_sm):
+    """Order 8260.3G ¶3-4-1 and 8260.19K ¶8-6-12.b(4) for one category.
+
+    The alternate ceiling is the approach height rounded up to 100 ft. When
+    neither ceiling nor visibility exceeds Table 3-4-1 (800-2), no numeric
+    alternate minimums are published and the entry is "Standard".
+    """
+    ceiling = up(hat_ft)
+    standard = ceiling <= STANDARD_ALTERNATE[0] and (
+        visibility_sm <= STANDARD_ALTERNATE[1]
+    )
+    return {
+        "alternate_standard": standard,
+        "alternate_ceiling_ft": None if standard else max(800, ceiling),
+        "alternate_visibility_sm": None
+        if standard
+        else max(STANDARD_ALTERNATE[1], visibility_sm),
+    }
+
+
+def surfaces(ends):
+    """Landing surfaces as (threshold, far end, half width in m) per runway end.
+    An end without departure-end coordinates is treated as a point."""
+    out = []
+    for e in ends:
+        a = pos(e)
+        b = np.array([e["der_x"], e["der_z"]], float) if "der_x" in e else a
+        out.append((a, b, float(e.get("width_m", 0.0)) / 2))
+    return out
+
+
+def surface_distance_nm(xy, ends):
+    """Distance from a point to the nearest edge of any usable landing surface."""
+    p = Point(np.asarray(xy, float))
+    best = math.inf
+    for a, b, half in surfaces(ends):
+        line = LineString([a, b]) if np.any(a != b) else Point(a)
+        best = min(best, max(0.0, line.distance(p) - half))
+    return best / NM
+
+
+def on_airport(st, ends):
+    """Order 8260.3G ¶4-1-1: a facility within 1 NM of the nearest portion of
+    the landing runway (straight-in) or usable landing surface (circling)."""
+    return surface_distance_nm(pos(st), ends) <= 1.0
+
+
+def first_surface_along_nm(start, course, ends, limit_nm=30):
+    """Distance along a course from ``start`` to the first landing surface it
+    crosses, or None when the course meets no surface."""
+    ray = LineString([start, shift(start, course, limit_nm)])
+    best = None
+    for a, b, half in surfaces(ends):
+        geom = (LineString([a, b]) if np.any(a != b) else Point(a)).buffer(
+            max(half, 1.0)
+        )
+        hit = ray.intersection(geom)
+        if hit.is_empty:
+            continue
+        parts = getattr(hit, "geoms", [hit])
+        d = min(ray.project(Point(c)) for g in parts for c in g.coords)
+        best = d if best is None else min(best, d)
+    return None if best is None else best / NM
+
+
+def pt_mda_allowance(distance_nm, pt_nm=5):
+    """Order 8260.3G ¶4-2-4.d (applied by ¶6-2-4.d): maximum PT completion
+    altitude above MDA, 1,000 ft for a 5 NM PT (1,500 ft for 10 NM), less
+    25 ft for each tenth of a mile (or part) the applicable distance exceeds 2 NM."""
+    base = 1000 if pt_nm <= 5 else 1500
+    tenths = max(0, math.ceil(round((distance_nm - 2) * 10, 6)))
+    return max(0, base - 25 * tenths)
+
+
+def pt_distance_straight_nm(st, end, course):
+    """¶4-2-4.d(1): facility to where the FAC meets the extended centerline; the
+    3,000 ft point when that is not within 5,200 ft of the threshold."""
+    v, w = unit(course), unit(end["course"])
+    cross = v[0] * w[1] - v[1] * w[0]
+    delta = pos(st) - pos(end)
+    point = shift(pos(end), end["course"], -3000 / FNM)
+    if abs(cross) > 1e-6:
+        t = (delta[0] * v[1] - delta[1] * v[0]) / cross
+        if -5200 / FT <= t <= 0:
+            point = pos(end) + w * t
+    return float(np.linalg.norm(point - pos(st))) / NM
+
+
+def pt_distance_circling_nm(st, ends, course, pt_nm=5):
+    """¶4-2-4.d(2): facility to where the FAC meets the first usable landing
+    surface; otherwise facility to the FAC point as far from the PT completion
+    point as the nearest landing surface (no reduction when that exceeds the PT
+    distance)."""
+    start = shift(pos(st), course, -pt_nm)
+    along = first_surface_along_nm(start, course, ends, pt_nm + 5)
+    if along is not None:
+        return abs(along - pt_nm)
+    nearest = surface_distance_nm(start, ends)
+    return 0.0 if nearest >= pt_nm else pt_nm - nearest
+
+
+def quarter_sm(miles):
+    """Round a visibility in statute miles up to the next quarter mile."""
+    # Round away binary noise first so an exact quarter is not bumped upward.
+    return math.ceil(round(miles * 4, 9)) / 4
+
+
+def sea_offset_ft(data):
+    """The game's ocean world height, which the VOR horizon test adds to MSL heights."""
+    return data["terrain"]["ocean_world_y_m"] * FT
+
+
+def circling_vda(faf_ft, cmda_ft, faf_xy, map_xy, thresholds, steps=()):
+    """Descent angle to the circling MDA (8260.3G ¶2-6-4.d, formula 2-6-3).
+
+    The descent must be complete by the MAP and no later than the first usable
+    landing surface (the circling FEP of ¶2-6-4.b), so the shorter of the
+    fix-to-MAP and fix-to-nearest-landing-surface distances is used. This is
+    the conservative reading of the PFAF-to-CMDA angle for the 5.70 degree
+    Category A limit. ``steps`` holds (altitude, position) for each final
+    stepdown fix; ¶2-6-4.e(2) requires the angle from each to be within the
+    maximum too, and the greatest angle is returned.
+    """
+
+    def angle(alt, xy):
+        xy = np.asarray(xy, float)
+        run_nm = min(
+            np.linalg.norm(np.asarray(map_xy) - xy) / NM,
+            surface_distance_nm(xy, thresholds),
+        )
+        return math.degrees(math.atan2(alt - cmda_ft, max(run_nm, 1e-9) * FNM))
+
+    return max(angle(alt, xy) for alt, xy in [(faf_ft, faf_xy), *steps])
+
+
+def straight_in_map_ok(map_xy, end, path_nm):
+    """A straight-in MAP must lie at or before the threshold and no farther out
+    than the modeled visual descent point (``path_nm`` from the threshold)."""
+    offset = np.asarray(map_xy, dtype=float) - pos(end)
+    along = float(offset @ unit(end["course"])) / NM
+    if along > 0:
+        return False
+    return float(np.linalg.norm(offset)) / NM <= path_nm + 0.05
 
 
 def unit(course):
@@ -85,7 +247,13 @@ def field_ends(data, ends):
     )
 
 
-def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
+def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000, climb=False):
+    """Holding protection for a pattern restricted to 175 KIAS.
+
+    With ``climb`` the area is sized for a climb-in-hold: 8260.3G ¶16-7-2.a
+    requires the 200 KIAS pattern at 6000 ft and below and the 230 KIAS
+    pattern above 6000 ft for holds restricted to 175 KIAS.
+    """
     # Table 16-6-1. Bounds enclose the manual template, including its entry lobes.
     # Include both outward arc bulges on all sides. L is the holding fix.
     # A centered radius equal to the total pattern diagonal would also work, but
@@ -99,6 +267,18 @@ def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
         (12000, (5, 6, 7)),
         (14000, (6, 7, 8)),
     ]
+    if climb:
+        # Table 16-3-1: 200 KIAS through 6000 ft, then the 230 KIAS rows.
+        levels = [
+            (2000, (4, 4, 5)),
+            (4000, (4, 5, 6)),
+            (6000, (5, 6, 7)),
+            (8000, (8, 9, 10)),
+            (10000, (9, 10, 11)),
+            (12000, (9, 10, 11)),
+            (14000, (10, 11, 12)),
+            (16000, (12, 13, 14)),
+        ]
     pattern = next(numbers[col] for limit, numbers in levels if cap_ft <= limit)
     dims = {
         4: (4.5, 4.3, 5.6, 3.5, 5.3),
@@ -106,6 +286,12 @@ def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
         6: (5.6, 4.8, 6.5, 4.2, 6.4),
         7: (6, 6.6, 8.2, 4.6, 7.2),
         8: (6.5, 6.8, 9.3, 4.9, 7.7),
+        9: (7.0, 7.0, 9.7, 5.3, 8.3),
+        10: (7.6, 7.3, 10.4, 5.7, 8.9),
+        11: (8.0, 7.5, 11.1, 6.2, 9.6),
+        12: (8.7, 7.8, 11.7, 6.5, 10.2),
+        13: (9.2, 8.6, 12.1, 7.0, 10.9),
+        14: (9.9, 8.9, 12.8, 7.5, 11.6),
     }
     al, lm, mg, li, me = dims[pattern]
     front = shift(point, inbound, al)
@@ -376,7 +562,9 @@ def proc_altitudes(grid, st, end, cr, fac_distance, inter_length, map_advance=1.
         width(s + 0.10),
         cr,
     )
-    final_ft = peak(grid, final, FINAL_ROC)
+    final_nm = float(np.linalg.norm(map_pt - faf)) / NM
+    excess = excess_length_roc(final_nm)
+    final_ft = peak(grid, final, FINAL_ROC + excess)
     if final_ft is None:
         return None
     inter = trap(
@@ -393,6 +581,8 @@ def proc_altitudes(grid, st, end, cr, fac_distance, inter_length, map_advance=1.
         "faf": faf,
         "map_pt": map_pt,
         "finals": final_ft,
+        "final_nm": final_nm,
+        "excess_roc": excess,
         "inter_ft": inter_ft,
         "width": width(map_s) + 0.15,
         "signed_if": if_s,
@@ -401,7 +591,7 @@ def proc_altitudes(grid, st, end, cr, fac_distance, inter_length, map_advance=1.
     }
 
 
-def missed_options(grid, st, geom, ndbs):
+def missed_options(grid, st, geom, ndbs, sea_ft):
     cr = geom["course"]
     at = geom["map_pt"]
     choices = []
@@ -453,7 +643,7 @@ def missed_options(grid, st, geom, ndbs):
             continue
         tangent = shift(center, newcr + 90, -sign * 1.30)
         length = abs(theta) * DEG * 1.30 + np.linalg.norm(pos(other) - tangent) / NM
-        if not can_receive(other, [at, pos(other)], 100, 14000, 405 * FT):
+        if not can_receive(other, [at, pos(other)], 100, 14000, sea_ft):
             continue
         w = geom["width"]
         outer = at - sign * unit(cr + 90) * w * NM
@@ -582,7 +772,7 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
     # Same MAP for all FAF/IF variants on this runway/radial.
     mk = ("MISSED", st["name"], tuple(map_pt), round(cr, 3))
     if mk not in cache:
-        cache[mk] = missed_options(grid, st, geom, cache["ndbs"])
+        cache[mk] = missed_options(grid, st, geom, cache["ndbs"], cache["sea_ft"])
     miss = cache[mk]
     if miss is None:
         return (
@@ -600,15 +790,22 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         mstation,
         turn,
     ) = miss
+    # Straight-in alignment is a property of the course, kept even when the
+    # candidate is later published with circling minimums only.
+    aligned = not geom.get("force_circle")
+    tdze = end.get("tdze_ft") or _tdze(grid, end)
+    # ¶2-8-5: the missed surface starts at MDA less final ROC and adjustments,
+    # including the excess-length adjustment that applies at the MAP.
+    map_excess = geom.get("map_excess", geom.get("excess_roc", 0.0))
     mda = up(
         max(
             (geom["step"][2] if geom.get("step") else geom["finals"]),
-            miss_mda,
-            gt + 250,
+            miss_mda + map_excess,
+            # ¶3-2-1.c: minimum NPA HAT is the final primary ROC above TDZE.
+            round(tdze) + 250,
         ),
         20,
     )
-    tdze = end.get("tdze_ft") or _tdze(grid, end)
     # Match recovered PAPI switch angles and touchdown reference where available.
     papi = end.get("papi") or {}
     threshold_height = papi.get("pavement_tch_ft") or papi.get("nominal_tch_ft", 40)
@@ -624,18 +821,17 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         )
     min_faf = up(floor)
     vda = math.degrees(math.atan2(min_faf - gt - threshold_height, fac * FNM))
-    total_vis = max(1 if mda - tdze <= 880 else 1.25, math.dist(map_pt, pos(end)) / SM)
+    total_vis = max(
+        1 if mda - tdze <= 880 else 1.25, quarter_sm(math.dist(map_pt, pos(end)) / SM)
+    )
     # Set enough visibility to acquire the threshold at the calculated descent point.
     # The allowable descent is more meaningful here than a one-mile visibility under a high MDA.
     path_nm = max(0, (mda - gt - threshold_height) / (FNM * math.tan(vda * DEG)))
-    total_vis = max(total_vis, math.ceil(path_nm * NM / SM * 4) / 4)
+    total_vis = max(total_vis, quarter_sm(path_nm * NM / SM))
     circle = False
     if total_vis * SM > 10000:
         geom = {**geom, "force_circle": True}
-    if (
-        not geom.get("force_circle")
-        and np.linalg.norm(map_pt - pos(end)) / NM > path_nm + 0.05
-    ):
+    if not geom.get("force_circle") and not straight_in_map_ok(map_pt, end, path_nm):
         return None, "MAP ahead of modeled visual descent point"
     if (
         geom.get("force_circle")
@@ -654,16 +850,35 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         cmin, car = field
         mda = up(max(mda, cmin), 20)
         min_faf = up(max(min_faf, mda))
-        cvda = math.degrees(math.atan2(min_faf - mda, fac * FNM))
-        if cvda > 5.7:
+        steps = [(geom["step"][1], geom["step"][3])] if geom.get("step") else []
+        cvda = circling_vda(min_faf, mda, faf, map_pt, ends, steps)
+        if cvda > MAX_VDA_CAT_A:
             return None, "straight-in and circling angle exceed CAT A limit"
         circle = True
-        vda = cvda
+        # ¶5-2-5.a(2)/§5-3-5: off-airport, the MAP may be no farther from the
+        # PFAF than the circling FEP (the first usable landing surface).
+        if (
+            not on_airport(st, ends)
+            and np.linalg.norm(map_pt - faf) / NM
+            > surface_distance_nm(faf, ends) + 0.01
+        ):
+            return None, "circling MAP beyond first usable landing surface"
         total_vis = max(
             1.25,
-            math.ceil(math.dist(map_pt, pos(end)) / SM * 4) / 4,
-            math.ceil(car * NM / SM * 4) / 4,
+            quarter_sm(math.dist(map_pt, pos(end)) / SM),
+            quarter_sm(car * NM / SM),
         )
+    # ¶5-2-5.b: with an on-airport facility (¶4-1-1) the MAP may be no farther
+    # from the PFAF than the facility.
+    if on_airport(st, ends if circle else [end]) and geom["signed_map"] > 0.01:
+        return None, "MAP beyond on-airport facility"
+    # ¶2-6-4.c(2) and 8260.19K ¶8-6-11.o(1): a straight-in aligned course keeps
+    # its formula 2-6-1 angle and TCH even with circling-only minimums.
+    straight_vda = (
+        math.degrees(math.atan2(min_faf - gt - threshold_height, fac * FNM))
+        if aligned
+        else None
+    )
     min_map_dist = abs(geom["signed_map"]) * NM
     if min_map_dist < abs(mda - st["elevation_ft"]) / FT / math.tan(35 * DEG):
         return None, "DME MAP inside no-course cone"
@@ -676,7 +891,7 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         [ifp, faf, map_pt] + ([] if turn else [hfix]),
         min(mda, if_alt),
         max(feed_ft, if_alt, miss_alt),
-        405 * FT,
+        cache["sea_ft"],
     ):
         return None, "modeled VOR/DME reception unavailable"
     fid = st["ident"]
@@ -732,6 +947,10 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
             f"Climbing {turn['direction']} turn direct {hf['description'].split(';')[0]}, climb to {miss_alt:,} ft. Hold {inbound:03.0f}° inbound, {miss_side} turns, one minute."
         )
     hat = mda - round(site["elevation_m"] * FT if circle else tdze)
+    # ¶2-8-6: below 400 ft HAT/HAA a combination straight and turning missed
+    # area is required. This design builds only the turning area.
+    if turn and hat < 400:
+        return None, "turning missed below 400 ft HAT/HAA needs combination area"
     if total_vis > 3:
         total_vis = math.ceil(total_vis)
     minima = {
@@ -740,8 +959,7 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         "visibility_sm": total_vis,
         "night": False,
         "reference": "HAA" if circle else "HAT",
-        "alternate_ceiling_ft": max(800, up(hat)),
-        "alternate_visibility_sm": max(2, total_vis),
+        **alternate_minima(hat, total_vis),
     }
     ifhold = (
         None
@@ -783,8 +1001,10 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         "missed": missed,
         "minima": minima,
         "circling": circle,
-        "vda_deg": round(vda, 2),
-        "tch_ft": None if circle else round(threshold_height, 1),
+        "straight_in_aligned": aligned,
+        "vda_deg": None if straight_vda is None else round(straight_vda, 2),
+        "tch_ft": round(threshold_height, 1) if aligned else None,
+        "circling_vda_deg": round(cvda, 2) if circle else None,
         "notes": [
             "Local altimeter setting required. Day only. No approach-light credit. Maximum 175 KIAS in holds.",
             initial_note,
@@ -834,6 +1054,57 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
     return p, "supported"
 
 
+def stepdown_variants(grid, st, geom, flen, counts=None):
+    """Optional DME stepdown fixes 3, 4.5 or 6 NM before the threshold.
+
+    8260.3G ¶2-9-9.c(1): at least 1 NM between fixes, here the stepdown fix
+    and the MAP; ¶2-9-9.c(4)(c): the last stepdown fix error must not exceed
+    2 NM or the distance to the MAP. The stepdown-to-MAP area takes the basic
+    ROC when under 6 NM long (¶3-2-2.d exception).
+    """
+    cr = geom["course"]
+    out = []
+    for d in (3.0, 4.5, 6.0):
+        if flen < d + 2:
+            continue
+        sdf = shift(geom["faf"], cr, flen - d)
+        dme = np.linalg.norm(sdf - pos(st)) / NM
+        if dme < 1.5:
+            continue
+        sd = dme_error(dme) + 0.40
+        to_map = float((geom["map_pt"] - sdf) @ unit(cr)) / NM
+        if to_map < max(1.0, sd) or sd > 2:
+            if counts is not None:
+                counts["stepdown fix within 1 NM or fix error of MAP"] += 1
+            continue
+        excess = excess_length_roc(geom.get("final_nm", 0.0), to_map)
+        near = shift(sdf, cr, -sd)
+        far = shift(geom["map_pt"], cr, 1.5)
+        low = peak(
+            grid,
+            trap(near, far, 1 + (dme + sd) / 12, geom["width"] + 0.15, cr),
+            FINAL_ROC + excess,
+        )
+        if low is None or low >= geom["finals"]:
+            continue
+        out.append(
+            {**geom, "step": (d, geom["finals"], low, sdf), "map_excess": excess}
+        )
+    return out
+
+
+def stepdown_pays(p, base, variant):
+    """¶2-9-9.c(4)(b): a stepdown fix needs a 60 ft lower MDA or lower visibility.
+
+    Without a valid no-stepdown candidate, compare with the lowest MDA the
+    final segment alone would allow."""
+    mda = p["minima"]["mda_ft"]
+    if base is None:
+        return up(variant["finals"], 20) - mda >= 60
+    b = base["minima"]
+    return b["mda_ft"] - mda >= 60 or p["minima"]["visibility_sm"] < b["visibility_sm"]
+
+
 def _rank(p):
     m = p["minima"]
     # Prefer straight-in approaches, then lower height and visibility.
@@ -859,7 +1130,7 @@ def design_approaches(
     access = named_routes(airspace)
     out = []
     screening = []
-    cache = {"ndbs": ns, "airspace": airspace or {}}
+    cache = {"ndbs": ns, "airspace": airspace or {}, "sea_ft": sea_offset_ft(data)}
     for site in data["airports"]:
         name = site["name"]
         if name not in ends_by or (candidates is not None and name not in candidates):
@@ -890,6 +1161,8 @@ def design_approaches(
             else None
         )
         pool = []
+        # (candidate, index of the screening row whose "best" it is)
+        best_rows = []
         for end in ends:
             counts = Counter()
             options = []
@@ -914,7 +1187,9 @@ def design_approaches(
                     counts["unmeasured threshold"] += 1
                     continue
                 choices = [(cr, forced, False) for cr, on in paths]
-                if st["name"] == name and end is ends[0]:
+                # ¶4-1-1.b: any radial only for a facility within 1 NM of the
+                # usable landing surface, not merely one sharing the field name.
+                if end is ends[0] and on_airport(st, ends):
                     choices.extend((cr, True, True) for cr in range(0, 360, 15))
                 for cr, forced, sweep in choices:
                     search = TERMINAL.approach_search
@@ -934,33 +1209,11 @@ def design_approaches(
                                 ] += 1
                                 continue
                             geom["force_circle"] = forced
-                            variants = [geom]
-                            for d in (3.0, 4.5, 6.0):
-                                if flen < d + 2:
-                                    continue
-                                sdf = shift(geom["faf"], cr, flen - d)
-                                dme = np.linalg.norm(sdf - pos(st)) / NM
-                                if dme < 1.5:
-                                    continue
-                                sd = dme_error(dme) + 0.40
-                                near = shift(sdf, cr, -sd)
-                                far = shift(geom["map_pt"], cr, 1.5)
-                                low = peak(
-                                    grid,
-                                    trap(
-                                        near,
-                                        far,
-                                        1 + (dme + sd) / 12,
-                                        geom["width"] + 0.15,
-                                        cr,
-                                    ),
-                                    FINAL_ROC,
-                                )
-                                if low is None or low >= geom["finals"]:
-                                    continue
-                                variants.append(
-                                    {**geom, "step": (d, geom["finals"], low, sdf)}
-                                )
+                            variants = [
+                                geom,
+                                *stepdown_variants(grid, st, geom, flen, counts),
+                            ]
+                            base = None
                             for variant in variants:
                                 p, reason = make_vor(
                                     grid,
@@ -973,6 +1226,13 @@ def design_approaches(
                                     cache,
                                     field,
                                 )
+                                if variant is geom:
+                                    base = p
+                                elif p and not stepdown_pays(p, base, variant):
+                                    p, reason = (
+                                        None,
+                                        "stepdown lowers MDA < 60 ft and not visibility",
+                                    )
                                 counts[reason] += 1
                                 if p:
                                     options.append(p)
@@ -980,6 +1240,7 @@ def design_approaches(
             if options:
                 options.sort(key=_rank)
                 pool.append(options[0])
+                best_rows.append((options[0], len(screening)))
             screening.append(
                 {
                     "airport": name,
@@ -1013,6 +1274,7 @@ def design_approaches(
                 nopts.sort(key=_rank)
                 if nopts:
                     pool.append(nopts[0])
+                    best_rows.append((nopts[0], len(screening)))
                 screening.append(
                     {
                         "airport": name,
@@ -1037,6 +1299,7 @@ def design_approaches(
                 ropts.sort(key=_rank)
                 if ropts:
                     pool.append(ropts[0])
+                    best_rows.append((ropts[0], len(screening)))
                 screening.append(
                     {
                         "airport": name,
@@ -1076,15 +1339,11 @@ def design_approaches(
                 (p for p in keep if p["circling"]),
                 key=lambda p: p["facility"]["family"] != "VOR",
             )
-            titles = {}
             for i, p in enumerate(circles):
-                original = p["title"]
-                p["title"] = original.rsplit("-", 1)[0] + "-" + chr(ord("A") + i)
-                titles[original] = p["title"]
-            for row in screening:
-                best = row["best"]
-                if row["airport"] == name and best and best["title"] in titles:
-                    best["title"] = titles[best["title"]]
+                p["title"] = p["title"].rsplit("-", 1)[0] + "-" + chr(ord("A") + i)
+            # Retitle only the screening rows whose best candidate is the kept
+            # procedure itself; other rows keep their own candidate's title.
+            relabel_screening(screening, best_rows, circles)
             for p in keep:
                 end = next(e for e in ends if e["ident"] == p["screened_runway"])
                 if p["circling"]:
@@ -1111,8 +1370,18 @@ def design_approaches(
     return {
         "procedures": out,
         "screening": screening,
-        "criteria": "Conventional simulator design. FAA Order 8260.3G chapters 2, 3, 5, 6, 16. Grid courses and altitudes in feet MSL.",
+        "criteria": "Conventional simulator design. FAA Order 8260.3G chapters 2, 3, 5, 6 (with ¶4-2-4 as applied by ¶6-2-4), 7 and 16; charting data per Order 8260.19K ¶¶8-6-11 and 8-6-12. Grid courses and altitudes in feet MSL.",
     }
+
+
+def relabel_screening(screening, best_rows, kept):
+    """Copy the final title of each kept procedure to the screening row(s)
+    whose best candidate is that same procedure object."""
+    kept_ids = {id(p): p for p in kept}
+    for candidate, row in best_rows:
+        p = kept_ids.get(id(candidate))
+        if p is not None and screening[row]["best"]:
+            screening[row]["best"]["title"] = p["title"]
 
 
 def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
@@ -1153,7 +1422,9 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                 )
             if bound is None or max(mea, bound) >= 18000:
                 continue
-            if not can_receive(st, [pos(st), pos(o)], bound, max(mea, bound), 405 * FT):
+            if not can_receive(
+                st, [pos(st), pos(o)], bound, max(mea, bound), cache["sea_ft"]
+            ):
                 continue
             options.append((max(mea, bound), leg_nm, o, ident))
         cache[fk] = min(options, key=lambda t: (t[0], t[1])) if options else None
@@ -1166,7 +1437,14 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
     # coastal and valley directions even when no runway-aligned miss works.
     courses = [(c, True) for c, _ in crs] + [(c, False) for c in range(0, 360, 15)]
     for cr, aligned in courses:
-        key = ("NDB COMPLETE", st["name"], round(cr, 3))
+        # ¶4-2-4.d via ¶6-2-4.d: PT completion altitude to MDA difference.
+        allow_circ = pt_mda_allowance(pt_distance_circling_nm(st, ends, cr))
+        allow = (
+            pt_mda_allowance(pt_distance_straight_nm(st, end, cr))
+            if aligned
+            else allow_circ
+        )
+        key = ("NDB COMPLETE", st["name"], round(cr, 3), allow)
         if key not in cache:
             rev = (cr + 180) % 360
             unitr = unit(rev)
@@ -1198,7 +1476,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                     if length < 2 or length > 24 or abs(diff(newcr, cr)) > 15:
                         continue
                     if not can_receive(
-                        n, [pos(st), pos(n)], min_final, 14000, 405 * FT
+                        n, [pos(st), pos(n)], min_final, 14000, cache["sea_ft"]
                     ):
                         continue
                     cross_angle = abs(diff(newcr, cr))
@@ -1220,13 +1498,13 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                             shift(pos(n), inbound, -10),
                             shift(pos(n), inbound, 5),
                         ]
-                        if not can_receive(n, pts, mha, cap, 405 * FT):
+                        if not can_receive(n, pts, mha, cap, cache["sea_ft"]):
                             continue
                         mda = up(
                             max(
                                 miss_mda,
                                 min_final,
-                                pt_alt - 1000,
+                                pt_alt - allow,
                                 mha - 200 * (length - 1.3),
                                 mha - HOLD_ROC + 600 - (length - 1.3) * FNM / 40,
                             ),
@@ -1250,7 +1528,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                 for floor, alt, distance, n, outbound, hin, side, cap in radial_escape(
                     grid, station(site, "VOR"), cr, cache
                 ):
-                    mda = up(max(min_final, pt_alt - 1000, floor), 20)
+                    mda = up(max(min_final, pt_alt - allow, floor), 20)
                     if max(up(mda), alt) <= cap:
                         contenders.append(
                             (
@@ -1281,20 +1559,27 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
             continue
         mda, mha, length, n, miss_cr, inbound, side, cap = best
         pt_alt = up(max(pt_alt, initial - 500 * 5))
-        mda = up(max(mda, pt_alt - 1000), 20)
+        mda = up(max(mda, pt_alt - allow), 20)
         elev = end["elevation_ft"]
+        tdze = end.get("tdze_ft") or _tdze(grid, end)
+        straight_mda = up(max(mda, round(tdze) + 350), 20)
+        if aligned:
+            # ¶3-2-1.c: minimum straight-in HAT is the 350 ft primary ROC of ¶6-2-4.c.
+            mda = straight_mda
+        nominal = (end.get("papi") or {}).get("nominal_angle_deg", 3.0)
         # A no-FAF procedure does not publish advisory vertical descent. For
         # straight-in operation retain a plausible visual path from 5 NM at 5.70°.
         aligned = aligned and (mda - elev - 40) < math.tan(5.7 * DEG) * 5 * FNM
-        if (
-            aligned
-            and (mda - elev - 40)
-            / math.tan(((end.get("papi") or {}).get("nominal_angle_deg", 3)) * DEG)
-            / FT
-            > 10000
+        if aligned and (mda - elev - 40) / math.tan(nominal * DEG) / FT > 10000:
+            aligned = False
+        # As for VOR/DME finals, the station-passage MAP must lie at or before
+        # the threshold and no farther out than the modeled visual descent point.
+        if aligned and not straight_in_map_ok(
+            pos(st), end, max(0, (mda - elev - 40) / (FNM * math.tan(nominal * DEG)))
         ):
             aligned = False
         if not aligned:
+            mda = up(max(mda, pt_alt - allow_circ), 20)
             circle = circle_min(grid, ends, site["elevation_m"] * FT, mda)
             if circle is None:
                 counts["circling footprint incomplete"] += 1
@@ -1344,27 +1629,16 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
             mha,
             f"{n['name']} NDB {n['ident']} {n['frequency']} kHz",
         )
-        ref = round(
-            site["elevation_m"] * FT
-            if not aligned
-            else (end.get("tdze_ft") or _tdze(grid, end))
-        )
+        ref = round(site["elevation_m"] * FT if not aligned else tdze)
         hat = mda - ref
+        if n.get("direction") and hat < 400:
+            # ¶2-8-6: below 400 ft a combination straight and turning area is needed.
+            counts["turning missed below 400 ft HAT/HAA needs combination area"] += 1
+            continue
         vis = (
-            max(
-                1.25,
-                math.ceil(
-                    (mda - elev - 40)
-                    / math.tan(
-                        ((end.get("papi") or {}).get("nominal_angle_deg", 3.0)) * DEG
-                    )
-                    / 5280
-                    * 4
-                )
-                / 4,
-            )
+            max(1.25, quarter_sm((mda - elev - 40) / math.tan(nominal * DEG) / 5280))
             if aligned
-            else max(1.25, math.ceil(car * NM / SM * 4) / 4)
+            else max(1.25, quarter_sm(car * NM / SM))
         )
         vis = math.ceil(vis) if vis > 3 else vis
         mins = {
@@ -1373,8 +1647,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
             "visibility_sm": vis,
             "night": False,
             "reference": "HAT" if aligned else "HAA",
-            "alternate_ceiling_ft": max(800, up(hat)),
-            "alternate_visibility_sm": max(2, vis),
+            **alternate_minima(hat, vis),
         }
         legs = (
             []
@@ -1459,7 +1732,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                 LineString(n["points"]).length / NM, 2
             )
             proc["notes"].append(
-                f"Missed requires {ident} VOR/DME {n['frequency']:.2f} MHz in addition to the approach ADF."
+                f"Missed requires {ident} VOR/DME {mhz(n['frequency'])} MHz in addition to the approach ADF."
             )
             mp["description"] = "NDB station passage; then use VOR/DME for the missed."
         counts["supported"] += 1
@@ -1598,7 +1871,7 @@ def practical_options(options, ends, grid, cache, counts):
             if profile:
                 p["visual_circuit"] = profile
                 mins["visibility_sm"] = profile["visibility_sm"]
-                mins["alternate_visibility_sm"] = max(2, mins["visibility_sm"])
+                mins.update(alternate_minima(mins["hat_ft"], mins["visibility_sm"]))
                 p["notes"].append(
                     f"Evaluated daylight circuit to RWY {profile['example_runway']}, {profile['turns']} turns, 80 KIAS. Use the circling maneuver only when the runway remains continuously in sight."
                 )

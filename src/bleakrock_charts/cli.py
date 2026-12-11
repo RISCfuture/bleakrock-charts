@@ -1,7 +1,34 @@
 """Command-line interface for Bleakrock simulator charts."""
 
 import argparse
+import struct
 from pathlib import Path
+
+from bleakrock_charts.edition import ChartEdition
+from bleakrock_charts.game.paths import BUILD_ENV
+
+
+def _build_option(parser):
+    parser.add_argument(
+        "--build",
+        help="Steam build ID of the installed game, when its Steam app manifest "
+        f"cannot be found (also read from ${BUILD_ENV})",
+    )
+
+
+def _edition_options(parser):
+    parser.add_argument(
+        "--edition",
+        metavar="vX.Y.Z",
+        help="release tag printed on every chart as its revision (requires --effective; "
+        "without both, the charts are marked PREVIEW)",
+    )
+    parser.add_argument(
+        "--effective",
+        metavar="YYYY-MM-DD",
+        help="effective date printed on every chart: the UTC date the GitHub release "
+        "will be published (requires --edition)",
+    )
 
 
 def _enroute_options(parser):
@@ -25,6 +52,8 @@ def _enroute_options(parser):
     parser.add_argument(
         "--out", type=Path, default=Path("charts"), help="output directory"
     )
+    _build_option(parser)
+    _edition_options(parser)
     parser.add_argument("--chart", choices=["both", "vfr", "ifr"], default="both")
     parser.add_argument(
         "--terminal-procedures",
@@ -72,11 +101,14 @@ def _terminal_options(parser):
         help="Use the enroute generator's Bleakrock-airspace.json",
     )
     parser.add_argument("--out", type=Path, default=Path("charts"))
+    _build_option(parser)
+    _edition_options(parser)
 
 
 def _survey_options(parser):
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    _build_option(parser)
 
 
 def main(argv=None):
@@ -98,6 +130,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "enroute" and not 72 <= args.dpi <= 300:
         parser.error("--dpi must be 72–300")
+    if args.command in ("enroute", "terminal"):
+        try:
+            # The build is not known until extraction; check the options first.
+            ChartEdition.create(args.edition, args.effective, "0")
+        except ValueError as exc:
+            parser.error(f"{exc} Use --edition vX.Y.Z --effective YYYY-MM-DD.")
 
     try:
         if args.command == "enroute":
@@ -107,5 +145,5 @@ def main(argv=None):
         else:
             from bleakrock_charts.game.ground import run
         run(args)
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, EOFError, struct.error) as exc:
         parser.exit(1, f"Chart generation failed: {exc}\n")

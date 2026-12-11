@@ -8,7 +8,9 @@ from PIL import Image
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from scipy.ndimage import map_coordinates, maximum_filter
-from shapely.geometry import box
+from shapely.geometry import Point, box
+
+from bleakrock_charts.terminal.plates.type import BOLD, ITALIC, REGULAR
 
 NM = 1852.0
 PALETTE = np.array(
@@ -23,6 +25,7 @@ PALETTE = np.array(
     ],
     dtype=float,
 )
+LEADER_PT = 9  # a label set farther than this from its symbol gets a leader
 LEVELS = np.array([2000, 4000, 6000, 8000, 10000, 14000])
 
 
@@ -66,6 +69,9 @@ class Plan:
         self.center = (low + high) / 2
         self.terrain = terrain
         self.used = []
+        # Page centres of point symbols, so a label is never set nearer
+        # another symbol than its own.
+        self.symbols = []
         self.c.saveState()
         clip = self.c.beginPath()
         clip.rect(*rect)
@@ -142,6 +148,15 @@ class Plan:
         self.c.drawImage(ImageReader(im), left_edge, b, w, h)
         self.displayed_bands = np.unique(band[(~masked) & (zval > 0)])
         self.has_gap = bool(masked.any() or coarse.any())
+        # The highest shaded terrain in the frame, surveyed or coarse, so that
+        # the approach plan never marks a lower spot as the highest point.
+        shown = np.where(masked, -np.inf, zval)
+        top = np.unravel_index(np.argmax(shown), shown.shape)
+        self.highest = (
+            (xs[top[1]], zs[top[0]]),
+            math.ceil(shown[top]) if np.isfinite(shown[top]) else None,
+            bool(coarse[top]),
+        )
         peaks = (
             (~masked)
             & (~coarse)
@@ -187,16 +202,33 @@ class Plan:
         path.close()
         self.c.drawPath(path, fill=1, stroke=0)
 
-    def label(self, center, lines, *, size=6, faint=False, offsets=None):
-        """Try both sides of the fix, retaining separation from existing symbols."""
+    def label(self, center, lines, *, size=6, faint=False, offsets=None, owner=None):
+        """Place a label clear of other type and symbols.
+
+        With `owner` (the page position of the labelled symbol) the label
+        must be unambiguous: clearly nearer its own symbol than any other
+        symbol, and joined to it by a leader when set apart from it.
+        """
         c = self.c
         xx, yy = center
         left_edge, b, w, h = self.rect
-        tw = max(
-            stringWidth(t, "Helvetica-Bold" if i == 0 else "Helvetica", size)
-            for i, t in enumerate(lines)
-        )
+        fonts = [
+            ITALIC if faint else (BOLD if i == 0 else REGULAR)
+            for i in range(len(lines))
+        ]
+        tw = max(stringWidth(t, f, size) for t, f in zip(lines, fonts))
         th = len(lines) * (size + 1)
+        if owner is not None and offsets is None:
+            # Rings of positions around the symbol, nearest first; the
+            # farther ones are joined to it by a leader.
+            offsets = [
+                (
+                    math.cos(t) * (reach + tw / 2) - tw / 2,
+                    math.sin(t) * (reach + th / 2) - th / 2,
+                )
+                for reach in (7.5, 11, 16, 23, 32)
+                for t in (math.tau * k / 16 for k in range(16))
+            ]
         offsets = offsets or [
             (5, 4),
             (-tw - 5, 4),
@@ -207,8 +239,14 @@ class Plan:
             (7, -th - 10),
             (-tw - 7, -th - 10),
         ]
+        own = Point(owner) if owner is not None else None
+        others = [
+            Point(p)
+            for p in self.symbols
+            if own is None or own.distance(Point(p)) > 0.5
+        ]
         candidates = []
-        for dx, dy in offsets:
+        for order, (dx, dy) in enumerate(offsets):
             cx = np.clip(
                 xx + dx, left_edge + 3, max(left_edge + 3, left_edge + w - tw - 4)
             )
@@ -219,17 +257,30 @@ class Plan:
                 for old in self.used
                 if bounds.intersects(old)
             )
-            candidates.append((overlap, cx, cy, bounds))
-        overlap, cx, cy, bounds = min(candidates, key=lambda v: v[0])
+            score = overlap + 0.01 * order
+            if own is not None:
+                mine = bounds.distance(own)
+                nearest = min((bounds.distance(o) for o in others), default=1e9)
+                # Ambiguous: at least as near another symbol (with 3 pt grace).
+                if nearest < mine + 3:
+                    score += 1000
+                score += 0.2 * mine
+            candidates.append((score, overlap, cx, cy, bounds))
+        score, overlap, cx, cy, bounds = min(candidates, key=lambda v: v[0])
         if faint and overlap > 0.5:
             return False
         self.used.append(bounds)
-        for i, t in enumerate(lines):
-            font = (
-                "Helvetica-Oblique"
-                if faint
-                else ("Helvetica-Bold" if i == 0 else "Helvetica")
-            )
+        if own is not None and bounds.distance(own) > LEADER_PT:
+            edge = bounds.exterior.interpolate(bounds.exterior.project(own))
+            c.saveState()
+            c.setStrokeGray(0.1)
+            c.setLineWidth(0.5)
+            dx, dy = edge.x - own.x, edge.y - own.y
+            d = math.hypot(dx, dy)
+            start = 6 / d  # leave the symbol and its ticks clear
+            c.line(own.x + dx * start, own.y + dy * start, edge.x, edge.y)
+            c.restoreState()
+        for i, (t, font) in enumerate(zip(lines, fonts)):
             txt = c.beginText(cx, cy + (len(lines) - 1 - i) * (size + 1) + 1)
             txt.setFont(font, size)
             txt.setTextRenderMode(1)
@@ -286,7 +337,9 @@ class Plan:
                 c.line(x - 3.8, y - 2.1, x + 3.8, y - 2.1)
             c.drawPath(p, fill=1)
         c.restoreState()
-        self.used.append(box(x - 2.6, y - 2.6, x + 2.6, y + 2.6))
+        r = 5.6 if style == "airport" else 2.6
+        self.used.append(box(x - r, y - r, x + r, y + r))
+        self.symbols.append((x, y))
 
     def finish(self):
         c = self.c
@@ -307,9 +360,9 @@ class Plan:
         c.line(x1, b + 6, x2, b + 6)
         for x in (x1, x2):
             c.line(x, b + 4, x, b + 8)
-        c.setFont("Helvetica", 5)
+        c.setFont(REGULAR, 5)
         c.drawString(x2 + 2, b + 4, f"{length:g} NM")
-        c.setFont("Helvetica-Bold", 6)
+        c.setFont(BOLD, 6)
         c.drawCentredString(left_edge + w - 9, b + h - 9, "N")
         c.line(left_edge + w - 9, b + h - 23, left_edge + w - 9, b + h - 11)
         c.line(left_edge + w - 9, b + h - 11, left_edge + w - 12, b + h - 17)

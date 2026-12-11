@@ -11,22 +11,34 @@ from PIL import Image
 from shapely.geometry import GeometryCollection
 
 from bleakrock_charts.cartography.sheets import render_chart
+from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.enroute.network import design_airspace, design_features
 from bleakrock_charts.enroute.register import write_register
 from bleakrock_charts.game.installation import load_or_extract
 from bleakrock_charts.game.paths import find_game
 
 
+def stamp_register(path, edition):
+    """Add the chart edition below the register's heading."""
+    heading, rest = path.read_text(encoding="utf-8").split("\n", 1)
+    path.write_text(f"{heading}\n\n{edition.register_text()}\n{rest}", encoding="utf-8")
+
+
 def run(args):
     cache = args.from_cache
     if cache is None:
         game = (args.game or find_game()).resolve()
-        cache = load_or_extract(game, args.cache, args.terrain_step)
+        cache = load_or_extract(
+            game, args.cache, args.terrain_step, getattr(args, "build", None)
+        )
     print(f"Chart data: {cache}", flush=True)
     data = json.loads((cache / "data.json").read_text(encoding="utf-8"))
     from bleakrock_charts.game.radios import apply_receiver_data
 
     apply_receiver_data(data)
+    # The renderers print this revision, effective date and build in each margin.
+    edition = data["edition"] = ChartEdition.from_args(args, data["build"])
+    print(f"Chart edition: {edition.line()}", flush=True)
     if not args.source_only and args.chart in ("both", "ifr"):
         local = args.out / "Bleakrock-terminal-procedures.json"
         catalog = args.terminal_procedures or (
@@ -50,9 +62,9 @@ def run(args):
     with np.load(cache / "terrain.npz", allow_pickle=False) as npz:
         elev = npz["elevation"]
         native_peaks = "max_elevation" in npz
-        route_heights = (
-            npz["max_elevation"] if native_peaks and not args.source_only else elev
-        )
+        # Native closed-cell maxima give sectional spot heights and MEFs.
+        maxima = npz["max_elevation"] if native_peaks else None
+        route_heights = maxima if native_peaks and not args.source_only else elev
     with Image.open(cache / "island.png") as im:
         basemap = im.convert("RGB")
     if args.source_only:
@@ -74,7 +86,15 @@ def run(args):
             )
             print(f"Drawing {file.name} ...", flush=True)
             toponyms = render_chart(
-                kind, data, elev, basemap, file, design, not args.source_only, args.dpi
+                kind,
+                data,
+                elev,
+                basemap,
+                file,
+                design,
+                not args.source_only,
+                args.dpi,
+                maxima=maxima,
             )
             if kind == "vfr":
                 with (tmp / (stem + "geographic-names.csv")).open(
@@ -95,11 +115,12 @@ def run(args):
                     writer.writeheader()
                     writer.writerows(toponyms)
         if not args.source_only:
-            write_register(
-                tmp / "Bleakrock-airway-register.md", design[0], data["build"]
-            )
+            register = tmp / "Bleakrock-airway-register.md"
+            write_register(register, design[0], data["build"])
+            stamp_register(register, edition)
             features = design_features(design[0], design[1], design[3])
             features["game_build"] = data["build"]
+            features["edition"] = edition.as_json()
             features["vor_stations"] = [
                 dict(
                     name=s["name"],

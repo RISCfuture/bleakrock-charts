@@ -1,6 +1,5 @@
 """Read chart design inputs independently of the game survey and PDF renderer."""
 
-import itertools
 import json
 import math
 import re
@@ -14,15 +13,40 @@ def _read(path, resource):
     return json.loads(source.read_text(encoding="utf-8-sig"))
 
 
+def _fields(value, where, required, optional=()):
+    """Check a JSON object's keys so a misspelled option fails instead of vanishing."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{where} must be a JSON object")
+    missing = [k for k in required if k not in value]
+    unknown = sorted(set(value) - set(required) - set(optional))
+    if missing or unknown:
+        problems = [f"missing {', '.join(missing)}"] if missing else []
+        problems += [f"unknown {', '.join(unknown)}"] if unknown else []
+        raise ValueError(f"{where}: {'; '.join(problems)}")
+    return value
+
+
+def _list(value, where):
+    if not isinstance(value, list):
+        raise ValueError(f"{where} must be a JSON list")
+    return value
+
+
+def _text(value, where):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{where} must be a non-empty string: {value!r}")
+    return value
+
+
 def _stations(stations):
     if (
         not isinstance(stations, list)
         or len(stations) < 2
         or any(not isinstance(s, str) or not s.strip() for s in stations)
-        or any(a == b for a, b in itertools.pairwise(stations))
+        or len(set(stations)) != len(stations)
     ):
         raise ValueError(
-            f"Expected an ordered sequence of distinct adjacent stations: {stations}"
+            f"Expected an ordered sequence of two or more different stations: {stations}"
         )
     return tuple(stations)
 
@@ -92,10 +116,22 @@ class AirwayNetwork:
 
 def load_airways(path: Path | None = None) -> AirwayNetwork:
     """Load preferred routes, alternatives in priority order and off-route radials."""
-    data = _read(path, "airways.json")
+    data = _fields(
+        _read(path, "airways.json"),
+        "airways.json",
+        ("station_routes", "intersection_routes"),
+    )
     station_routes = []
-    for route in data["station_routes"]:
-        if route["family"] not in ("VOR", "NDB") or not route["alignments"]:
+    for i, route in enumerate(_list(data["station_routes"], "station_routes")):
+        where = f"station_routes[{i}]"
+        _fields(route, where, ("id", "title", "family", "alignments"))
+        _text(route["id"], f"{where}.id")
+        _text(route["title"], f"{where}.title")
+        if (
+            route["family"] not in ("VOR", "NDB")
+            or not isinstance(route["alignments"], list)
+            or not route["alignments"]
+        ):
             raise ValueError(
                 f"{route['id']} needs a VOR or NDB family and at least one alignment"
             )
@@ -108,9 +144,23 @@ def load_airways(path: Path | None = None) -> AirwayNetwork:
             )
         )
     intersection_routes = []
-    for route in data["intersection_routes"]:
+    for i, route in enumerate(
+        _list(data["intersection_routes"], "intersection_routes")
+    ):
+        where = f"intersection_routes[{i}]"
+        _fields(
+            route,
+            where,
+            ("id", "title", "stations", "radials_deg", "fix"),
+            ("altitude_change_fix",),
+        )
+        _text(route["id"], f"{where}.id")
+        _text(route["title"], f"{where}.title")
         stations = _stations(route["stations"])
-        radials = tuple(_radial(radial) for radial in route["radials_deg"])
+        radials = tuple(
+            _radial(radial)
+            for radial in _list(route["radials_deg"], f"{where}.radials_deg")
+        )
         if len(stations) != 2 or len(radials) != 2:
             raise ValueError(
                 f"{route['id']} needs two stations and two defining radials"
@@ -118,9 +168,17 @@ def load_airways(path: Path | None = None) -> AirwayNetwork:
         extra = route.get("altitude_change_fix")
         optional_fix = None
         if extra is not None:
+            acf = f"{route['id']} altitude_change_fix"
+            _fields(extra, acf, ("name", "cross_station", "cross_radial_deg"))
+            cross = _text(extra["cross_station"], f"{acf}.cross_station")
+            if cross == stations[1]:
+                raise ValueError(
+                    f"{acf} needs a cross station other than {stations[1]}, "
+                    "whose radial it crosses"
+                )
             optional_fix = AltitudeChangeFix(
                 _fix_name(extra["name"]),
-                extra["cross_station"],
+                cross,
                 _radial(extra["cross_radial_deg"]),
             )
         intersection_routes.append(
@@ -177,17 +235,29 @@ def _advances(values):
 
 def load_terminal(path: Path | None = None) -> TerminalRules:
     """Index published names, sector boundaries and VOR approach search dimensions."""
-    data = _read(path, "terminal.json")
+    data = _fields(
+        _read(path, "terminal.json"),
+        "terminal.json",
+        ("fixes", "msa_sector_boundaries_deg", "approach_search"),
+    )
     fixes = {}
-    for row in data["fixes"]:
-        key = row["station"], _radial(row["radial_deg"]), _distance(row["distance_nm"])
+    for i, row in enumerate(_list(data["fixes"], "fixes")):
+        _fields(row, f"fixes[{i}]", ("name", "station", "radial_deg", "distance_nm"))
+        key = (
+            _text(row["station"], f"fixes[{i}].station"),
+            _radial(row["radial_deg"]),
+            _distance(row["distance_nm"]),
+        )
         name = _fix_name(row["name"])
         if key in fixes or name in fixes.values():
             raise ValueError(f"Duplicate terminal fix name or radio definition: {name}")
         fixes[key] = name
     sectors = {}
-    for station, values in data["msa_sector_boundaries_deg"].items():
-        bounds = tuple(_radial(v) for v in values)
+    msa = data["msa_sector_boundaries_deg"]
+    if not isinstance(msa, dict):
+        raise ValueError("msa_sector_boundaries_deg must be a JSON object")
+    for station, values in msa.items():
+        bounds = tuple(_radial(v) for v in _list(values, f"MSA sectors for {station}"))
         if (
             len(bounds) < 2
             or list(bounds) != sorted(set(bounds))
@@ -197,7 +267,18 @@ def load_terminal(path: Path | None = None) -> TerminalRules:
                 f"{station} needs ordered MSA sector boundaries at least 90 degrees apart"
             )
         sectors[station] = bounds
-    search = data["approach_search"]
+    search = _fields(
+        data["approach_search"],
+        "approach_search",
+        (
+            "segment_lengths_nm",
+            "radial_sweep_segment_lengths_nm",
+            "default_map_advance_nm",
+            "map_advance_nm_by_airport",
+        ),
+    )
+    if not isinstance(search["map_advance_nm_by_airport"], dict):
+        raise ValueError("approach_search.map_advance_nm_by_airport must be an object")
     return TerminalRules(
         fixes,
         sectors,

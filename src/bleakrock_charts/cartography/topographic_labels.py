@@ -7,6 +7,7 @@ from PIL import ImageColor
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from bleakrock_charts.cartography.drawing import (
+    BLUE,
     INK,
     Label,
     fill,
@@ -27,6 +28,43 @@ from bleakrock_charts.cartography.terrain import (
 RELIEF_INK = INK
 WATER_INK = "#337ca4"
 CONTOUR_INK = "#55524a"
+CONTOUR_INK_DARK = "#24221d"
+CONTOUR_INK_LIGHT = "#fffaf0"
+# WCAG 2 contrast for small text; below it the numeral changes ink.
+CONTOUR_MIN_CONTRAST = 4.5
+
+
+def _luminance(hex_color):
+    channels = np.array(ImageColor.getrgb(hex_color)[:3]) / 255
+    linear = np.where(
+        channels <= 0.03928, channels / 12.92, ((channels + 0.055) / 1.055) ** 2.4
+    )
+    return float(linear @ [0.2126, 0.7152, 0.0722])
+
+
+def contrast(a, b):
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def contour_value_ink(mask):
+    """Neutral numerals, unless the local tint mask would make them illegible."""
+    if contrast(CONTOUR_INK, mask) >= CONTOUR_MIN_CONTRAST:
+        return CONTOUR_INK
+    return max(
+        (CONTOUR_INK_DARK, CONTOUR_INK_LIGHT), key=lambda ink: contrast(ink, mask)
+    )
+
+
+def coastal_relief_name(feature):
+    """Islands, points and capes: IAC 2 Appendix 3, A-18 (Helvetica 66 Medium
+    Italic, caps or C/L)."""
+    name = feature["name"]
+    return (
+        feature.get("kind") == "island"
+        or name.startswith("Cape ")
+        or name.endswith((" Point", " Peninsula", " Isle", " Island", " Islands"))
+    )
 
 
 def _bounds(cx, cy, width, height, angle=0):
@@ -105,6 +143,8 @@ def _geographical_names(c, mp, features, labels):
         else:
             color, font, size = RELIEF_INK, "Helvetica", 6.5
             name = name.upper()
+            if coastal_relief_name(f):
+                font = "Helvetica-Oblique"
             if f["kind"] == "island":
                 size = 7.2
             angle = 0
@@ -125,6 +165,35 @@ def _geographical_names(c, mp, features, labels):
         )
 
 
+def village_symbol(c, x, y):
+    """0.050" open circle: FAA category 3 town or village."""
+    stroke(c, INK, 0.43)
+    c.circle(x, y, 1.8, stroke=1, fill=0)
+
+
+def mine_symbol(c, x, y):
+    """Crossed tools denote a mining site. No excavation outline or shaft
+    footprint is implied by this point symbol."""
+    for sign in (-1, 1):
+        line(c, x - sign * 1.2, y - 1.45, x + sign * 1.12, y + 1.08, INK, 0.45)
+        line(c, x + sign * 0.38, y + 1.65, x + sign * 1.7, y + 0.5, INK, 0.55)
+
+
+def cultural_symbol(c, x, y):
+    """0.040" solid square for another located cultural feature."""
+    fill(c, INK)
+    c.rect(x - 1.44, y - 1.44, 2.88, 2.88, fill=1, stroke=0)
+
+
+SPOT_DOT = 0.90
+HIGH_DOT = 1.44
+
+
+def spot_symbol(c, x, y, highest=False):
+    fill(c, INK)
+    c.circle(x, y, HIGH_DOT if highest else SPOT_DOT, stroke=0, fill=1)
+
+
 def _cultural_marks(c, mp, data, labels):
     for village, sites in (
         (True, settlement_sites(data)),
@@ -134,28 +203,12 @@ def _cultural_marks(c, mp, data, labels):
             x, y = mp.point(site["x"], site["z"])
             if not _within(_bounds(x, y, 5, 5), mp.frame):
                 continue
-            fill(c, INK)
-            stroke(c, INK, 0.43)
             if village:
-                c.circle(x, y, 1.8, stroke=1, fill=0)
+                village_symbol(c, x, y)
             elif site["property"] == "Mine":
-                # Crossed tools denote a mining site. No excavation outline
-                # or shaft footprint is implied by this point symbol.
-                for sign in (-1, 1):
-                    line(
-                        c,
-                        x - sign * 1.2,
-                        y - 1.45,
-                        x + sign * 1.12,
-                        y + 1.08,
-                        INK,
-                        0.45,
-                    )
-                    line(
-                        c, x + sign * 0.38, y + 1.65, x + sign * 1.7, y + 0.5, INK, 0.55
-                    )
+                mine_symbol(c, x, y)
             else:
-                c.rect(x - 1.44, y - 1.44, 2.88, 2.88, fill=1, stroke=0)
+                cultural_symbol(c, x, y)
             labels.protect(x, y, 2)
             labels.items.append(
                 Label(
@@ -186,30 +239,32 @@ def _high_point(c, mp, high, labels):
     fill(c, "#ffffff")
     c.rect(box[0], box[1], box[2] - box[0], box[3] - box[1], stroke=0, fill=1)
     text(c, x, y, s, 8, INK, "Helvetica-Oblique")
-    fill(c, INK)
-    c.circle(xx, yy, 1.44, stroke=0, fill=1)
-    labels.protect(xx, yy, 1.44)
+    spot_symbol(c, xx, yy, highest=True)
+    labels.protect(xx, yy, HIGH_DOT)
     labels.used.append(box)
 
 
-def add_vfr_topography(c, mp, data, elevation, features, labels):
-    """Draw measured spot/cultural marks and register their names for placement."""
+def add_vfr_topography(c, mp, data, elevation, features, labels, maxima=None):
+    """Draw measured spot/cultural marks and register their names for placement.
+
+    ``maxima`` (closed-cell native maxima) lets spot heights carry the native
+    summit value instead of the display-grid sample.
+    """
     terrain = data["terrain"]
     high = highest_measured(elevation, terrain, mp.bounds)
     if high and high["elevation_m"] > 0:
         _high_point(c, mp, high, labels)
     _geographical_names(c, mp, features, labels)
     _cultural_marks(c, mp, data, labels)
-    for x, z, ft in peaks(elevation, terrain, mp.bounds):
+    for x, z, ft in peaks(elevation, terrain, mp.bounds, maxima):
         # A coarser display grid can have a slightly different summit location.
         if high and math.hypot(x - high["x"], z - high["z"]) <= max(
             700, 3 * terrain["spacing"]
         ):
             continue
         xx, yy = mp.point(x, z)
-        fill(c, INK)
-        c.circle(xx, yy, 0.90, stroke=0, fill=1)
-        labels.protect(xx, yy, 0.9)
+        spot_symbol(c, xx, yy)
+        labels.protect(xx, yy, SPOT_DOT)
         labels.items.append(
             Label(
                 xx,
@@ -384,8 +439,102 @@ def draw_contour_values(c, mp, elevation, terrain, labels):
         c.rotate(angle)
         fill(c, tint)
         c.roundRect(-w / 2 - 0.6, -2.1, w + 1.2, 4.2, 0.6, stroke=0, fill=1)
-        text(c, 0, -1.5, s, 4.5, CONTOUR_INK, "Helvetica-Oblique", "center")
+        ink = contour_value_ink(tint)
+        text(c, 0, -1.5, s, 4.5, ink, "Helvetica-Oblique", "center")
         c.restoreState()
         labels.used.append(box)
         marks.append((cx, cy, level))
     return len(marks)
+
+
+# MEF type: IAC 2 Appendix 9 (A-38), blue Helvetica Condensed Bold, 24 pt
+# thousands and 18 pt hundreds, tops aligned. Condensed by horizontal scaling.
+MEF_INK = BLUE
+MEF_THOUSANDS = 24
+MEF_HUNDREDS = 18
+MEF_CONDENSE = 0.8
+MEF_FONT = "Helvetica-Bold"
+
+
+def mef_parts(feet):
+    """("13", "5") for 13,500 ft; ("0", "8") for 800 ft."""
+    return str(feet // 1000), str(feet % 1000 // 100)
+
+
+def mef_size(feet):
+    big, small = mef_parts(feet)
+    width = MEF_CONDENSE * (
+        stringWidth(big, MEF_FONT, MEF_THOUSANDS)
+        + stringWidth(small, MEF_FONT, MEF_HUNDREDS)
+        + 0.6
+    )
+    return width, MEF_THOUSANDS * 0.72
+
+
+def draw_mef(c, x, y, feet):
+    """Lower left of the thousands digits at (x, y)."""
+    big, small = mef_parts(feet)
+    cap = 0.72
+    c.saveState()
+    c.translate(x, y)
+    c.scale(MEF_CONDENSE, 1)
+    text(c, 0, 0, big, MEF_THOUSANDS, MEF_INK, MEF_FONT, halo=1.2)
+    dx = stringWidth(big, MEF_FONT, MEF_THOUSANDS) + 0.6
+    top = MEF_THOUSANDS * cap - MEF_HUNDREDS * cap
+    text(c, dx, top, small, MEF_HUNDREDS, MEF_INK, MEF_FONT, halo=1.2)
+    c.restoreState()
+
+
+def mef_positions(rect, w, h):
+    """Candidate lower-left corners in a quadrangle, centre first."""
+    x0, y0, x1, y1 = rect
+    out = []
+    for fy in (0.5, 0.35, 0.65, 0.2, 0.8):
+        for fx in (0.5, 0.35, 0.65, 0.2, 0.8):
+            out.append((x0 + (x1 - x0) * fx - w / 2, y0 + (y1 - y0) * fy - h / 2))
+    return sorted(
+        out,
+        key=lambda p: math.hypot(
+            p[0] + w / 2 - (x0 + x1) / 2, p[1] + h / 2 - (y0 + y1) / 2
+        ),
+    )
+
+
+def draw_maximum_elevation_figures(c, mp, figures, labels):
+    """Print each quadrangle's MEF in its clearest central position.
+
+    MEFs are required, so a crowded quadrangle still gets its figure at the
+    least-occupied candidate. A quadrangle too small for the type has none
+    (IAC 2 §3.9.8.7.2.3).
+    """
+    drawn = []
+    for record in figures:
+        feet = record.get("mef_ft")
+        if feet is None:
+            continue
+        qx0, qz0, qx1, qz1 = record["cell"]
+        x0, y0 = mp.point(qx0, qz0)
+        x1, y1 = mp.point(qx1, qz1)
+        x0, y0 = max(x0, mp.left), max(y0, mp.bottom)
+        x1, y1 = min(x1, mp.right), min(y1, mp.top)
+        w, h = mef_size(feet)
+        if x1 - x0 < w + 8 or y1 - y0 < h + 8:
+            continue
+        best = None
+        for px, py in mef_positions((x0 + 3, y0 + 3, x1 - 3, y1 - 3), w, h):
+            box = (px - 1, py - 1, px + w + 1, py + h + 1)
+            area = sum(
+                (min(box[2], b[2]) - max(box[0], b[0]))
+                * (min(box[3], b[3]) - max(box[1], b[1]))
+                for b in labels.used
+                if intersects(box, b)
+            )
+            if best is None or area < best[0]:
+                best = area, px, py, box
+            if not area:
+                break
+        _, px, py, box = best
+        draw_mef(c, px, py, feet)
+        labels.used.append(box)
+        drawn.append((px, py, feet))
+    return drawn

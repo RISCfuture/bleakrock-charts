@@ -5,7 +5,7 @@ from collections import defaultdict
 
 import numpy as np
 from shapely import affinity, intersects_xy
-from shapely.geometry import MultiPoint
+from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.ops import unary_union
 
 NM = 1852.0
@@ -14,12 +14,23 @@ ALLOWANCE_FT = 300  # Scenario cap for unsurveyed above-ground obstacles and veg
 LOW_CEILING = 18000
 VOR_PRIMARY_SPLAY = math.tan(math.radians(4.5))
 VOR_OUTER_SPLAY = math.tan(math.radians(6.7))
+TAN_30 = math.tan(math.radians(30))
+# The straight Victor corridor is never narrower than these half-widths.
+VICTOR_MIN_PRIMARY, VICTOR_MIN_OUTER = 2, 3
+# JO 7400.2S 20-3-3.b(1) and 20-1-6.a: a federal airway is 4 NM either side
+# of its centerline, its floor 1,200 ft above the surface and at least 500 ft
+# below the MEA (300 ft where 500 ft would lose a cardinal altitude).
+AIRWAY_HALF_WIDTH_NM = 4
+AIRWAY_FLOOR_AGL_FT = 1200
+# The boundary lines meet at an exact miter for course changes up to about
+# 168 degrees; a sharper reversal is beveled at ten half-widths.
+AIRWAY_MITRE_LIMIT = 10
 
 
 def victor_widths(distance_nm):
     """Primary and outer half-widths from the tracking VOR or common changeover."""
-    return np.maximum(2, distance_nm * VOR_PRIMARY_SPLAY), np.maximum(
-        3, distance_nm * VOR_OUTER_SPLAY
+    return np.maximum(VICTOR_MIN_PRIMARY, distance_nm * VOR_PRIMARY_SPLAY), np.maximum(
+        VICTOR_MIN_OUTER, distance_nm * VOR_OUTER_SPLAY
     )
 
 
@@ -87,6 +98,7 @@ class AssessmentGrid:
             self.x0 -= west * self.spacing
             self.z0 -= south * self.spacing
         supplement = metadata.get("map_maxima", {})
+        self.coarse_allowance = supplement.get("allowance_ft", 0)
         self.coarse = np.zeros(self.ground.shape, dtype=bool)
         if supplement and bounds:
             self._extend_from_map(supplement, bounds)
@@ -172,6 +184,157 @@ class AssessmentGrid:
         if not selected.size or not np.all(np.isfinite(selected)):
             return None
         return _up(selected.max() + clearance)
+
+
+def airway_alignments(legs):
+    """Split legs into airways: consecutive legs of one name sharing an end point."""
+    chains = []
+    for leg in legs:
+        last = chains[-1][-1] if chains else None
+        if (
+            last is not None
+            and last["name"] == leg["name"]
+            and math.isclose(last["b"]["x"], leg["a"]["x"], abs_tol=1e-6)
+            and math.isclose(last["b"]["z"], leg["a"]["z"], abs_tol=1e-6)
+        ):
+            chains[-1].append(leg)
+        else:
+            chains.append([leg])
+    return [
+        (
+            chain,
+            [(chain[0]["a"]["x"], chain[0]["a"]["z"])]
+            + [(leg["b"]["x"], leg["b"]["z"]) for leg in chain],
+        )
+        for chain in chains
+    ]
+
+
+def airway_area(points, half_width_nm=AIRWAY_HALF_WIDTH_NM):
+    """One airway as 7400.2S 20-3-3.b(1) and (4) describe it.
+
+    The parallel boundaries of adjoining segments are extended until they
+    meet (a miter join). Each terminus adds a circle whose diameter is the
+    airway width, which is the round end of the buffer.
+    """
+    return LineString(points).buffer(
+        half_width_nm * NM,
+        quad_segs=36,
+        cap_style="round",
+        join_style="mitre",
+        mitre_limit=AIRWAY_MITRE_LIMIT,
+    )
+
+
+def _half_plane(point, normal, reach):
+    """Polygon for (X - point) . normal >= 0 out to ``reach`` metres."""
+    nx, nz = normal
+    tx, tz = -nz, nx
+    px, pz = point
+    return Polygon(
+        [
+            (px + tx * reach, pz + tz * reach),
+            (px + tx * reach + nx * reach, pz + tz * reach + nz * reach),
+            (px - tx * reach + nx * reach, pz - tz * reach + nz * reach),
+            (px - tx * reach, pz - tz * reach),
+        ]
+    )
+
+
+def segment_areas(points, half_width_nm=AIRWAY_HALF_WIDTH_NM):
+    """Divide one airway's area between its segments at each bend bisector.
+
+    Each piece holds its own segment's half of any miter extension. A
+    near-reversal has no usable bisector, so both segments keep the corner.
+    """
+    area = airway_area(points, half_width_nm)
+    xmin, zmin, xmax, zmax = area.bounds
+    reach = 2 * math.hypot(xmax - xmin, zmax - zmin) + NM
+    pts = np.asarray(points, dtype=float)
+    pieces = []
+    for i in range(len(pts) - 1):
+        piece = area
+        for j, keep in ((i, 1), (i + 1, -1)):
+            if j == 0 or j == len(pts) - 1:
+                continue
+            u = pts[j] - pts[j - 1]
+            v = pts[j + 1] - pts[j]
+            normal = u / np.linalg.norm(u) + v / np.linalg.norm(v)
+            size = np.linalg.norm(normal)
+            if size < 1e-6:
+                continue
+            piece = piece.intersection(_half_plane(pts[j], keep * normal / size, reach))
+        pieces.append(piece)
+    return pieces
+
+
+def airway_floor(grid, polygon):
+    """Highest airway floor (surface + 1,200 ft) in ``polygon``, or None if unknown.
+
+    The surface is terrain, never below the 0 ft ocean. Registered coarse
+    map maxima carry their sampling allowance, as in the obstacle assessment.
+    Vegetation and towers are obstacles rather than surface.
+    """
+    window = grid.window(polygon.bounds)
+    if window is None:
+        return None
+    x, z, ground, _, coarse = window
+    selected = intersects_xy(polygon.buffer(grid.margin), x, z)
+    surface = ground[selected]
+    if not surface.size or not np.all(np.isfinite(surface)):
+        return None
+    surface = np.maximum(0, surface) + np.where(
+        coarse[selected], getattr(grid, "coarse_allowance", 0), 0
+    )
+    return _up(surface.max()) + AIRWAY_FLOOR_AGL_FT
+
+
+def airway_base_clear(mea, floor):
+    """7400.2S 20-1-6.a: the route floor lies 500 ft below the MEA.
+
+    A 300 ft buffer is accepted where 500 ft would lose a cardinal
+    (thousand-foot) MEA. The order's operational-advantage case is not used.
+    """
+    return mea - floor >= 500 or (mea % 1000 == 0 and mea - floor >= 300)
+
+
+def airway_base_mea(mea, floor):
+    """Lowest 100 ft MEA at or above ``mea`` that satisfies the airway base rule."""
+    while not airway_base_clear(mea, floor):
+        mea += 100
+    return mea
+
+
+def airway_floors(legs, grid):
+    """Annotate each leg with the highest 1,200 ft AGL floor over its airway area."""
+    for chain, points in airway_alignments(legs):
+        for leg, piece in zip(chain, segment_areas(points), strict=True):
+            leg["airway_floor_ft"] = airway_floor(grid, piece)
+
+
+def raise_for_airway_floor(leg):
+    """Raise a known MEA above the airway floor. Return False if the floor is unknown.
+
+    Only used where every signal is a VOR: the modeled VOR horizon grows far
+    faster with height than the slant range, so a higher MEA keeps reception.
+    """
+    floor = leg.get("airway_floor_ft")
+    if floor is None:
+        leg["status"] = "NE: airway floor terrain beyond elevation coverage"
+        return False
+    mea = leg["mea_ft"]
+    raised = airway_base_mea(mea, floor)
+    if raised != mea:
+        leg["mea_ft"] = raised
+        leg["mea_basis"] = _floor_note(mea, raised, floor)
+    return True
+
+
+def _floor_note(mea, raised, floor):
+    return (
+        f"MEA raised from {mea:,} to {raised:,}: 1,200 ft AGL airway floor "
+        f"reaches {floor:,} ft within 4 NM"
+    )
 
 
 def _backward_climb(required, miles):
@@ -282,9 +445,24 @@ def _unit(a, b):
 
 
 def _turn_polygon(
-    fix, incoming, outgoing, delta, arc_radius, index_offset, outgoing_width, advance=2
+    fix,
+    incoming,
+    outgoing,
+    delta,
+    arc_radius,
+    index_offset,
+    outgoing_width,
+    advance=2,
+    corridor_width=None,
 ):
-    """Sweep two adverse overhead-index arcs, add both 30-degree reconnects."""
+    """Sweep two adverse overhead-index arcs, add both 30-degree reconnects.
+
+    The reconnect lines converge on the outbound course at 30 degrees. They
+    first reach the full-size ``outgoing_width``. If ``corridor_width`` is
+    narrower (the island-scale Victor corridor), each line continues at the
+    same angle until it meets that width, so the overshoot band between the
+    two boundaries stays inside the assessed turn area.
+    """
     x, z = fix["x"], fix["z"]
     ix, iz = incoming
     ox, oz = outgoing
@@ -309,12 +487,16 @@ def _turn_polygon(
     points_array = np.array(points)
     along = points_array @ outbound
     cross = points_array @ outbound_right
-    for side in (-1, 1):
-        excess = side * cross - outgoing_width
-        protrudes = excess > 0
-        if protrudes.any():
-            reach = np.max((along + excess / math.tan(math.radians(30)))[protrudes])
-            points.append(reach * outbound + side * outgoing_width * outbound_right)
+    widths = [outgoing_width]
+    if corridor_width is not None and corridor_width < outgoing_width:
+        widths.append(corridor_width)
+    for width in widths:
+        for side in (-1, 1):
+            excess = side * cross - width
+            protrudes = excess > 0
+            if protrudes.any():
+                reach = np.max((along + excess / TAN_30)[protrudes])
+                points.append(reach * outbound + side * width * outbound_right)
     coordinates = [(x + point[0] * NM, z + point[1] * NM) for point in points]
     # 2-degree arc chords miss <0.002 NM at 8 NM radius; a 0.01 NM buffer
     # covers that chord sagitta and sub-metre coordinate rounding.
@@ -347,7 +529,7 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
     origins = fix["_corners"]
     origin = np.array([fix["x"], fix["z"]])
 
-    def envelope(radius, width, secondary):
+    def envelope(radius, width, corridor, secondary):
         # Sweep the two extreme inbound courses and the nominal course.
         # Translate their hull over every corner of the fix-displacement area.
         shapes = []
@@ -363,6 +545,7 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
                     0,
                     width,
                     advance=0,
+                    corridor_width=corridor,
                 )
             )
         template = unary_union(shapes).convex_hull
@@ -374,8 +557,8 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
         )
 
     for low in [True, False] if base < 10000 else [False]:
-        inner_shape = envelope(2 if low else 6, 4, False)
-        outer_shape = envelope(4 if low else 8, 6, True)
+        inner_shape = envelope(2 if low else 6, 4, VICTOR_MIN_PRIMARY, False)
+        outer_shape = envelope(4 if low else 8, 6, VICTOR_MIN_OUTER, True)
         inner = grid.shape_altitude(inner_shape, 2000)
         outer = grid.shape_altitude(outer_shape, 1500)
         if inner is None or outer is None:
@@ -405,7 +588,13 @@ def _turn_check(
     angle = round(abs(math.degrees(delta)), 1)
     if not prior_mea or not next_mea:
         return angle, None, None, "NE: adjacent MEA unavailable"
+    # Arc radii follow the highest altitude an aircraft may hold in the turn.
     base = max(prior_mea, next_mea)
+    # 8260.3G 14-1-5.c: an MTA protects a turn the outbound MEA cannot. After
+    # the fix a pilot may already be descending toward a lower outbound MEA,
+    # so a higher inbound MEA never covers the turn. On a climb, a turn floor
+    # between the two MEAs is carried by the MCA in assess_movements.
+    cover = next_mea
     if angle < 1:
         return angle, None, None, "NO HIGHER MTA"
     if fix.get("intersection"):
@@ -416,14 +605,37 @@ def _turn_check(
             return angle, None, None, "NE: intersection turn lacks a low minimum"
         return (
             angle,
-            value if value > base else None,
+            value if value > cover else None,
             value,
-            "MTA" if value > base else "NO HIGHER MTA",
+            "MTA" if value > cover else "NO HIGHER MTA",
         )
-    primary, outer = (4, 6) if outbound_family == "VOR" else (4.34, 8.68)
+    victor = outbound_family == "VOR"
+    primary, outer = (4, 6) if victor else (4.34, 8.68)
+    # Victor turns reconnect at full size, then taper at the same 30 degrees
+    # into the narrower island corridor. NDB turn and leg widths already match.
+    narrow_primary = VICTOR_MIN_PRIMARY if victor else None
+    narrow_outer = VICTOR_MIN_OUTER if victor else None
     for low in [True, False] if base < 10000 else [False]:
-        protected = _turn_polygon(fix, u, v, delta, 2 if low else 6, 2, primary)
-        secondary = _turn_polygon(fix, u, v, delta, 4 if low else 8, 4, outer)
+        protected = _turn_polygon(
+            fix,
+            u,
+            v,
+            delta,
+            2 if low else 6,
+            2,
+            primary,
+            corridor_width=narrow_primary,
+        )
+        secondary = _turn_polygon(
+            fix,
+            u,
+            v,
+            delta,
+            4 if low else 8,
+            4,
+            outer,
+            corridor_width=narrow_outer,
+        )
         inner = grid.shape_altitude(protected, 2000)
         outer_alt = grid.shape_altitude(secondary, 1500)
         if inner is None or outer_alt is None:
@@ -435,7 +647,7 @@ def _turn_check(
             return angle, None, None, "NE: turning altitude reaches Class A"
         return (
             (angle, None, value, "NO HIGHER MTA")
-            if value <= base
+            if value <= cover
             else (angle, value, value, "MTA")
         )
 
@@ -492,10 +704,20 @@ def assess_movements(legs, grid):
                 if reason.startswith("NE"):
                     status = reason
                 else:
-                    # A separately required MTA applies at the turn. Enter the
-                    # outgoing segment with adequate clearance for the climb.
-                    needed = max(outbound["_crossing_" + key], turn_floor or 0)
-                    mca = needed if out_mea > prior_mea and needed > prior_mea else None
+                    # Enter the outgoing segment with adequate clearance for
+                    # the climb. Without a published MTA the crossing also
+                    # carries the turn floor. A published MTA is the turn
+                    # restriction, so the MCA is charted only above it.
+                    needed = outbound["_crossing_" + key]
+                    if mta is None:
+                        needed = max(needed, turn_floor or 0)
+                    mca = (
+                        needed
+                        if out_mea > prior_mea
+                        and needed > prior_mea
+                        and (mta is None or needed > mta)
+                        else None
+                    )
                     status = "MCA" if mca is not None else "NO HIGHER MCA"
                 outbound["mca_evaluations"].append(
                     {**move, "mca_ft": mca, "status": status}
@@ -521,11 +743,13 @@ def evaluate_routes(
     meta = data["terrain"]
     if grid is None:
         grid = AssessmentGrid(heights, meta, data.get("towers", []))
+    airway_floors(legs, grid)
     for leg in legs:
         leg.update(
             mea_ft=None,
             moca_ft=None,
             mra_ft=None,
+            mea_basis=None,
             terrain_ft=None,
             turns=[],
             mca_evaluations=[],
@@ -555,6 +779,11 @@ def evaluate_routes(
             result["crossing_a"],
             result["crossing_b"],
         )
+        floor = leg["airway_floor_ft"]
+        if floor is None:
+            leg["status"] = "NE: airway floor terrain beyond elevation coverage"
+            continue
+        received = None
         for candidate in range(result["moca"], LOW_CEILING, 100):
             check = _radio(leg, candidate, meta["ocean_world_y_m"])
             if check is None:
@@ -562,8 +791,16 @@ def evaluate_routes(
                 break
             if check:
                 leg["radio_status"] = "continuous modeled signal through midpoint COP"
-                leg["mea_ft"] = candidate
-                break
+                received = received or candidate
+                # An NDB slant range grows with height, so recheck every step.
+                if airway_base_clear(candidate, floor):
+                    leg["mea_ft"] = candidate
+                    break
+        if received is not None and leg["mea_ft"] is None:
+            leg["status"] = "MOCA ONLY: airway floor needs an MEA in Class A"
+            continue
+        if leg["mea_ft"] is not None and leg["mea_ft"] != received:
+            leg["mea_basis"] = _floor_note(received, leg["mea_ft"], floor)
         if leg["mea_ft"] is None:
             if leg["radio_status"] == "NOT EVALUATED":
                 leg["radio_status"] = "no continuous signal below Class A"

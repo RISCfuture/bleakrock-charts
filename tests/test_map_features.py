@@ -34,8 +34,8 @@ def test_release_index_matches_its_chart_inventory():
     } == {
         "BS": [("30-9", 2), ("30-3", 3), ("33-1", 4)],
         "JS": [("40-9", 5), ("43-1", 6)],
-        "MTN": [("20-9", 7), ("23-1", 8), ("26-1", 9)],
-        "OKN": [("10-9", 10), ("10-9A", 11), ("10-3", 12), ("13-1", 13), ("16-1", 14)],
+        "MTN": [("20-9", 7), ("20-9A", 8), ("23-1", 9), ("26-1", 10)],
+        "OKN": [("10-9", 11), ("10-9A", 12), ("10-3", 13), ("13-1", 14), ("16-1", 15)],
     }
     for layer in ("vfr", "ifr"):
         hits = [pymupdf.Rect(a["hits"][layer]) for a in aids]
@@ -129,11 +129,15 @@ def test_bookmarks_must_cover_every_registered_plate_page():
             map_features.plate_index(procedures, book, register)
 
 
-def test_printed_station_hits_follow_frequency_and_callsign_on_each_sheet():
+@pytest.mark.parametrize("paired", [True, False], ids=["paired-vor-dme", "ndb-only"])
+def test_printed_station_hits_follow_frequency_and_callsign_on_each_sheet(paired):
     ndb = {"name": "Ede", "ident": "EDE", "frequency": 353, "type": "NDB"}
     vor = {"name": "Ede", "ident": "EDE", "frequency": 112.75, "type": "VOR/DME"}
-    groups = [{"navaids": [ndb, vor]}]
-    source = {"name": "Ede", "ident": "EDE", "vor": 112.75, "ndb": 353}
+    radios = [ndb, vor] if paired else [ndb]
+    groups = [{"navaids": radios}]
+    source = {"name": "Ede", "ident": "EDE", "ndb": 353}
+    if paired:
+        source.update(vor=112.75, dme_available=True, charted_vor_kind="VOR/DME")
     stream = BytesIO()
     canvas = Canvas(stream, pagesize=(260, 180))
     for label, x, y in ((_NavLabel, 35, 50), (EnroutePlate, 110, 100)):
@@ -144,14 +148,41 @@ def test_printed_station_hits_follow_frequency_and_callsign_on_each_sheet():
     with pymupdf.open(stream=stream.getvalue(), filetype="pdf") as document:
         for layer, page in zip(("vfr", "ifr"), document, strict=True):
             map_features.add_radio_hits(page, page.rect, groups, layer)
-            for aid, text in ((ndb, "353"), (vor, "112.75")):
-                rect = page.search_for(text)[0]
+            for aid in radios:
+                rect = page.search_for(str(aid["frequency"]))[0]
                 center = pymupdf.Point(
                     (rect.x0 + rect.x1) / (2 * page.rect.width),
                     (rect.y0 + rect.y1) / (2 * page.rect.height),
                 )
                 assert pymupdf.Rect(aid["hits"][layer]).contains(center)
-            assert (
-                pymupdf.Rect(ndb["hits"][layer]) & pymupdf.Rect(vor["hits"][layer])
-            ).is_empty
-    assert vor["hits"]["vfr"] != vor["hits"]["ifr"]
+            if paired:
+                assert (
+                    pymupdf.Rect(ndb["hits"][layer]) & pymupdf.Rect(vor["hits"][layer])
+                ).is_empty
+    assert ndb["hits"]["vfr"] != ndb["hits"]["ifr"]
+
+
+@pytest.mark.parametrize("edition", ["v1.4.0-rc1", "v1.4.0-beta.2", "1.4.0", "v1.4"])
+def test_feature_index_requires_a_plain_release_tag(tmp_path, edition):
+    # Pages and the release workflow accept only vX.Y.Z editions.
+    with pytest.raises(ValueError, match="chart edition tag"):
+        map_features.generate(tmp_path / "data.json", tmp_path, edition)
+
+
+def test_feature_index_takes_the_effective_date_from_both_generators():
+    printed = {"revision": "1.4.0", "effective": "2026-12-15", "build": "27120041"}
+    airspace, procedures = {"edition": printed}, {"edition": dict(printed)}
+    assert (
+        map_features.source_edition("v1.4.0", "27120041", airspace, procedures)
+        == "2026-12-15"
+    )
+    preview = printed | {"revision": None, "effective": None}
+    for other in (
+        {"edition": printed | {"effective": "2026-12-16"}},
+        {"edition": preview},
+        {},
+    ):
+        with pytest.raises(ValueError, match="--edition v1.4.0"):
+            map_features.source_edition("v1.4.0", "27120041", airspace, other)
+    with pytest.raises(ValueError, match="one chart edition"):
+        map_features.source_edition("v1.4.1", "27120041", airspace, procedures)

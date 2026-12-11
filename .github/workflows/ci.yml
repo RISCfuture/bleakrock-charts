@@ -49,3 +49,27 @@ jobs:
           bleakrock-charts survey --help
       - name: Build the source distribution and wheel
         run: python -m build
+
+  map-ui:
+    name: Map clicks in Chrome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            tools/requirements-maps.txt
+            tools/requirements-ui.txt
+      - name: Install the map tools and browser driver
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-maps.txt
+          python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-ui.txt
+          python -m pip install "pytest>=8"
+      # Synthetic chart PDFs with the committed feature index; no released edition is needed.
+      - name: Test airport, navaid and plate clicks against a fixture site
+        env:
+          BLEAKROCK_MAP_UI: require
+          BLEAKROCK_MAP_UI_CHANNEL: chrome
+        run: python -m pytest -q tests/test_tools_check_map_ui.py
