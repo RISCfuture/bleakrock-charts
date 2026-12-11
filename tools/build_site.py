@@ -1,217 +1,128 @@
-"""Refresh chart samples, verify an edition, or build the static preview site."""
+"""Build the interactive atlas from the PDFs and feature index for one chart edition."""
 
 import argparse
 import hashlib
 import json
 import re
 import shutil
+import subprocess
+import sys
 from html import escape
 from pathlib import Path
-from string import Template
-from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = ROOT / "site"
-PREVIEWS = SITE / "previews"
-PACK_NAME = "Bleakrock-Pilot-Chart-Pack.zip"
+SITE = ROOT / "site" / "map"
+FEATURES = SITE / "features.json"
+PDFS = {
+    "Bleakrock-VFR-Sectional.pdf",
+    "Bleakrock-IFR-Enroute.pdf",
+    "Bleakrock-Terminal-Charts.pdf",
+}
+
+# Keep links shared from the original chart gallery useful.
+OLD_LINKS = {
+    "enroute.html": "?chart=ifr",
+    "terminal.html": "?airport=BS&plate=33-1",
+    "diagram.html": "?airport=BS&plate=30-9",
+    "departure.html": "?airport=BS&plate=30-3",
+}
 
 
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+def read_index():
+    index = json.loads(FEATURES.read_text(encoding="utf-8"))
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", index["edition"]):
+        raise ValueError("The map must identify its chart edition as vX.Y.Z")
+    if not re.fullmatch(r"[0-9]+", str(index["game_build"])):
+        raise ValueError("The map must identify a Steam build number")
+    if set(index["pdfs"]) != PDFS or not index["groups"]:
+        raise ValueError("The map needs all three source PDFs and its facility index")
+    return index
 
 
-def check_metadata(edition, game_build):
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", edition):
-        raise ValueError("Use a release tag such as v1.0.0 for the edition.")
-    if not re.fullmatch(r"[0-9]+", game_build):
-        raise ValueError("Use the numeric Steam build ID for --game-build.")
-
-
-def render_recipe(chart, sample):
-    """Save the selectors with the images so layout edits require a refresh."""
-    return {
-        key: sample[key] for key in ("crop", "bookmark", "width") if key in sample
-    } | {"pdf": chart["pdf"]}
-
-
-def refresh_previews(charts, pack, edition, game_build):
-    import pymupdf
-    from PIL import Image
-
-    check_metadata(edition, game_build)
-    manifest = {"edition": edition, "game_build": game_build, "pdfs": {}, "images": {}}
-    PREVIEWS.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=PREVIEWS) as temporary:
-        stage = Path(temporary)
-        for chart in charts:
-            source = pack / chart["pdf"]
-            manifest["pdfs"][source.name] = digest(source)
-            with pymupdf.open(source) as document:
-                for sample in chart["previews"]:
-                    if "bookmark" in sample:
-                        matches = [
-                            page
-                            for _, name, page in document.get_toc()
-                            if name == sample["bookmark"]
-                        ]
-                        if len(matches) != 1 or not 1 <= matches[0] <= len(document):
-                            raise ValueError(
-                                f"Expected one page for bookmark {sample['bookmark']!r} in {source.name}"
-                            )
-                        page = document[matches[0] - 1]
-                        clip = page.rect
-                    else:
-                        if len(document) != 1:
-                            raise ValueError(f"Expected one sheet in {source.name}")
-                        page = document[0]
-                        clip = pymupdf.Rect(sample["crop"])
-                        if clip.is_empty or not page.rect.contains(clip):
-                            raise ValueError(f"Crop is outside {source.name}")
-                    zoom = sample["width"] / clip.width
-                    pixmap = page.get_pixmap(
-                        matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False
-                    )
-                    output = stage / f"{sample['id']}.webp"
-                    Image.frombytes(
-                        "RGB", (pixmap.width, pixmap.height), pixmap.samples
-                    ).save(output, lossless=True, method=5)
-                    manifest["images"][sample["id"]] = {
-                        "recipe": render_recipe(chart, sample),
-                        "width": pixmap.width,
-                        "height": pixmap.height,
-                        "sha256": digest(output),
-                    }
-        for image in stage.glob("*.webp"):
-            image.replace(PREVIEWS / image.name)
-        manifest_path = stage / "manifest.json"
-        manifest_path.write_text(
-            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-        )
-        manifest_path.replace(PREVIEWS / manifest_path.name)
-
-
-def verify(charts, pack=None, edition=None, game_build=None):
-    manifest = json.loads((PREVIEWS / "manifest.json").read_text(encoding="utf-8"))
-    check_metadata(manifest["edition"], manifest["game_build"])
-    if edition is not None and manifest["edition"] != edition:
+def verify_edition(index, charts, edition=None, game_build=None):
+    if edition is not None and edition != index["edition"]:
+        raise ValueError(f"Map edition {index['edition']} differs from {edition}")
+    if game_build is not None and str(game_build) != str(index["game_build"]):
         raise ValueError(
-            f"Preview edition {manifest['edition']} does not match {edition}"
+            f"Map Steam build {index['game_build']} differs from {game_build}"
         )
-    if game_build is not None and manifest["game_build"] != game_build:
-        raise ValueError(
-            f"Preview Steam build {manifest['game_build']} does not match {game_build}"
-        )
-    for chart in charts:
-        pdf = chart["pdf"]
-        if pack is not None and digest(pack / pdf) != manifest["pdfs"][pdf]:
+    for name, expected in index["pdfs"].items():
+        with (charts / name).open("rb") as source:
+            actual = hashlib.file_digest(source, "sha256").hexdigest()
+        if actual != expected:
             raise ValueError(
-                f"{pdf} differs from the preview source. Refresh previews from the release PDFs."
+                f"{name} differs from the chart used to register map features"
             )
-        for sample in chart["previews"]:
-            key = sample["id"]
-            image = manifest["images"][key]
-            if image["recipe"] != render_recipe(chart, sample):
-                raise ValueError(
-                    f"Refresh {key} after editing the crop, source page or render size."
-                )
-            if digest(PREVIEWS / f"{key}.webp") != image["sha256"]:
-                raise ValueError(
-                    f"{key}.webp differs from its preview manifest. Refresh previews."
-                )
-    return manifest
 
 
-def nav_links(charts, selected, current):
-    chart_items = []
-    for chart in charts:
-        state = ' aria-current="true"' if chart is selected else ""
-        target = escape(chart["previews"][0]["page"])
-        chart_items.append(
-            f'<li><a href="{target}"{state}><strong>{escape(chart["title"])}</strong>'
-            f"<small>{escape(chart['summary'])}</small></a></li>"
-        )
-    plate_nav = ""
-    if len(selected["previews"]) > 1:
-        items = []
-        for sample in selected["previews"]:
-            state = ' aria-current="page"' if sample is current else ""
-            items.append(
-                f'<li><a href="{escape(sample["page"])}"{state}>{escape(sample["label"])}</a></li>'
-            )
-        plate_nav = (
-            '<nav class="plate-nav" aria-label="Sample terminal plates"><ul>'
-            + "".join(items)
-            + "</ul></nav>"
-        )
-    return "".join(chart_items), plate_nav
-
-
-def build(charts, manifest, output, repository):
+def write_frontend(output, repository, index):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository, flags=re.ASCII):
-        raise ValueError("Use OWNER/REPOSITORY for --repository.")
-    if output.resolve() == SITE or SITE in output.resolve().parents:
-        raise ValueError("Use a build directory outside the site sources.")
-    template = Template((SITE / "page.html").read_text(encoding="utf-8"))
-    assets = output / "images"
-    assets.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SITE / "style.css", output / "style.css")
-    repo = f"https://github.com/{repository}"
-    for chart in charts:
-        for sample in chart["previews"]:
-            image = manifest["images"][sample["id"]]
-            name = f"{sample['id']}.webp"
-            shutil.copyfile(PREVIEWS / name, assets / name)
-            chart_links, plate_links = nav_links(charts, chart, sample)
-            page = template.substitute(
-                title=escape(chart["title"]),
-                caption=escape(sample["caption"]),
-                alt=escape(sample["alt"]),
-                guide=escape(chart["guide"]),
-                repo=repo,
-                release=f"{repo}/releases/tag/{manifest['edition']}",
-                download=f"{repo}/releases/latest/download/{PACK_NAME}",
-                edition=manifest["edition"],
-                game_build=manifest["game_build"],
-                chart_links=chart_links,
-                plate_links=plate_links,
-                image=f"images/{name}?v={image['sha256'][:12]}",
-                width=image["width"],
-                height=image["height"],
-                sheet_type="plate" if "bookmark" in sample else "map",
-            )
-            (output / sample["page"]).write_text(page, encoding="utf-8")
+        raise ValueError("Use OWNER/REPOSITORY for --repository")
+    shutil.copytree(
+        SITE, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.html")
+    )
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    page = page.replace("__REPOSITORY_URL__", f"https://github.com/{repository}")
+    page = page.replace("__EDITION__", index["edition"])
+    page = page.replace("__GAME_BUILD__", str(index["game_build"]))
+    (output / "index.html").write_text(page, encoding="utf-8")
+    for filename, query in OLD_LINKS.items():
+        target = escape(f"index.html{query}", quote=True)
+        (output / filename).write_text(
+            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0;url={target}">'
+            f'<title>Bleakrock charts</title><a href="{target}">Open the chart map</a></html>\n',
+            encoding="utf-8",
+        )
+    (output / ".nojekyll").touch()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--refresh-previews", metavar="PDF_DIRECTORY", type=Path)
-    group.add_argument("--check-pack", metavar="PDF_DIRECTORY", type=Path)
-    parser.add_argument("--edition", help="Chart release tag, e.g. v1.0.0")
-    parser.add_argument("--game-build", help="Numeric Steam build ID")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-pack", type=Path, metavar="PDF_DIRECTORY")
+    mode.add_argument("--print-edition", action="store_true")
+    mode.add_argument(
+        "--charts", type=Path, default=ROOT / "charts", metavar="PDF_DIRECTORY"
+    )
+    parser.add_argument("--edition")
+    parser.add_argument("--game-build")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     parser.add_argument("--repository", default="RISCfuture/bleakrock-charts")
     args = parser.parse_args()
-    charts = json.loads((SITE / "library.json").read_text(encoding="utf-8"))
     try:
-        if args.refresh_previews:
-            if not args.edition or not args.game_build:
-                parser.error("--refresh-previews requires --edition and --game-build")
-            refresh_previews(
-                charts, args.refresh_previews, args.edition, args.game_build
-            )
-            verify(charts, args.refresh_previews, args.edition, args.game_build)
-            print(f"Refreshed preview images for {args.edition}.")
-        else:
-            manifest = verify(charts, args.check_pack, args.edition, args.game_build)
-            if args.check_pack:
-                print(f"Verified all preview sources for {manifest['edition']}.")
-            else:
-                build(charts, manifest, args.output, args.repository)
-                print(f"Built site in {args.output}")
-    except (ValueError, OSError, KeyError, ImportError) as exc:
-        parser.exit(1, f"{parser.prog}: {exc}\n")
+        index = read_index()
+        if args.print_edition:
+            print(index["edition"])
+            return
+        charts = (args.check_pack or args.charts).resolve()
+        verify_edition(index, charts, args.edition, args.game_build)
+        if args.check_pack:
+            print(f"Verified map registration sources for {index['edition']}.")
+            return
+        out = args.output.resolve()
+        if (
+            out == ROOT
+            or out in ROOT.parents
+            or out.is_relative_to(ROOT / "site")
+            or out == charts
+        ):
+            raise ValueError("Choose a separate site output directory, such as _site")
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tools" / "map_assets.py"),
+                "--charts",
+                str(charts),
+                "--output",
+                str(out),
+            ],
+            check=True,
+        )
+        write_frontend(out, args.repository, index)
+        print(f"Built interactive chart map in {out}")
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f"build_site: {exc}\n")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ python tools/edition.py verify _editions/v1.0.0/Bleakrock-Pilot-Chart-Pack.zip
 
 Extract the ZIP into a separate folder and open its README. Review each chart and register there. Check the map legends, airway restrictions, airport index links, diagram pages and approach plates. Record any changed coverage or limitations for the release notes. Staging uses a fixed ZIP order, file mode and timestamp, so the same input bytes produce the same digest. A repeat build of the PDFs can change PDF metadata and the resulting digest.
 
-Refresh the tracked previews from the reviewed PDFs. The following check binds the three source PDFs, release tag and Steam build to the preview manifest. Commit the generator, definitions, pilot guide and updated previews for this edition. [Preview maintenance](site.md)
+Refresh the map’s facility and plate index from the same survey, procedure register and reviewed PDFs. The following check binds the map to this release tag, Steam build and all three PDF digests. Commit the generator, definitions, pilot guide and map index for this edition. [Map maintenance](site.md)
 
 ```sh
 python tools/build_site.py --check-pack _editions/v1.0.0 --edition v1.0.0 --game-build 27120041
@@ -44,7 +44,7 @@ gh workflow run release.yml --ref main -f "edition=$tag" -f "sha256=$digest"
 gh run list --workflow release.yml --branch main --limit 1
 ```
 
-Use `gh run watch RUN_ID --exit-status` to follow the run. The workflow runs from the main branch and checks out the selected edition tag. It checks the uploaded bytes, attached chart types, simulation notices, build numbers, tagged guide and preview manifest. It derives the individual PDFs and checksums from the verified ZIP, checks GitHub’s digest for each asset, confirms the tag still identifies the reviewed commit, and publishes the draft. The published URL appears in the workflow summary. [Chart releases](https://github.com/RISCfuture/bleakrock-charts/releases)
+Use `gh run watch RUN_ID --exit-status` to follow the run. The workflow runs from the main branch and checks out the selected edition tag. It checks the uploaded bytes, attached chart types, simulation notices, build numbers, tagged guide and registered chart sources. It derives the individual PDFs and checksums from the verified ZIP, checks GitHub’s digest for each asset, confirms the tag still identifies the reviewed commit, and publishes the draft. The published URL appears in the workflow summary. [Chart releases](https://github.com/RISCfuture/bleakrock-charts/releases)
 
 A failed run leaves a draft available for inspection. Correct a missing or incorrect draft asset and dispatch the workflow again with the same tag and reviewed digest. Existing matching assets are reused. A published edition can be reverified with the same command. Publish content changes under a new edition tag so prior download links and checksums keep their meaning.
 

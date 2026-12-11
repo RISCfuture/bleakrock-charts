@@ -1,0 +1,1668 @@
+{
+  "edition": "v1.0.0",
+  "game_build": "27120041",
+  "pdfs": {
+    "Bleakrock-VFR-Sectional.pdf": "cf7eba5cd1b8cd5b01a6a58586f12e0aeea47fadf3e3689eb21c8e2bf382abf6",
+    "Bleakrock-IFR-Enroute.pdf": "aaf7a1a0d500e63a663c7a5e4e106433f7c64d3b365a32bc364d0397c4510c09",
+    "Bleakrock-Terminal-Charts.pdf": "ae1f9b515c439b84700fa856deda03cbd7eca449c01e0bb075ec71a40fb4b783"
+  },
+  "frame": [
+    286.0,
+    32.0,
+    1772.1710205078125,
+    1601.39404296875
+  ],
+  "world_bounds_m": [
+    -65536.0,
+    -72875.8,
+    65536.0,
+    65536.0
+  ],
+  "groups": [
+    {
+      "id": "bl",
+      "x": 0.2347259521,
+      "y": 0.5994431111,
+      "airport": {
+        "name": "Ball",
+        "ident": "BL",
+        "elevation_ft": 1937,
+        "runways": [
+          {
+            "ends": "12/30",
+            "length_ft": 3503,
+            "width_ft": 77,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Ball",
+          "ident": "BL",
+          "type": "NDB",
+          "frequency": 393,
+          "hits": {
+            "vfr": [
+              0.2453236064,
+              0.5939841135,
+              0.2605828983,
+              0.6056338067
+            ],
+            "ifr": [
+              0.199041694,
+              0.5816758807,
+              0.2157808155,
+              0.5932115068
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bp",
+      "x": 0.7439727783,
+      "y": 0.4794331119,
+      "airport": {
+        "name": "Bampoe",
+        "ident": "BP",
+        "elevation_ft": 4852,
+        "runways": [
+          {
+            "ends": "07/25",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Bampoe",
+          "ident": "BP",
+          "type": "NDB",
+          "frequency": 204,
+          "hits": {
+            "vfr": [
+              0.7545705595,
+              0.4739741279,
+              0.7746193278,
+              0.485623821
+            ],
+            "ifr": [
+              0.7523835675,
+              0.4730014663,
+              0.7744213765,
+              0.4845370924
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bs",
+      "x": 0.4642181396,
+      "y": 0.9009853206,
+      "airport": {
+        "name": "Beggs",
+        "ident": "BS",
+        "elevation_ft": 1200,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 3996,
+            "width_ft": 83,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": [
+          {
+            "index": "30-9",
+            "title": "Airport diagram",
+            "page": 2
+          },
+          {
+            "index": "30-3",
+            "title": "MORTON 1 DEPARTURE",
+            "page": 3
+          },
+          {
+            "index": "33-1",
+            "title": "VOR/DME-A",
+            "page": 4
+          }
+        ]
+      },
+      "navaids": [
+        {
+          "name": "Beggs",
+          "ident": "BS",
+          "type": "NDB",
+          "frequency": 232,
+          "hits": {
+            "vfr": [
+              0.5178793948,
+              0.8658412305,
+              0.5240074242,
+              0.8715443485
+            ],
+            "ifr": [
+              0.5047259841,
+              0.87984219,
+              0.5122982365,
+              0.885578132
+            ]
+          }
+        },
+        {
+          "name": "Beggs",
+          "ident": "BS",
+          "type": "VOR/DME",
+          "frequency": 114.7,
+          "hits": {
+            "vfr": [
+              0.52572459,
+              0.8598945776,
+              0.5425327891,
+              0.8715443485
+            ],
+            "ifr": [
+              0.493488019,
+              0.8691998492,
+              0.5165922186,
+              0.87984219
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bnt",
+      "x": 0.5809181213,
+      "y": 0.0943423899,
+      "airport": {
+        "name": "Bennett",
+        "ident": "BNT",
+        "elevation_ft": 3046,
+        "runways": [
+          {
+            "ends": "16/34",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Bennett",
+          "ident": "BNT",
+          "type": "NDB",
+          "frequency": 512,
+          "hits": {
+            "vfr": [
+              0.5915156275,
+              0.088883717,
+              0.6133310904,
+              0.1005334393
+            ],
+            "ifr": [
+              0.5893289641,
+              0.0879110069,
+              0.6131630372,
+              0.0994466621
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc",
+      "x": 0.1424255371,
+      "y": 0.737596072,
+      "airport": {
+        "name": "Boyce",
+        "ident": "BC",
+        "elevation_ft": 1907,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 2625,
+            "width_ft": 118,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": true,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Boyce",
+          "ident": "BC",
+          "type": "NDB",
+          "frequency": 506,
+          "hits": {
+            "vfr": [
+              0.1530232376,
+              0.7321369402,
+              0.1714909009,
+              0.7437867111
+            ],
+            "ifr": [
+              0.161602331,
+              0.7311643564,
+              0.1818864231,
+              0.7426999436
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "by",
+      "x": 0.3858207703,
+      "y": 0.6093577282,
+      "airport": {
+        "name": "Byers",
+        "ident": "BY",
+        "elevation_ft": 2242,
+        "runways": [
+          {
+            "ends": "09/27",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Byers",
+          "ident": "BY",
+          "type": "NDB",
+          "frequency": 321,
+          "hits": {
+            "vfr": [
+              0.3964184207,
+              0.6038987278,
+              0.4150614064,
+              0.6155484209
+            ],
+            "ifr": [
+              0.3942315519,
+              0.6029260662,
+              0.4142817576,
+              0.6144616923
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ctp",
+      "x": 0.2466491699,
+      "y": 0.4457813568,
+      "airport": {
+        "name": "Calthorpe",
+        "ident": "CTP",
+        "elevation_ft": 1246,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Calthorpe",
+          "ident": "CTP",
+          "type": "NDB",
+          "frequency": 201,
+          "hits": {
+            "vfr": [
+              0.2572468443,
+              0.4403224103,
+              0.2839786449,
+              0.4519721034
+            ],
+            "ifr": [
+              0.2658259377,
+              0.4245733434,
+              0.2932486376,
+              0.4361089695
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ctm",
+      "x": 0.3845230103,
+      "y": 0.2856497784,
+      "airport": {
+        "name": "Cheetham",
+        "ident": "CTM",
+        "elevation_ft": 7945,
+        "runways": [
+          {
+            "ends": "04/22",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Cheetham",
+          "ident": "CTM",
+          "type": "NDB",
+          "frequency": 277,
+          "hits": {
+            "vfr": [
+              0.3951206488,
+              0.2801906603,
+              0.4199016847,
+              0.2918403729
+            ],
+            "ifr": [
+              0.39293378,
+              0.2792179988,
+              0.4201263307,
+              0.2907536832
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl",
+      "x": 0.1681060791,
+      "y": 0.7979377481,
+      "airport": {
+        "name": "Cole",
+        "ident": "CL",
+        "elevation_ft": 1456,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 951,
+            "width_ft": 36,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Cole",
+          "ident": "CL",
+          "type": "NDB",
+          "frequency": 299,
+          "hits": {
+            "vfr": [
+              0.1787037608,
+              0.7924786699,
+              0.1952273536,
+              0.8041284408
+            ],
+            "ifr": [
+              0.1872828132,
+              0.8074421793,
+              0.2055999595,
+              0.8189777665
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ck",
+      "x": 0.4350990295,
+      "y": 0.3888909038,
+      "airport": {
+        "name": "Cook",
+        "ident": "CK",
+        "elevation_ft": 1692,
+        "runways": [
+          {
+            "ends": "09/27",
+            "length_ft": 1997,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Cook",
+          "ident": "CK",
+          "type": "NDB",
+          "frequency": 268,
+          "hits": {
+            "vfr": [
+              0.4456966255,
+              0.3834319762,
+              0.462948449,
+              0.3950816693
+            ],
+            "ifr": [
+              0.4435097977,
+              0.3824593147,
+              0.4630356379,
+              0.3939949408
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cw",
+      "x": 0.5108177185,
+      "y": 0.8215715712,
+      "airport": {
+        "name": "Crowe",
+        "ident": "CW",
+        "elevation_ft": 1150,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 3499,
+            "width_ft": 60,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Crowe",
+          "ident": "CW",
+          "type": "NDB",
+          "frequency": 445,
+          "hits": {
+            "vfr": [
+              0.5214150017,
+              0.8161125179,
+              0.5412144007,
+              0.8277622888
+            ],
+            "ifr": [
+              0.4974539441,
+              0.8552891166,
+              0.5197315945,
+              0.8668247038
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dbh",
+      "x": 0.8712104797,
+      "y": 0.5773257771,
+      "airport": {
+        "name": "Darnbrough",
+        "ident": "DBH",
+        "elevation_ft": 77,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Darnbrough",
+          "ident": "DBH",
+          "type": "NDB",
+          "frequency": 355,
+          "hits": {
+            "vfr": [
+              0.8818079736,
+              0.5718668164,
+              0.9133945909,
+              0.5835165095
+            ],
+            "ifr": [
+              0.879621228,
+              0.5708941548,
+              0.9133352055,
+              0.5824297809
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "el",
+      "x": 0.5223068237,
+      "y": 0.7255494112,
+      "airport": {
+        "name": "Earl",
+        "ident": "EL",
+        "elevation_ft": 360,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 1467,
+            "width_ft": 61,
+            "surface": "Gravel"
+          },
+          {
+            "ends": "11/29",
+            "length_ft": 1928,
+            "width_ft": 61,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Earl",
+          "ident": "EL",
+          "type": "NDB",
+          "frequency": 396,
+          "hits": {
+            "vfr": [
+              0.5329040611,
+              0.7200903265,
+              0.5485263595,
+              0.7317400974
+            ],
+            "ifr": [
+              0.486758538,
+              0.7077821325,
+              0.5036333095,
+              0.7193177197
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "esl",
+      "x": 0.637550354,
+      "y": 0.6247733213,
+      "airport": {
+        "name": "Eastell",
+        "ident": "ESL",
+        "elevation_ft": 680,
+        "runways": [
+          {
+            "ends": "15/33",
+            "length_ft": 3399,
+            "width_ft": 74,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Eastell",
+          "ident": "ESL",
+          "type": "NDB",
+          "frequency": 249,
+          "hits": {
+            "vfr": [
+              0.6912114479,
+              0.5896292265,
+              0.6973394773,
+              0.5953323835
+            ],
+            "ifr": [
+              0.6790804843,
+              0.603630225,
+              0.68662366,
+              0.6093662058
+            ]
+          }
+        },
+        {
+          "name": "Eastell",
+          "ident": "ESL",
+          "type": "VOR/DME",
+          "frequency": 109.9,
+          "hits": {
+            "vfr": [
+              0.6984487437,
+              0.5836826903,
+              0.7182966859,
+              0.5953323835
+            ],
+            "ifr": [
+              0.6668202363,
+              0.5929878841,
+              0.692243505,
+              0.603630225
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ede",
+      "x": 0.2273468018,
+      "y": 0.2931202397,
+      "airport": {
+        "name": "Ede",
+        "ident": "EDE",
+        "elevation_ft": 2797,
+        "runways": [
+          {
+            "ends": "12/30",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Ede",
+          "ident": "EDE",
+          "type": "NDB",
+          "frequency": 353,
+          "hits": {
+            "vfr": [
+              0.2379444591,
+              0.2876610589,
+              0.2548141792,
+              0.2993107715
+            ],
+            "ifr": [
+              0.1939379598,
+              0.2866883973,
+              0.2131761545,
+              0.2982240818
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fhr",
+      "x": 0.5348892212,
+      "y": 0.5870380994,
+      "airport": {
+        "name": "Fisher",
+        "ident": "FHR",
+        "elevation_ft": 155,
+        "runways": [
+          {
+            "ends": "17/35",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Fisher",
+          "ident": "FHR",
+          "type": "NDB",
+          "frequency": 213,
+          "hits": {
+            "vfr": [
+              0.5454867807,
+              0.5815790812,
+              0.565235583,
+              0.5932287744
+            ],
+            "ifr": [
+              0.5729060718,
+              0.5551252536,
+              0.5941846843,
+              0.5666608797
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "gvs",
+      "x": 0.4509056091,
+      "y": 0.5302149094,
+      "airport": {
+        "name": "Graves",
+        "ident": "GVS",
+        "elevation_ft": 3649,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Graves",
+          "ident": "GVS",
+          "type": "NDB",
+          "frequency": 357,
+          "hits": {
+            "vfr": [
+              0.4615031993,
+              0.5247559285,
+              0.4824722768,
+              0.5364056216
+            ],
+            "ifr": [
+              0.4593163716,
+              0.5151238955,
+              0.4824238157,
+              0.5266595216
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hsl",
+      "x": 0.6622581482,
+      "y": 0.333994645,
+      "airport": {
+        "name": "Halsall",
+        "ident": "HSL",
+        "elevation_ft": 1948,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 1803,
+            "width_ft": 57,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Halsall",
+          "ident": "HSL",
+          "type": "NDB",
+          "frequency": 465,
+          "hits": {
+            "vfr": [
+              0.6728559433,
+              0.3285354011,
+              0.6939475288,
+              0.3401850943
+            ],
+            "ifr": [
+              0.6278440403,
+              0.3189034071,
+              0.6508885261,
+              0.3304390332
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "js",
+      "x": 0.1132736206,
+      "y": 0.8879228505,
+      "airport": {
+        "name": "Jones",
+        "ident": "JS",
+        "elevation_ft": 1840,
+        "runways": [
+          {
+            "ends": "05/23",
+            "length_ft": 3667,
+            "width_ft": 131,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": [
+          {
+            "index": "40-9",
+            "title": "Airport diagram",
+            "page": 5
+          },
+          {
+            "index": "43-1",
+            "title": "VOR/DME-A",
+            "page": 6
+          }
+        ]
+      },
+      "navaids": [
+        {
+          "name": "Jones",
+          "ident": "JS",
+          "type": "NDB",
+          "frequency": 378,
+          "hits": {
+            "vfr": [
+              0.1024091492,
+              0.9027772463,
+              0.1205644642,
+              0.9144270172
+            ],
+            "ifr": [
+              0.1216844496,
+              0.8814910867,
+              0.1408965041,
+              0.8930266739
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lls",
+      "x": 0.2255554199,
+      "y": 0.7449148122,
+      "airport": {
+        "name": "Lawless",
+        "ident": "LLS",
+        "elevation_ft": 1084,
+        "runways": [
+          {
+            "ends": "17/35",
+            "length_ft": 2625,
+            "width_ft": 75,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Lawless",
+          "ident": "LLS",
+          "type": "NDB",
+          "frequency": 481,
+          "hits": {
+            "vfr": [
+              0.2361530411,
+              0.739455742,
+              0.2576098098,
+              0.7511055129
+            ],
+            "ifr": [
+              0.2339662545,
+              0.7384830804,
+              0.2571560824,
+              0.7500186676
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "my",
+      "x": 0.8789558411,
+      "y": 0.7568509332,
+      "airport": {
+        "name": "Meyer",
+        "ident": "MY",
+        "elevation_ft": 2011,
+        "runways": [
+          {
+            "ends": "18/36",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Meyer",
+          "ident": "MY",
+          "type": "NDB",
+          "frequency": 248,
+          "hits": {
+            "vfr": [
+              0.8895532897,
+              0.7513918277,
+              0.9089222884,
+              0.7630415986
+            ],
+            "ifr": [
+              0.8873667084,
+              0.750419244,
+              0.9084463839,
+              0.7619548312
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mtn",
+      "x": 0.11769104,
+      "y": 0.8416623438,
+      "airport": {
+        "name": "Morton",
+        "ident": "MTN",
+        "elevation_ft": 1376,
+        "runways": [
+          {
+            "ends": "18/36",
+            "length_ft": 6725,
+            "width_ft": 144,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": true,
+        "lighting": true,
+        "plates": [
+          {
+            "index": "20-9",
+            "title": "Airport diagram",
+            "page": 7
+          },
+          {
+            "index": "23-1",
+            "title": "VOR/DME-A",
+            "page": 8
+          },
+          {
+            "index": "26-1",
+            "title": "NDB-B",
+            "page": 9
+          }
+        ]
+      },
+      "navaids": [
+        {
+          "name": "Morton",
+          "ident": "MTN",
+          "type": "NDB",
+          "frequency": 421,
+          "hits": {
+            "vfr": [
+              0.1888470389,
+              0.8421499017,
+              0.1949750684,
+              0.8478530198
+            ],
+            "ifr": [
+              0.1597868467,
+              0.8205192465,
+              0.1675673997,
+              0.8262551884
+            ]
+          }
+        },
+        {
+          "name": "Morton",
+          "ident": "MTN",
+          "type": "VOR/DME",
+          "frequency": 114.5,
+          "hits": {
+            "vfr": [
+              0.1960336971,
+              0.8362032489,
+              0.217139328,
+              0.8478530198
+            ],
+            "ifr": [
+              0.146960877,
+              0.8098769056,
+              0.1746336033,
+              0.8205192465
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ntg",
+      "x": 0.5581497192,
+      "y": 0.7975259335,
+      "airport": {
+        "name": "Nutting",
+        "ident": "NTG",
+        "elevation_ft": 4050,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Nutting",
+          "ident": "NTG",
+          "type": "NDB",
+          "frequency": 356,
+          "hits": {
+            "vfr": [
+              0.5687472058,
+              0.7920668152,
+              0.5903176527,
+              0.8037165861
+            ],
+            "ifr": [
+              0.5773266277,
+              0.7763177872,
+              0.6013981603,
+              0.7878533744
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "okn",
+      "x": 0.1867828369,
+      "y": 0.4059841719,
+      "airport": {
+        "name": "Oakden",
+        "ident": "OKN",
+        "elevation_ft": 4992,
+        "runways": [
+          {
+            "ends": "01/19",
+            "length_ft": 5509,
+            "width_ft": 203,
+            "surface": "Paved"
+          },
+          {
+            "ends": "08/26",
+            "length_ft": 5400,
+            "width_ft": 197,
+            "surface": "Paved"
+          },
+          {
+            "ends": "15/33",
+            "length_ft": 7523,
+            "width_ft": 177,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": [
+          {
+            "index": "10-9",
+            "title": "Airport diagram",
+            "page": 10
+          },
+          {
+            "index": "10-9A",
+            "title": "Airport information",
+            "page": 11
+          },
+          {
+            "index": "10-3",
+            "title": "OAKDEN 1 DEPARTURE",
+            "page": 12
+          },
+          {
+            "index": "13-1",
+            "title": "VOR/DME-A",
+            "page": 13
+          },
+          {
+            "index": "16-1",
+            "title": "NDB-B",
+            "page": 14
+          }
+        ]
+      },
+      "navaids": [
+        {
+          "name": "Oakden",
+          "ident": "OKN",
+          "type": "NDB",
+          "frequency": 351,
+          "hits": {
+            "vfr": [
+              0.2579387703,
+              0.4064717268,
+              0.2640667998,
+              0.4121748837
+            ],
+            "ifr": [
+              0.2303172568,
+              0.384840916,
+              0.2380008876,
+              0.3905768968
+            ]
+          }
+        },
+        {
+          "name": "Oakden",
+          "ident": "OKN",
+          "type": "VOR/DME",
+          "frequency": 112.75,
+          "hits": {
+            "vfr": [
+              0.2658162455,
+              0.4005251906,
+              0.2882781303,
+              0.4121748837
+            ],
+            "ifr": [
+              0.2160526905,
+              0.3741985751,
+              0.2442529035,
+              0.384840916
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "oxd",
+      "x": 0.4800926208,
+      "y": 0.4300341445,
+      "airport": {
+        "name": "Oxland",
+        "ident": "OXD",
+        "elevation_ft": 5388,
+        "runways": [
+          {
+            "ends": "15/33",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Oxland",
+          "ident": "OXD",
+          "type": "NDB",
+          "frequency": 437,
+          "hits": {
+            "vfr": [
+              0.4906902118,
+              0.4245751713,
+              0.5121954004,
+              0.4362248644
+            ],
+            "ifr": [
+              0.4885035072,
+              0.4236025097,
+              0.5127045705,
+              0.4351381358
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pt",
+      "x": 0.7719535828,
+      "y": 0.1793409232,
+      "airport": {
+        "name": "Patel",
+        "ident": "PT",
+        "elevation_ft": 1654,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Patel",
+          "ident": "PT",
+          "type": "NDB",
+          "frequency": 327,
+          "hits": {
+            "vfr": [
+              0.782551178,
+              0.1738821354,
+              0.8000479354,
+              0.1855318479
+            ],
+            "ifr": [
+              0.7803643503,
+              0.172909396,
+              0.79909818,
+              0.1844450804
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qk",
+      "x": 0.3196029663,
+      "y": 0.1157213475,
+      "airport": {
+        "name": "Quick",
+        "ident": "QK",
+        "elevation_ft": 937,
+        "runways": [
+          {
+            "ends": "12/30",
+            "length_ft": 3400,
+            "width_ft": 62,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Quick",
+          "ident": "QK",
+          "type": "NDB",
+          "frequency": 255,
+          "hits": {
+            "vfr": [
+              0.330200638,
+              0.1102626703,
+              0.3485986898,
+              0.1219123926
+            ],
+            "ifr": [
+              0.3280138103,
+              0.1092899602,
+              0.3487494941,
+              0.1208256154
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rkm",
+      "x": 0.7354812622,
+      "y": 0.7866540281,
+      "airport": {
+        "name": "Rickman",
+        "ident": "RKM",
+        "elevation_ft": 250,
+        "runways": [
+          {
+            "ends": "09/27",
+            "length_ft": 2998,
+            "width_ft": 64,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Rickman",
+          "ident": "RKM",
+          "type": "NDB",
+          "frequency": 214,
+          "hits": {
+            "vfr": [
+              0.7460789425,
+              0.7811949402,
+              0.7682572887,
+              0.7928447111
+            ],
+            "ifr": [
+              0.743892279,
+              0.7802223564,
+              0.7685814852,
+              0.7917579436
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sct",
+      "x": 0.4153823853,
+      "y": 0.1970496735,
+      "airport": {
+        "name": "Scott",
+        "ident": "SCT",
+        "elevation_ft": 666,
+        "runways": [
+          {
+            "ends": "07/25",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Scott",
+          "ident": "SCT",
+          "type": "NDB",
+          "frequency": 290,
+          "hits": {
+            "vfr": [
+              0.425980021,
+              0.1915908761,
+              0.4455389215,
+              0.2032405886
+            ],
+            "ifr": [
+              0.4237931522,
+              0.1906181367,
+              0.4448596447,
+              0.2021538212
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "spk",
+      "x": 0.8424606323,
+      "y": 0.3747888547,
+      "airport": {
+        "name": "Sparks",
+        "ident": "SPK",
+        "elevation_ft": 283,
+        "runways": [
+          {
+            "ends": "03/21",
+            "length_ft": 4381,
+            "width_ft": 102,
+            "surface": "Paved"
+          },
+          {
+            "ends": "06/24",
+            "length_ft": 2339,
+            "width_ft": 76,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Sparks",
+          "ident": "SPK",
+          "type": "NDB",
+          "frequency": 432,
+          "hits": {
+            "vfr": [
+              0.8961221509,
+              0.339645094,
+              0.9022501804,
+              0.345348251
+            ],
+            "ifr": [
+              0.8848929745,
+              0.3536460536,
+              0.8923925352,
+              0.3593820344
+            ]
+          }
+        },
+        {
+          "name": "Sparks",
+          "ident": "SPK",
+          "type": "VOR/DME",
+          "frequency": 109.55,
+          "hits": {
+            "vfr": [
+              0.9039996261,
+              0.3336985578,
+              0.9257354157,
+              0.345348251
+            ],
+            "ifr": [
+              0.8717305287,
+              0.3430037127,
+              0.8974600058,
+              0.3536460536
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tm",
+      "x": 0.4007644653,
+      "y": 0.8136445014,
+      "airport": {
+        "name": "Tinman",
+        "ident": "TM",
+        "elevation_ft": 2059,
+        "runways": [
+          {
+            "ends": "16/34",
+            "length_ft": 6010,
+            "width_ft": 154,
+            "surface": "Paved"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": true,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Tinman",
+          "ident": "TM",
+          "type": "NDB",
+          "frequency": 406,
+          "hits": {
+            "vfr": [
+              0.4113620173,
+              0.8081853845,
+              0.4295994082,
+              0.8198351555
+            ],
+            "ifr": [
+              0.3649805954,
+              0.7958772684,
+              0.3857057657,
+              0.8074128556
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ywd",
+      "x": 0.8267303467,
+      "y": 0.2906428498,
+      "airport": {
+        "name": "Yarwood",
+        "ident": "YWD",
+        "elevation_ft": 1240,
+        "runways": [
+          {
+            "ends": "10/28",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Yarwood",
+          "ident": "YWD",
+          "type": "NDB",
+          "frequency": 271,
+          "hits": {
+            "vfr": [
+              0.8373276643,
+              0.2851837082,
+              0.8622839816,
+              0.2968334208
+            ],
+            "ifr": [
+              0.8351407544,
+              0.2842109689,
+              0.8633978477,
+              0.2957466533
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "yts",
+      "x": 0.5500152588,
+      "y": 0.2881329482,
+      "airport": {
+        "name": "Yates",
+        "ident": "YTS",
+        "elevation_ft": 5045,
+        "runways": [
+          {
+            "ends": "02/20",
+            "length_ft": 1999,
+            "width_ft": 59,
+            "surface": "Gravel"
+          }
+        ],
+        "unicom": 122.8,
+        "fuel": false,
+        "lighting": false,
+        "plates": []
+      },
+      "navaids": [
+        {
+          "name": "Yates",
+          "ident": "YTS",
+          "type": "NDB",
+          "frequency": 416,
+          "hits": {
+            "vfr": [
+              0.560612476,
+              0.2826737669,
+              0.5803488756,
+              0.2943234795
+            ],
+            "ifr": [
+              0.5135086963,
+              0.2817011053,
+              0.5346901401,
+              0.2932367898
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,79 +1,67 @@
+import hashlib
+import html
 import json
-import tempfile
-import unittest
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pytest
+
 from tools import build_site
 
 
-class PageLinks(HTMLParser):
+class AssetLinks(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.urls = []
-        self.anchors = set()
-        self.images = []
+        self.paths = []
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
-        if "id" in attrs:
-            self.anchors.add(attrs["id"])
-        for attribute in ("href", "src"):
-            if attribute in attrs:
-                self.urls.append(attrs[attribute])
-        if tag == "img":
-            self.images.append(attrs)
+        if tag == "script" and "src" in attrs:
+            self.paths.append(attrs["src"])
+        if tag == "link" and attrs.get("rel") == "stylesheet":
+            self.paths.append(attrs["href"])
 
 
-class PreviewSiteTests(unittest.TestCase):
-    def setUp(self):
-        self.charts = json.loads(
-            (build_site.SITE / "library.json").read_text(encoding="utf-8")
-        )
+def test_map_can_be_served_from_repository_subdirectory(tmp_path):
+    index = build_site.read_index()
+    out = tmp_path / "forked-charts"
+    build_site.write_frontend(out, "example/forked-charts", index)
+    markup = (out / "index.html").read_text(encoding="utf-8")
+    assert "https://github.com/example/forked-charts" in markup
+    assert "__EDITION__" not in markup and "__GAME_BUILD__" not in markup
+    links = AssetLinks()
+    links.feed(markup)
+    assert links.paths
+    for path in links.paths:
+        path = urlsplit(path)
+        assert not path.netloc and not path.path.startswith("/")
+        assert (out / path.path).is_file()
+    assert json.loads((out / "features.json").read_text(encoding="utf-8")) == index
+    assert (out / ".nojekyll").is_file()
+    for name, query in build_site.OLD_LINKS.items():
+        redirect = (out / name).read_text(encoding="utf-8")
+        assert f"index.html{query}" in html.unescape(redirect)
 
-    def test_project_site_links_and_images(self):
-        manifest = build_site.verify(self.charts)
-        repo = "https://github.com/example/island-charts"
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "island-charts"
-            build_site.build(self.charts, manifest, output, "example/island-charts")
-            pages = {
-                sample["page"] for chart in self.charts for sample in chart["previews"]
-            }
-            self.assertEqual({p.name for p in output.glob("*.html")}, pages)
-            for page in pages:
-                parser = PageLinks()
-                parser.feed((output / page).read_text(encoding="utf-8"))
-                self.assertIn(
-                    f"{repo}/releases/latest/download/{build_site.PACK_NAME}",
-                    parser.urls,
-                )
-                self.assertIn(f"{repo}/releases/tag/{manifest['edition']}", parser.urls)
-                self.assertEqual(len(parser.images), 1)
-                self.assertTrue(parser.images[0]["alt"])
-                for url in parser.urls:
-                    parsed = urlsplit(url)
-                    if parsed.scheme:
-                        self.assertTrue(url == repo or url.startswith(repo + "/"))
-                    elif parsed.path:
-                        self.assertFalse(parsed.path.startswith("/"), url)
-                        self.assertTrue((output / parsed.path).is_file(), url)
-                    else:
-                        self.assertIn(parsed.fragment, parser.anchors)
 
-    def test_changed_pdf_requires_fresh_previews(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            first = self.charts[0]["pdf"]
-            (Path(tmp) / first).write_bytes(b"another edition")
-            with self.assertRaisesRegex(ValueError, "differs from the preview source"):
-                build_site.verify(self.charts, Path(tmp))
+def test_edition_check_rejects_chart_drift(tmp_path):
+    index = {"edition": "v1.0.0", "game_build": "27120041", "pdfs": {}}
+    for name in build_site.PDFS:
+        data = name.encode()
+        (tmp_path / name).write_bytes(data)
+        index["pdfs"][name] = hashlib.sha256(data).hexdigest()
+    build_site.verify_edition(index, tmp_path, "v1.0.0", "27120041")
+    with pytest.raises(ValueError, match="Map edition"):
+        build_site.verify_edition(index, tmp_path, "v2.0.0")
+    with pytest.raises(ValueError, match="Steam build"):
+        build_site.verify_edition(index, tmp_path, game_build="1")
+    (tmp_path / "Bleakrock-Terminal-Charts.pdf").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="differs from the chart"):
+        build_site.verify_edition(index, tmp_path)
 
-    def test_changed_crop_requires_fresh_previews(self):
-        self.charts[0]["previews"][0]["crop"][0] += 1
-        with self.assertRaisesRegex(ValueError, "after editing the crop"):
-            build_site.verify(self.charts)
 
-    def test_preview_tag_must_match_release(self):
-        with self.assertRaisesRegex(ValueError, "Preview edition"):
-            build_site.verify(self.charts, edition="v0.0.0-test")
+def test_reviewed_sources_have_sha256_digests():
+    index = build_site.read_index()
+    assert all(re.fullmatch(r"[a-f0-9]{64}", value) for value in index["pdfs"].values())
+    assert all(Path(name).name == name for name in index["pdfs"])

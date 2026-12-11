@@ -1,0 +1,157 @@
+from collections import Counter
+from io import BytesIO
+from itertools import combinations
+
+import pymupdf
+import pytest
+from reportlab.pdfgen.canvas import Canvas
+
+from bleakrock_charts.cartography.aviation_symbols import _NavLabel
+from bleakrock_charts.cartography.ifr_symbols import EnroutePlate
+from bleakrock_charts.cartography.sheets import Map
+from tools import map_features
+
+
+def test_release_index_matches_its_chart_inventory():
+    index = map_features.read_json(map_features.DEFAULT_OUTPUT)
+    groups = index["groups"]
+    airports = [g["airport"] for g in groups]
+    aids = [aid for g in groups for aid in g["navaids"]]
+    assert len({a["ident"] for a in airports}) == len(groups) == 33
+    assert sum(len(a["runways"]) for a in airports) == 37
+    assert Counter(a["type"] for a in aids) == {"VOR/DME": 5, "NDB": 33}
+    assert {a["ident"]: a["frequency"] for a in aids if a["type"] == "VOR/DME"} == {
+        "BS": 114.7,
+        "ESL": 109.9,
+        "MTN": 114.5,
+        "OKN": 112.75,
+        "SPK": 109.55,
+    }
+    assert {
+        a["ident"]: [(p["index"], p["page"]) for p in a["plates"]]
+        for a in airports
+        if a["plates"]
+    } == {
+        "BS": [("30-9", 2), ("30-3", 3), ("33-1", 4)],
+        "JS": [("40-9", 5), ("43-1", 6)],
+        "MTN": [("20-9", 7), ("23-1", 8), ("26-1", 9)],
+        "OKN": [("10-9", 10), ("10-9A", 11), ("10-3", 12), ("13-1", 13), ("16-1", 14)],
+    }
+    for layer in ("vfr", "ifr"):
+        hits = [pymupdf.Rect(a["hits"][layer]) for a in aids]
+        for rect in hits:
+            assert not rect.is_empty and pymupdf.Rect(0, 0, 1, 1).contains(rect)
+            assert not any(rect.contains(pymupdf.Point(g["x"], g["y"])) for g in groups)
+        assert all((r & s).is_empty for r, s in combinations(hits, 2))
+
+
+def test_grouping_uses_extraction_precision_and_resolves_runway_designators():
+    site = {
+        "name": "Example",
+        "ident": "EX",
+        "x": 21.0,
+        "z": 2.0,
+        "ndb": 232,
+        "ndb_x": 21.003,
+        "ndb_z": 2.0,
+        "elevation_m": 304.8,
+        "runways": [
+            {
+                "name": "Runway_07_25",
+                "heading": 155.7,
+                "length_m": 3048,
+                "width_m": 30.48,
+                "surface": "Paved",
+            }
+        ],
+        "fuel_stock": True,
+        "runway_lighting": False,
+        "unicom_mhz": 122.8,
+    }
+    nearby = {
+        "name": "Neighbor",
+        "ident": "NN",
+        "x": 21.05,
+        "z": 2,
+        "runways": [],
+        "ndb": 398,
+        "ndb_x": 21.05,
+        "ndb_z": 2,
+    }
+    groups = map_features.feature_groups(
+        {"airports": [site, nearby]},
+        {"vor_stations": []},
+        {},
+        "| Example | 15 | foo |\n| Example | 33 | bar |",
+        Map((0, -30, 40, 10), 250000),
+    )
+    main, separate = groups
+    assert main["x"] == 0.525 and main["y"] == 0.2
+    assert main["airport"]["elevation_ft"] == 1000
+    assert main["airport"]["runways"] == [
+        {"ends": "15/33", "length_ft": 10000, "width_ft": 100, "surface": "Paved"}
+    ]
+    assert main["navaids"][0]["ident"] == "EX"
+    assert separate["airport"] is None and separate["x"] > main["x"]
+
+
+def test_bookmarks_must_cover_every_registered_plate_page():
+    with pymupdf.open() as book:
+        for _ in range(3):
+            book.new_page()
+        book.set_toc(
+            [
+                [1, "Airport index", 1],
+                [1, "Example  EX", 2],
+                [2, "10-9 Airport diagram", 2],
+                [2, "13-1 VOR/DME-A", 3],
+            ]
+        )
+        procedures = {
+            "airports": [
+                {
+                    "ident": "EX",
+                    "name": "Example",
+                    "page": 2,
+                    "diagram_indices": ["10-9"],
+                    "approaches": [{"index": "13-1", "title": "VOR/DME-A"}],
+                    "departures": [],
+                }
+            ]
+        }
+        register = "| Example (EX) | 10-9 (p. 2) | Paved | 13-1 VOR/DME-A | — |"
+        plates = map_features.plate_index(procedures, book, register)
+        assert plates["EX"][-1] == {"title": "VOR/DME-A", "index": "13-1", "page": 3}
+        toc = book.get_toc()
+        toc[-1][-1] = 2
+        book.set_toc(toc)
+        with pytest.raises(ValueError, match="own non-index PDF page"):
+            map_features.plate_index(procedures, book, register)
+
+
+def test_printed_station_hits_follow_frequency_and_callsign_on_each_sheet():
+    ndb = {"name": "Ede", "ident": "EDE", "frequency": 353, "type": "NDB"}
+    vor = {"name": "Ede", "ident": "EDE", "frequency": 112.75, "type": "VOR/DME"}
+    groups = [{"navaids": [ndb, vor]}]
+    source = {"name": "Ede", "ident": "EDE", "vor": 112.75, "ndb": 353}
+    stream = BytesIO()
+    canvas = Canvas(stream, pagesize=(260, 180))
+    for label, x, y in ((_NavLabel, 35, 50), (EnroutePlate, 110, 100)):
+        station = label(x, y, source)
+        station.paint(canvas, x, y, *station.dimensions())
+        canvas.showPage()
+    canvas.save()
+    with pymupdf.open(stream=stream.getvalue(), filetype="pdf") as document:
+        for layer, page in zip(("vfr", "ifr"), document, strict=True):
+            map_features.add_radio_hits(page, page.rect, groups, layer)
+            for aid, text in ((ndb, "353"), (vor, "112.75")):
+                rect = page.search_for(text)[0]
+                center = pymupdf.Point(
+                    (rect.x0 + rect.x1) / (2 * page.rect.width),
+                    (rect.y0 + rect.y1) / (2 * page.rect.height),
+                )
+                assert pymupdf.Rect(aid["hits"][layer]).contains(center)
+            assert (
+                pymupdf.Rect(ndb["hits"][layer]) & pymupdf.Rect(vor["hits"][layer])
+            ).is_empty
+    assert vor["hits"]["vfr"] != vor["hits"]["ifr"]

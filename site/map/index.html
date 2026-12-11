@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Explore the Bleakrock VFR sectional and IFR low enroute charts for Deadstick. Select an airport or radio station to see field information and terminal plates.">
+  <title>Bleakrock · Chart atlas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23102546' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='10.5'/%3E%3Cpath d='M16 1v10m0 10v10M1 16h10m10 0h10'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/leaflet.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-target" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5"/><path d="M16 1v10m0 10v10M1 16h10m10 0h10"/><circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <header class="masthead">
+    <h1><svg class="brand-mark" aria-hidden="true"><use href="#i-target"/></svg><strong>Bleakrock</strong><span>Chart atlas</span></h1>
+    <a class="download" href="__REPOSITORY_URL__/releases/download/__EDITION__/Bleakrock-Pilot-Chart-Pack.zip" aria-label="Download chart pack" title="Download chart pack">
+      <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download chart pack</span>
+    </a>
+  </header>
+  <main aria-label="Interactive chart">
+    <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports and navaids.</p>
+    <div class="chart-tools" aria-label="Chart controls">
+      <div class="layer-switch surface" role="group" aria-label="Chart layer">
+        <button type="button" data-chart="vfr" aria-pressed="true" disabled>VFR sectional</button>
+        <button type="button" data-chart="ifr" aria-pressed="false" disabled>IFR enroute</button>
+      </div>
+      <button class="icon-button surface" type="button" id="find" aria-label="Find an airport or navaid" title="Find an airport or navaid" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+    </div>
+    <div id="map" aria-label="Bleakrock chart map" aria-describedby="chart-help"></div>
+    <div class="zoom-tools surface" role="group" aria-label="Map view">
+      <button class="icon-button" type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button class="icon-button" type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out" disabled><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button class="icon-button" type="button" id="fit" aria-label="Fit island" title="Fit island" disabled><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+    </div>
+    <div id="notice" class="notice surface" role="status">Loading chart…</div>
+    <noscript><div class="notice surface">Enable JavaScript to explore the map, or use Download chart pack for the PDFs.</div></noscript>
+  </main>
+  <footer><span>For simulation only</span><div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div></footer>
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Find an airport or navaid</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <label class="sr-only" for="query">Airport or navaid name or identifier</label>
+    <input id="query" type="search" placeholder="Name or identifier" autocomplete="off" spellcheck="false">
+    <div id="search-results"></div>
+    <p class="sr-only" role="status" id="result-count"></p>
+  </dialog>
+  <dialog id="plate-dialog" aria-labelledby="plate-heading">
+    <div class="dialog-head"><h2 id="plate-heading">Terminal plates</h2><button class="icon-button" type="button" aria-label="Close plate" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="plate-toolbar">
+      <label class="sr-only" for="viewer-select">Terminal plate</label><select id="viewer-select"></select>
+      <a class="text-link" id="plate-pdf" target="_blank" rel="noopener">Open PDF<span class="sr-only"> in a new tab</span></a>
+    </div>
+    <div class="plate-paper" tabindex="0" aria-label="Plate preview"><p id="plate-status" role="status"></p><img id="plate-image" alt=""></div>
+  </dialog>
+</body>
+</html>

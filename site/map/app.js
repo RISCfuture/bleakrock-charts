@@ -1,0 +1,390 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const layerButtons = [...document.querySelectorAll("[data-chart]")];
+const intFormat = new Intl.NumberFormat("en-US");
+const chartUrl = new URL(window.location.href);
+const initialAirport = chartUrl.searchParams.get("airport");
+const initialPlate = chartUrl.searchParams.get("plate");
+let chart = chartUrl.searchParams.get("chart") === "ifr" ? "ifr" : "vfr";
+let map, assets, bounds, tiles, popup, active, plateAirport;
+let entries = [];
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, action, className) {
+  const control = element("button", label, className);
+  control.type = "button";
+  control.addEventListener("click", (event) => {
+    // A selection can replace the entire popup before Leaflet processes this click.
+    event.stopPropagation();
+    action();
+  });
+  return control;
+}
+
+function updateUrl(values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value) chartUrl.searchParams.set(name, value);
+    else chartUrl.searchParams.delete(name);
+  }
+  history.replaceState(null, "", chartUrl);
+}
+
+function showNotice(message) {
+  const notice = $("notice");
+  notice.replaceChildren(document.createTextNode(message + " "));
+  notice.append(Object.assign(element("a", "Reload"), {href: window.location.href}));
+  notice.hidden = false;
+}
+
+async function json(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(path + " " + response.status);
+  return response.json();
+}
+
+function coordinate(x, y) {
+  return map.unproject([x * assets.width, y * assets.height], assets.maxZoom);
+}
+
+function setChart(selected) {
+  chart = selected;
+  if (tiles) tiles.remove();
+  const layer = L.tileLayer(assets.layers[chart].tiles, {
+    bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 1,
+    minNativeZoom: 0, maxNativeZoom: assets.maxZoom, noWrap: true, keepBuffer: 1
+  });
+  tiles = layer;
+  layer.on("tileerror", () => {
+    if (tiles === layer) showNotice("Some chart tiles could not load.");
+  });
+  $("notice").hidden = true;
+  layer.addTo(map);
+  for (const control of layerButtons) {
+    control.disabled = false;
+    control.setAttribute("aria-pressed", String(control.dataset.chart === chart));
+  }
+  updateUrl({chart});
+}
+
+function front(group) {
+  return group.airport || group.navaids[0];
+}
+
+function setReturnFocus() {
+  const target = active?.marker.getElement() || $("map");
+  map.closePopup();
+  target.focus({preventScroll: true});
+}
+
+function panelShell(title, ident) {
+  const panel = element("section", undefined, "feature");
+  panel.setAttribute("aria-label", title);
+  const head = element("div", undefined, "feature-head");
+  const heading = element("h2", title);
+  if (ident) heading.append(" ", element("span", ident, "ident"));
+  const close = button("", setReturnFocus, "icon-button");
+  close.setAttribute("aria-label", "Close details");
+  close.append(document.querySelector('#search-dialog [data-dismiss] svg').cloneNode(true));
+  head.append(heading, close);
+  panel.append(head);
+  return panel;
+}
+
+function showPopup(panel, at, selector) {
+  popup.setLatLng(at).setContent(panel).openOn(map);
+  const focus = panel.querySelector(selector || "h2");
+  if (focus.tagName === "H2") focus.tabIndex = -1;
+  focus.focus({preventScroll: true});
+}
+
+function facts(rows) {
+  const list = element("dl");
+  for (const [key, value] of rows) list.append(element("dt", key), element("dd", value));
+  return list;
+}
+
+function plateOptions(select, plates) {
+  select.replaceChildren(...plates.map((p) => new Option(p.index + " · " + p.title, p.index)));
+}
+
+function showPlate(index) {
+  const plate = plateAirport.plates.find((item) => item.index === index);
+  const files = assets.plates.find((item) => item.page === plate.page);
+  const dialog = $("plate-dialog");
+  $("plate-heading").textContent = plateAirport.name + " terminal plates";
+  $("viewer-select").value = plate.index;
+  const popupSelect = $("airport-plate");
+  if (popupSelect) popupSelect.value = plate.index;
+  const image = $("plate-image");
+  image.hidden = true;
+  $("plate-status").textContent = "Loading plate…";
+  $("plate-pdf").href = files.pdf;
+  image.alt = plateAirport.name + " " + plate.index + " " + plate.title;
+  image.onload = () => {
+    $("plate-status").textContent = "";
+    image.hidden = false;
+  };
+  image.onerror = () => { $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate."; };
+  image.src = files.image;
+  image.parentElement.scrollTop = 0;
+  if (!dialog.open) dialog.showModal();
+  updateUrl({airport: plateAirport.ident, plate: index});
+}
+
+function openPlate(airport, index) {
+  plateAirport = airport;
+  plateOptions($("viewer-select"), airport.plates);
+  showPlate(index);
+}
+
+function renderAirport(panel, airport) {
+  panel.append(facts([
+    ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
+    ["UNICOM", airport.unicom + " MHz"],
+    ["Fuel", airport.fuel ? "Available" : "None"],
+    ["Runway lighting", airport.lighting ? "Yes" : "No"]
+  ]), element("h3", airport.runways.length === 1 ? "Runway" : "Runways"));
+  for (const rwy of airport.runways) {
+    const row = element("p", undefined, "runway");
+    row.append(element("strong", rwy.ends), element("span",
+      intFormat.format(rwy.length_ft) + " × " + intFormat.format(rwy.width_ft) + " ft · " + rwy.surface));
+    panel.append(row);
+  }
+  if (airport.plates.length) {
+    const picker = element("div", undefined, "plate-picker");
+    const select = element("select");
+    select.id = "airport-plate";
+    const label = element("label", "Terminal plates");
+    label.htmlFor = select.id;
+    plateOptions(select, airport.plates);
+    picker.append(label, select, button("View plate", () => openPlate(airport, select.value), "action"));
+    panel.append(picker);
+  } else {
+    const note = element("small", "No published terminal plates.");
+    panel.append(note);
+  }
+}
+
+function openFacility(entry, facility, at = entry.position, focusOption = false) {
+  if (active) active.marker.getElement().classList.remove("active");
+  active = entry;
+  entry.marker.getElement().classList.add("active");
+  const {group} = entry;
+  const panel = panelShell(facility.name, facility.ident);
+  const choices = element("div", undefined, "facility-options");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", "Facilities at this location");
+  for (const choice of [group.airport, ...group.navaids].filter(Boolean)) {
+    const control = button(choice.type || "Airport", () => openFacility(entry, choice, at, true));
+    control.setAttribute("aria-pressed", String(choice === facility));
+    choices.append(control);
+  }
+  panel.append(choices);
+  if (facility === group.airport) renderAirport(panel, facility);
+  else panel.append(facts([
+    ["Station type", facility.type], ["Identifier", facility.ident],
+    ["Frequency", facility.type === "NDB" ? facility.frequency + " kHz" : facility.frequency.toFixed(2) + " MHz"]
+  ]));
+  updateUrl({airport: group.airport?.ident, plate: null});
+  showPopup(panel, at, focusOption ? "[aria-pressed=true]" : "h2");
+}
+
+function choose(matches, at) {
+  if (matches.length === 1) {
+    openFacility(matches[0].entry, matches[0].facility, at);
+    return;
+  }
+  if (active) active.marker.getElement().classList.remove("active");
+  active = null;
+  updateUrl({airport: null, plate: null});
+  const panel = panelShell("Select a facility");
+  const list = element("ul", undefined, "choice-list");
+  for (const {entry, facility} of matches) {
+    const li = element("li");
+    const control = button(facility.name, () => openFacility(entry, facility));
+    control.append(element("small", facility.ident + " · " + (facility.type || "Airport")));
+    li.append(control);
+    list.append(li);
+  }
+  panel.append(list);
+  showPopup(panel, at);
+}
+
+function hitsAt(event) {
+  const world = map.project(event.latlng, assets.maxZoom);
+  const x = world.x / assets.width;
+  const y = world.y / assets.height;
+  const symbols = [];
+  const labels = [];
+  for (const entry of entries) {
+    const distance = map.latLngToContainerPoint(entry.position).distanceTo(event.containerPoint);
+    if (distance <= 22) symbols.push({entry, facility: front(entry.group), distance});
+    for (const facility of entry.group.navaids) {
+      const rect = facility.hits?.[chart];
+      if (rect && x >= rect[0] && y >= rect[1] && x <= rect[2] && y <= rect[3]) {
+        labels.push({entry, facility});
+      }
+    }
+  }
+  symbols.sort((a, b) => a.distance - b.distance);
+  // The printed symbol wins at its center. A tuning label wins over its enlarged touch target.
+  const direct = symbols.filter((hit) => hit.distance <= 4);
+  return direct.length ? direct : labels.length ? labels : symbols;
+}
+
+function navigate(entry, facility) {
+  map.setView(entry.position, Math.max(map.getZoom(), assets.maxZoom - 1), {animate: false});
+  openFacility(entry, facility);
+}
+
+function addLocations(groups) {
+  const icon = L.divIcon({className: "location-hit", iconSize: [44, 44], iconAnchor: [22, 22]});
+  entries = groups.map((group) => {
+    const position = coordinate(group.x, group.y);
+    const label = front(group).name + " (" + front(group).ident + ")";
+    const marker = L.marker(position, {icon, title: label, keyboard: false, interactive: false}).addTo(map);
+    const entry = {group, marker, position};
+    const target = marker.getElement();
+    target.tabIndex = 0;
+    target.setAttribute("role", "button");
+    target.setAttribute("aria-label", label);
+    target.addEventListener("click", (e) => {
+      if (e.detail === 0) {
+        e.stopPropagation();
+        navigate(entry, front(group));
+      }
+    });
+    target.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        navigate(entry, front(group));
+      }
+    });
+    // Keep keyboard focus on the chart, including locations outside the current viewport.
+    target.addEventListener("focus", () => {
+      if (!map.getBounds().contains(position)) map.panTo(position, {animate: false});
+    });
+    return entry;
+  });
+  map.on("click", (event) => {
+    const matches = hitsAt(event);
+    if (matches.length) choose(matches, event.latlng);
+    else map.closePopup();
+  });
+  map.on("mousemove", (event) => {
+    $("map").style.cursor = hitsAt(event).length ? "pointer" : "";
+  });
+}
+
+function renderSearch() {
+  const term = $("query").value.trim().toLowerCase();
+  const results = [];
+  for (const entry of entries) {
+    for (const facility of [entry.group.airport, ...entry.group.navaids].filter(Boolean)) {
+      const kind = facility.type || "Airport";
+      const label = [facility.name, facility.ident, kind].join(" ").toLowerCase();
+      if (!label.includes(term)) continue;
+      const control = button(facility.name, () => {
+        $("search-dialog").close();
+        navigate(entry, facility);
+      }, "result-row");
+      control.append(element("small", facility.ident + " · " + kind));
+      results.push(control);
+    }
+  }
+  $("search-results").replaceChildren(...results);
+  if (!results.length) $("search-results").append(element("p", "No matching airports or navaids."));
+  $("result-count").textContent = results.length + (results.length === 1 ? " match" : " matches");
+  $("search-results").scrollTop = 0;
+}
+
+function enableControls() {
+  for (const control of layerButtons) control.onclick = () => {
+    if (chart !== control.dataset.chart) setChart(control.dataset.chart);
+  };
+  const fit = () => map.fitBounds(bounds, {padding: [10, 10], animate: false});
+  $("fit").onclick = fit;
+  $("fit").disabled = false;
+  $("zoom-in").onclick = () => map.zoomIn(1);
+  $("zoom-out").onclick = () => map.zoomOut(1);
+  function updateZoom() {
+    $("zoom-in").disabled = map.getZoom() >= map.getMaxZoom();
+    $("zoom-out").disabled = map.getZoom() <= map.getMinZoom();
+  }
+  map.on("zoomend", updateZoom);
+  updateZoom();
+  $("find").disabled = false;
+  $("find").onclick = () => {
+    $("query").value = "";
+    renderSearch();
+    $("search-dialog").showModal();
+    $("query").focus();
+  };
+  $("query").addEventListener("input", renderSearch);
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.querySelector("[data-dismiss]").onclick = () => dialog.close();
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    });
+  }
+  $("viewer-select").onchange = (e) => showPlate(e.target.value);
+  $("plate-dialog").addEventListener("close", () => updateUrl({plate: null}));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && popup.isOpen() && !document.querySelector("dialog[open]")) {
+      setReturnFocus();
+    }
+  });
+}
+
+async function start() {
+  try {
+    const [assetData, features] = await Promise.all([json("map-assets.json"), json("features.json")]);
+    assets = assetData;
+    if (assets.edition !== features.edition || String(assets.gameBuild) !== String(features.game_build)) {
+      throw new Error("The map and features belong to different editions.");
+    }
+    const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map = L.map("map", {
+      crs: L.CRS.Simple, zoomControl: false, attributionControl: false, minZoom: -3,
+      maxZoom: assets.maxZoom + 1, zoomSnap: .25, zoomDelta: .5, closePopupOnClick: false,
+      maxBoundsViscosity: 1, zoomAnimation: motion, fadeAnimation: motion, markerZoomAnimation: motion
+    });
+    bounds = L.latLngBounds(coordinate(0, 0), coordinate(1, 1));
+    map.setMaxBounds(bounds.pad(.08));
+    // Start at a readable regional scale. Fit island remains available at every zoom.
+    map.setView(coordinate(.45, .47), Math.max(assets.maxZoom - 1.5, map.getBoundsZoom(bounds, true)));
+    setChart(chart);
+    popup = L.popup({
+      closeButton: false, closeOnEscapeKey: false, minWidth: 0, maxWidth: 310,
+      autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [10, 8]
+    });
+    map.on("popupclose", () => {
+      if (active) active.marker.getElement().classList.remove("active");
+      active = null;
+      updateUrl({airport: null, plate: null});
+    });
+    addLocations(features.groups);
+    enableControls();
+    const entry = entries.find(({group}) => initialAirport && group.airport?.ident.toLowerCase() === initialAirport.toLowerCase());
+    if (entry) {
+      navigate(entry, entry.group.airport);
+      const plate = entry.group.airport.plates.find((p) => p.index === initialPlate);
+      if (plate) openPlate(entry.group.airport, plate.index);
+    }
+  } catch (error) {
+    console.error("Chart atlas could not start.", error);
+    showNotice("The interactive chart could not load. You can still download the chart pack.");
+  }
+}
+
+start();

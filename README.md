@@ -2,7 +2,9 @@
 
 Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute chart and a bookmarked terminal book. The charts use the terrain, runways and radio facilities in *Deadstick – Bush Pilot Simulator Demo*. The airways, Class E areas and instrument procedures were designed for the simulator.
 
-**[Download the latest pilot chart pack](https://github.com/RISCfuture/bleakrock-charts/releases/latest/download/Bleakrock-Pilot-Chart-Pack.zip)** · [Preview the charts](https://riscfuture.github.io/bleakrock-charts/) · [Browse editions](https://github.com/RISCfuture/bleakrock-charts/releases)
+**[Download the latest pilot chart pack](https://github.com/RISCfuture/bleakrock-charts/releases/latest/download/Bleakrock-Pilot-Chart-Pack.zip)** · [Open the interactive chart map](https://riscfuture.github.io/bleakrock-charts/) · [Browse editions](https://github.com/RISCfuture/bleakrock-charts/releases)
+
+On the map, switch between VFR and IFR at the same position, select an airport to open its plates, or select a radio aid for its tuning information.
 
 The ZIP includes all three PDFs, a pilot guide and the airway and runway decision registers. The first edition covers game build **27120041**. The terminal book has six daylight Category A circling approaches across Oakden, Morton, Beggs and Jones. The pilot guide in the ZIP links directly to each chart and register.
 
@@ -33,7 +35,7 @@ Windows Steam library discovery includes secondary drives. Supply `--game "path/
 | [Design notes](docs/design/) | Data provenance, airspace and TERPS assumptions, real chart references and rendering conventions. |
 | [Pilot guide source](pilot/README.md) | The introduction and flying notes included in each downloaded pack. Its relative chart links target the assembled edition. |
 | [Release guide](docs/releases.md) | Assemble an edition from locally generated charts, validate the pilot files and publish a tagged GitHub Release. |
-| [Preview site](docs/site.md) | Refresh the chart previews and build the GitHub Pages site. |
+| [Interactive map](docs/site.md) | Update the facility index and build the chart tiles, plate viewer and GitHub Pages site. |
 
 Install the development dependencies to run the same lint and tests as CI.
 
