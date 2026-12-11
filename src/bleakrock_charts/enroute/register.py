@@ -60,7 +60,7 @@ def write_register(path, legs, build):
         "",
         f"Deadstick build {build} · Fictional low enroute chart · Distances in NM and altitudes in feet MSL.",
         "",
-        "Every published airway has a modeled MEA below 18,000 ft MSL on each leg and an assessed through-turn in each direction. When changing airways, check the incoming and outgoing stations in the directional table. An unavailable transfer requires a different routing.",
+        "Every published airway has a modeled MEA below 18,000 ft MSL on each leg and an assessed through-turn in each direction. When changing airways, check the incoming and outgoing stations in the directional table. An unavailable transfer requires a different routing. Each MEA is also at least 500 ft (300 ft at a thousand-foot MEA) above the 1,200 ft AGL airway floor across the full 4 NM airway width. The assessment column notes any MEA raised for that floor.",
         "",
         "Victor routes use VORs. Amber, Blue, Green and Red routes use NDBs. Boxed mileage spans successive facilities. The segment rows also give the plain mileage to intermediate fixes. Route totals use the unrounded segment lengths. Courses below run from the first listed station to the second and are clockwise from game-grid north.",
         "",
@@ -109,6 +109,8 @@ def write_register(path, legs, build):
                 if leg["mea_ft"] is not None
                 else status.removeprefix("NE: ")
             )
+            if leg["mea_ft"] is not None and leg.get("mea_basis"):
+                detail += "; " + leg["mea_basis"]
             course = round(leg["course"]) % 360 or 360
             rows.append(
                 f"| {leg['a']['name']} | {leg['b']['name']} | {leg['mileage_nm']} | "
@@ -147,7 +149,7 @@ def write_register(path, legs, build):
     rows += [
         "## Directional crossing and turn limits",
         "",
-        "MCA is the minimum crossing altitude at the fix for that transition. MTA is a minimum turning altitude required by the overhead turn assessment. A dash means the applicable adjoining altitudes cover the maneuver. N/E marks an unavailable transition. On a dogleg the MEA includes reception of both radials throughout the changeover-fix displacement area.",
+        "MCA is the minimum crossing altitude at the fix for that transition. MTA is a minimum turning altitude for that direction, published wherever the turn assessment needs more than the outbound MEA. A descent toward a lower outbound MEA may begin at the fix, so the higher inbound MEA never substitutes for an MTA. A dash under MCA means the inbound MEA covers the crossing. A dash under MTA means the outbound MEA covers the turn. The same figure is never given as both an MCA and an MTA. N/E marks an unavailable transition. On a dogleg the MEA includes reception of both radials throughout the changeover-fix displacement area.",
         "",
     ]
     movements = []

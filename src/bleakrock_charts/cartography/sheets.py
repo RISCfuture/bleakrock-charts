@@ -534,6 +534,35 @@ def _route_centerlines(c, mp, legs, labels, tracks):
     return fixes
 
 
+def _near_facility(leg, limit_nm=25):
+    """Whether part of the segment lies within ``limit_nm`` of a navaid."""
+    for end in (leg["a"], leg["b"]):
+        if not end.get("intersection"):
+            return True
+        if any(ref["nm"] <= limit_nm for ref in end.get("makeups", ())):
+            return True
+    return False
+
+
+def moca_published(leg):
+    """FAA Order 8260.19K 8-8-1.e: chart a MOCA under the MEA only where useful.
+
+    A MOCA less than 500 ft below the MEA is omitted unless it allows a
+    cardinal (thousand-foot) altitude below the MEA within 25 NM of a facility.
+    """
+    mea, moca = leg.get("mea_ft"), leg.get("moca_ft")
+    if moca is None:
+        return False
+    if mea is None:
+        return True
+    if moca >= mea:
+        return False
+    if mea - moca >= 500:
+        return True
+    cardinal = math.ceil(moca / 1000) * 1000
+    return cardinal < mea and _near_facility(leg)
+
+
 def planning_routes(c, mp, legs, labels):
     """FAA low-enroute data groups, grid bearings and station-to-station totals."""
     tracks = _other_tracks(mp, legs)
@@ -560,7 +589,7 @@ def planning_routes(c, mp, legs, labels):
         mea = leg.get("mea_ft")
         moca = leg.get("moca_ft")
         lines = [str(mea) if mea is not None else "MEA N/E"]
-        if moca is not None and (mea is None or moca < mea):
+        if moca_published(leg):
             lines.append("*" + str(moca))
         width = max(
             23,

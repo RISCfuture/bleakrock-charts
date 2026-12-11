@@ -11,9 +11,13 @@ from bleakrock_charts.data.catalog import AIRWAYS
 from bleakrock_charts.enroute.assessment import (
     LOW_CEILING,
     AssessmentGrid,
+    airway_alignments,
+    airway_area,
+    airway_floors,
     assess_movements,
     corridor_terrain,
     evaluate_routes,
+    raise_for_airway_floor,
 )
 from bleakrock_charts.enroute.vor_profile import dogleg_segments, radio_fix
 
@@ -184,6 +188,11 @@ def _victor_dogleg(by_name, grid, meta, route):
                 _crossing_b=p["crossing_b"],
             )
         )
+    # The 1,200 ft AGL airway floor covers the full 4 NM width and the miter
+    # at the bend, wider than the island obstacle corridor assessed above.
+    airway_floors(legs, grid)
+    if not all(raise_for_airway_floor(leg) for leg in legs):
+        return []
     assess_movements(legs, grid)
     return legs if _usable(legs) else []
 
@@ -225,22 +234,13 @@ def design_airspace(airports, heights=None, data=None, *, native_peaks=False):
                 "surface_shape": center.buffer(surface_radius * NM, quad_segs=90),
             }
         )
-    alignments = []
-    for _, items in itertools.groupby(legs, key=lambda leg: leg["name"]):
-        group = list(items)
-        if "station_total_nm" in group[0]:
-            alignments.append(
-                LineString([xy(group[0]["a"]), *(xy(leg["b"]) for leg in group)])
-            )
-        else:
-            alignments.extend(leg["shape"] for leg in group)
+    # Each airway is one centerline: its boundaries meet at a miter where it
+    # changes direction and it ends in a circle (JO 7400.2S 20-3-3.b(1), (4)).
     return (
         legs,
         terminals,
         unary_union([t["shape"] for t in terminals]),
-        unary_union(
-            [shape.buffer(4 * NM, quad_segs=36, join_style=2) for shape in alignments]
-        ),
+        unary_union([airway_area(points) for _, points in airway_alignments(legs)]),
     )
 
 
@@ -281,6 +281,8 @@ def design_features(legs, terminals, enroute):
         for field in (
             "terrain_ft",
             "mea_ft",
+            "mea_basis",
+            "airway_floor_ft",
             "moca_ft",
             "mra_ft",
             "mra_status",
