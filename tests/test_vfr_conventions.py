@@ -20,6 +20,7 @@ from bleakrock_charts.cartography.margins import (
     legend_radio_site,
     margin,
 )
+from bleakrock_charts.cartography.names import settlement_sites
 from bleakrock_charts.cartography.terrain import (
     maximum_elevation_figures,
     mef_value,
@@ -56,6 +57,17 @@ def hex_rgb(color):
 
 def rgb(values):
     return tuple(round(v, 3) for v in values) if values else None
+
+
+def test_settlements_follow_game_property_and_include_penance():
+    sites = [
+        {"id": "AIRPORT_ISOLATED_0", "name": "Three Corners", "property": "Settlement"},
+        {"id": "AIRPORT_ISOLATED_20", "name": "Penance", "property": "Dock"},
+        {"name": "Other dock", "property": "Dock"},
+        {"name": "Mission marker", "property": "Settlement", "chart_role": "mission"},
+    ]
+    data = {"airports": [dict(site, kind="Isolated") for site in sites]}
+    assert [s["name"] for s in settlement_sites(data)] == ["Three Corners", "Penance"]
 
 
 # --- Obstructions -----------------------------------------------------------

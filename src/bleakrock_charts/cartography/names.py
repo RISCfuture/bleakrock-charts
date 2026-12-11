@@ -184,25 +184,14 @@ def names_for_chart(data, elevation, basemap):
     return labels
 
 
-# Localized settlement name or an explicit characterization as a town/village
-# in AIRPORT_DESCRIPTIONS. Penance has a dock property and a village description.
-TOWN_IDS = {
-    "AIRPORT_ISOLATED_2",
-    "AIRPORT_ISOLATED_20",
-    "AIRPORT_ISOLATED_25",
-    "AIRPORT_ISOLATED_45",
-    "AIRPORT_ISOLATED_59",
-    "AIRPORT_ISOLATED_99",
-}
-
-
 def settlement_sites(data):
+    """Include the game's settlements and Penance, a village registered as a dock."""
     return [
         s
         for s in data.get("airports", [])
-        if s.get("id") in TOWN_IDS
-        and s.get("kind") == "Isolated"
+        if s.get("kind") == "Isolated"
         and s.get("chart_role") != "mission"
+        and (s.get("property") == "Settlement" or s.get("id") == "AIRPORT_ISOLATED_20")
     ]
 
 
@@ -222,7 +211,6 @@ def cultural_sites(data):
         "Littleneck Fishery",
         "Westpeak Mine",
         "Ravencrest Farm",
-        "Foolscap Ice Co.",
         "Wishbone Overlook Mine",
         "Mossy Ridge Farmstead",
         "Lazaret Borehole",
@@ -242,14 +230,18 @@ def cultural_sites(data):
         and s.get("chart_role") != "mission"
         and s.get("property") not in ("Misc", "Cabin", "Campsite", "Arctic Camp")
     }
-    occupied = [(s["x"], s["z"]) for s in settlement_sites(data)]
+    villages = [(s["x"], s["z"]) for s in settlement_sites(data)]
+    occupied = []
     selected = []
     for name in priorities:
         site = sites.get(name)
         if site is None:
             continue
         position = site["x"], site["z"]
-        if all(math.dist(position, other) >= 7000 for other in occupied):
+        # Leave room for a village name while retaining nearby pilotage landmarks.
+        if all(math.dist(position, town) >= 5000 for town in villages) and all(
+            math.dist(position, other) >= 7000 for other in occupied
+        ):
             selected.append(site)
             occupied.append(position)
     return selected

@@ -1,6 +1,6 @@
 # Bleakrock pilot chart pack
 
-For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.4.0  EFF 11 DEC 26  BUILD 27120041`. The effective date is the day the edition was published.
+For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.4.1  EFF 11 DEC 26  BUILD 27120041`. The effective date is the day the edition was published.
 
 | Open | What to look for |
 |---|---|
@@ -12,7 +12,7 @@ For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the
 
 ## Reading the enroute sheets
 
-**Sectional.** Four ticks around an airport symbol indicate stock fuel service. The airport data line gives elevation, lighting, longest runway in hundreds of feet, and UNICOM. The `L` marks runway lighting that operates at night and in fog. Blue maximum elevation figures include terrain and surveyed obstructions in each measured grid square. In surveyed areas the contours are 500 ft apart vertically, with heavier lines every 2,500 ft. A dashed magenta boundary encloses Class E to the surface. At a feathered boundary the shading extends toward the lower floor.
+**Sectional.** Small open black circles mark all 15 settlements and the village of Penance. Three Corners lies 3 NM north of Morton on the way to Boyce. Four ticks around an airport symbol indicate stock fuel service. The airport data line gives elevation, lighting, longest runway in hundreds of feet, and UNICOM. The `L` marks runway lighting that operates at night and in fog. Blue maximum elevation figures include terrain and surveyed obstructions in each measured grid square. In surveyed areas the contours are 500 ft apart vertically, with heavier lines every 2,500 ft. A dashed magenta boundary encloses Class E to the surface. At a feathered boundary the shading extends toward the lower floor.
 
 The light-blue strips carry the six Victor airways. Read the V-number along the strip. Beside a VOR compass rose, the arrow and degree value give the outbound radial. A boxed number gives the station-to-station distance in NM on a direct leg. At TAVRI, NORVA and KELVO the small arrows point back to the two VORs that define the bend. Use the IFR sheet for airway altitudes and crossing restrictions.
 

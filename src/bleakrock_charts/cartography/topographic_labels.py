@@ -205,6 +205,7 @@ def _cultural_marks(c, mp, data, labels):
                 continue
             if village:
                 village_symbol(c, x, y)
+                labels.villages.append((x, y))
             elif site["property"] == "Mine":
                 mine_symbol(c, x, y)
             else:
@@ -216,7 +217,9 @@ def _cultural_marks(c, mp, data, labels):
                     y,
                     [(site["name"], 6.5 if village else 5.5, INK, "Helvetica")],
                     priority=55 if village else 30,
-                    gap=2.6,
+                    required=village,
+                    nearby_offsets=(0, 1, 2, 3, 6, 9, 12) if village else (0, 3),
+                    gap=3.2 if village else 2.6,
                     pad=0.4,
                 )
             )

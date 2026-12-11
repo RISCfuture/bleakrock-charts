@@ -393,6 +393,7 @@ class Labels:
         self.frame = frame
         self.sectional = sectional
         self.facilities = []
+        self.villages = []
         # Enroute roses whose interior is kept free of text (IAC 1 §3.7.4.5).
         self.rose_interiors = []
         # (x, y, bearing) of radials and north arrows leaving a station. A
@@ -504,6 +505,10 @@ class Labels:
                     (gap, -h - gap * 0.6),
                     (-w - gap, -h - gap * 0.6),
                 ]
+                if self.sectional and (lb.x, lb.y) in self.villages:
+                    # A baseline just above the circle can fit between a
+                    # compass rose and an airspace boundary at a crowded site.
+                    variants.extend(((gap, -1.5), (-w - gap, -1.5)))
                 if lb.centered and offset == 0:
                     variants.insert(0, (-w / 2, -h / 2))
                 for dx, dy in variants:
@@ -588,6 +593,9 @@ class Labels:
                     cut.rect(left, bottom, right - left, top - bottom)
                     for ox, oy, r in self.facilities:
                         cut.circle(ox, oy, r + 0.55)
+                    # Keep dotted radio leaders clear of open village circles.
+                    for vx, vy in self.villages:
+                        cut.circle(vx, vy, 4)
                     c.clipPath(cut, stroke=0, fillMode=0)
                     # Break the dotted leader across each rose's ring,
                     # graduations and numerals (one clip per rose: clips
