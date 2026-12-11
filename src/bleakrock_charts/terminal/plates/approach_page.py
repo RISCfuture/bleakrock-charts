@@ -752,6 +752,24 @@ def first_missed(p):
     return "on " + course(leg["course_deg"] if leg else p["course_deg"])
 
 
+def descent_notes(p):
+    """Profile descent-angle and TCH entries.
+
+    8260.19K ¶8-6-11.o(1): a straight-in aligned course charts its formula
+    2-6-1 angle and TCH, also when only circling minimums are published (the
+    angle may then exceed the maximum). A course not aligned for straight-in
+    charts no descent angle. Older data without the flag stored a circling
+    angle for circling procedures.
+    """
+    notes = []
+    if p.get("straight_in_aligned", not p["circling"]):
+        if p.get("vda_deg") is not None:
+            notes.append(f"Descent angle {p['vda_deg']:.2f}°")
+        if p.get("tch_ft") is not None:
+            notes.append("TCH " + feet(p["tch_ft"]))
+    return notes
+
+
 def draw_approach(c, a, g, p, page, terrain, msa):
     from bleakrock_charts.terminal.plates.approach_plan import draw_plan
 
@@ -760,12 +778,7 @@ def draw_approach(c, a, g, p, page, terrain, msa):
     plan_top = brief(c, a, g, p, msa)
     end = landing_end(g, p)
     timing = p.get("timed_map")
-    descent = []
-    if not p["circling"]:
-        if p.get("vda_deg") is not None:
-            descent.append(f"Descent angle {p['vda_deg']:.2f}°")
-        if p.get("tch_ft") is not None:
-            descent.append("TCH " + feet(p["tch_ft"]))
+    descent = descent_notes(p)
     profile_bottom = 83 + (18 if timing else 0) + (12 if descent else 0)
     plan_bottom = profile_bottom + 95
     draw_plan(

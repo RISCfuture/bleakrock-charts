@@ -7,6 +7,7 @@ import numpy as np
 from shapely.geometry import LineString, Point
 
 from bleakrock_charts.terminal import approach as ta
+from bleakrock_charts.terminal.approach import excess_length_roc
 from bleakrock_charts.terminal.visual import _terrain_under
 
 
@@ -14,8 +15,15 @@ def _distance(a, b):
     return float(np.linalg.norm(ta.pos(a) - ta.pos(b)) / ta.NM)
 
 
-def _approach_alignment(faf, amap, end):
-    """Test the extended centerline for a local terminal course through the station."""
+def _approach_alignment(faf, amap, end, on_airport=True):
+    """Straight-in alignment of the FAF-to-MAP course with the landing runway.
+
+    8260.3G ¶7-1-5.a applies ¶5-2-4.a. With an on-airport guiding facility
+    (¶4-1-1.a) the course meets the extended centerline between the LTP and
+    5,200 ft out, or passes within 500 ft of it 3,000 ft out
+    (¶5-2-4.a(2)(a)). Off-airport it meets the centerline between the LTP and
+    3,000 ft out (¶5-2-4.a(1)(a)). Convergence is limited to 30 degrees.
+    """
     cr = ta.bearing(ta.pos(amap) - ta.pos(faf))
     if abs(ta.diff(cr, end["course"])) > 30:
         return False
@@ -28,8 +36,11 @@ def _approach_alignment(faf, amap, end):
 
     if abs(cross(v, w)) > 1e-6:
         t = cross(delta, v) / cross(w, v)
-        if -5200 / ta.FT <= t <= 0:
+        if -(5200 if on_airport else 3000) / ta.FT <= t <= 0:
             return True
+    if not on_airport:
+        # Only a course along the centerline itself, parallel to it, remains.
+        return abs(cross(ta.pos(end) - ta.pos(faf), v)) < 1.0
     offset = np.abs(
         cross(ta.shift(ta.pos(end), end["course"], -3000 / ta.FNM) - ta.pos(faf), v)
     )
@@ -309,10 +320,25 @@ def _visual_straight(grid, end, course, mda, tch, angle):
     return np.hypot(distance, (mda - end["elevation_ft"]) / ta.FT) / ta.SM
 
 
-def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, sea_ft):
+def _make(
+    site,
+    ends,
+    end,
+    faf,
+    dest,
+    entry,
+    miss,
+    final,
+    grid,
+    timed=None,
+    *,
+    sea_ft,
+    excess=0.0,
+):
     cr = ta.bearing(ta.pos(dest) - ta.pos(faf))
     mdaf, mha, _, hfix, hcourse, hin, hside, hcap = miss
-    mda = ta.up(max(final, mdaf), 20)
+    # ¶2-8-5: the missed surface starts at MDA less final ROC and adjustments.
+    mda = ta.up(max(final, mdaf + excess), 20)
     fep = np.linalg.norm(ta.pos(faf) - ta.pos(end)) / ta.NM
     if max(fep, _distance(faf, dest)) > 10:
         return None, "final exceeds 10 NM"
@@ -323,12 +349,18 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, s
     angle = papi.get("nominal_angle_deg", 3.0)
     tch = papi.get("pavement_tch_ft") or papi.get("nominal_tch_ft", 40)
     gt = end["elevation_ft"]
+    # ¶5-2-4.a via ¶7-1-5.a: alignment tolerance follows the guiding facility.
+    guide = faf if timed else dest
+    aligned = _approach_alignment(faf, dest, end, ta.on_airport(guide, [end]))
+    if aligned:
+        # ¶3-2-1.c: minimum straight-in HAT is the 300 ft primary ROC of ¶7-1-5.c.
+        mda = ta.up(max(mda, round(end.get("tdze_ft", gt)) + 300), 20)
     ff = ta.up(
         max(entry["faf_floor"], mda, gt + tch + math.tan(angle * ta.DEG) * fep * ta.FNM)
     )
     vda = math.degrees(math.atan2(ff - gt - tch, fep * ta.FNM))
     straight = (
-        _approach_alignment(faf, dest, end)
+        aligned
         and angle <= vda <= min(5.70, angle + 0.2 if papi else 5.70)
         and mda < ff
     )
@@ -351,9 +383,13 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, s
         mda, car = c
         ff = ta.up(max(entry["faf_floor"], mda))
         map_xy = timed["xy"] if timed else ta.pos(dest)
-        vda = ta.circling_vda(ff, mda, ta.pos(faf), map_xy, ends)
-        if vda > 5.70:
+        cvda = ta.circling_vda(ff, mda, ta.pos(faf), map_xy, ends)
+        if cvda > ta.MAX_VDA_CAT_A:
             return None, "station FAF to CMDA exceeds full Category A angle"
+        # ¶2-8-3: a MAP at a specified distance (timed) may be no farther from
+        # the PFAF than the usable landing surface.
+        if timed and timed["nm"] > ta.surface_distance_nm(ta.pos(faf), ends) + 0.01:
+            return None, "timed MAP beyond first usable landing surface"
         vis = max(1.25, ta.quarter_sm(car * ta.NM / ta.SM))
         height = mda - round(field)
     else:
@@ -369,7 +405,11 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, s
     if_alt = ta.up(max(entry["floor"], ff))
     if if_alt > entry["cap"] or max(mha, ta.up(mda)) > hcap:
         return None, "published altitude outside evaluated holding block"
-    guide = faf if timed else dest
+    # 8260.19K ¶8-6-11.o(1): keep the formula 2-6-1 angle and TCH for a
+    # straight-in aligned course, also when only circling minimums are published.
+    straight_vda = (
+        math.degrees(math.atan2(ff - gt - tch, fep * ta.FNM)) if aligned else None
+    )
     if not ta.can_receive(guide, [ta.pos(faf), ta.pos(dest)], mda, ff, sea_ft):
         return None, "field NDB unavailable across final"
     mha = max(mha, ta.up(mda))
@@ -494,8 +534,10 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, s
         "feeder_arrival": inbound,
         "fixes": fixes,
         "legs": legs,
-        "vda_deg": round(vda, 2),
-        "tch_ft": None if circ else tch,
+        "straight_in_aligned": aligned,
+        "vda_deg": None if straight_vda is None else round(straight_vda, 2),
+        "tch_ft": tch if aligned else None,
+        "circling_vda_deg": round(cvda, 2) if circ else None,
         "if_hold": {
             "fix": ia["label"],
             "inbound_deg": round(entry["if_course"], 1),
@@ -530,8 +572,7 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, s
             "visibility_sm": vis,
             "night": False,
             "reference": "HAA" if circ else "HAT",
-            "alternate_ceiling_ft": max(800, ta.up(height)),
-            "alternate_visibility_sm": max(2, vis),
+            **ta.alternate_minima(height, vis),
         },
         "notes": [
             f"{join_text} Cross {ifst['ident']} for entry at or above {entry_ft:,} ft. Hold {entry['if_course']:03.0f}° inbound, {entry['side']} turns.",
@@ -581,8 +622,8 @@ def remote_options(site, end, ends, radios, vors, access, grid, cache):
         begin = ta.shift(ta.pos(remote), cr, -1)
         stop = ta.shift(ta.pos(local), cr, extra)
         area = ta.trap(begin, stop, spread(d + 1), spread(d + extra), cr)
-        floor = ta.peak(grid, area, 550)
-        if floor is None:
+        top = grid.peak(area)
+        if top is None:
             counts["remote final footprint incomplete"] += 1
             continue
         entries = _entries(remote, local, radios, access, grid, cache)
@@ -610,13 +651,16 @@ def remote_options(site, end, ends, radios, vors, access, grid, cache):
             )
         for timing, misses in selected:
             label = "FROM remote" if timing else "TO field"
+            # ¶3-2-2.d: PFAF-to-MAP is the station distance or the timed length.
+            excess = excess_length_roc(timing["nm"] if timing else d)
+            floor = ta.up(top + 550 + excess)
             if not misses:
                 counts[f"{label} / no assessed missed and receiving hold"] += 1
                 continue
             for entry in entries:
                 used = set()
                 for miss in sorted(misses, key=lambda m: (m[0], m[1], m[2])):
-                    k = (max(ta.up(floor, 20), miss[0]), miss[7])
+                    k = (max(ta.up(floor, 20), ta.up(miss[0] + excess, 20)), miss[7])
                     if k in used:
                         continue
                     used.add(k)
@@ -632,6 +676,7 @@ def remote_options(site, end, ends, radios, vors, access, grid, cache):
                         grid,
                         timing,
                         sea_ft=cache["sea_ft"],
+                        excess=excess,
                     )
                     counts["supported" if p else label + " / " + reason] += 1
                     if p:

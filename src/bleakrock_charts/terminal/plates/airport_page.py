@@ -225,10 +225,14 @@ def _minima(g, apps, deps):
     alternates = []
     for p in apps:
         m = p["minima"]
+        # 8260.3G ¶3-4-1.d and 8260.19K ¶8-6-12.b(4): no numeric alternate
+        # minimums when neither value exceeds 800-2; the entry is "Standard".
         alternates.append(
             (
                 p["title"],
-                f"{feet(m['alternate_ceiling_ft'])} – {_vis(m['alternate_visibility_sm'])}",
+                "Standard"
+                if m.get("alternate_standard")
+                else f"{feet(m['alternate_ceiling_ft'])} – {_vis(m['alternate_visibility_sm'])}",
             )
         )
     alternate = Table(
