@@ -12,6 +12,20 @@ NM = 1852.0
 FT = 3.280839895013123
 ALLOWANCE_FT = 300  # Scenario cap for unsurveyed above-ground obstacles and vegetation.
 LOW_CEILING = 18000
+VOR_PRIMARY_SPLAY = math.tan(math.radians(4.5))
+VOR_OUTER_SPLAY = math.tan(math.radians(6.7))
+
+
+def victor_widths(distance_nm):
+    """Primary and outer half-widths from the tracking VOR or common changeover."""
+    return np.maximum(2, distance_nm * VOR_PRIMARY_SPLAY), np.maximum(
+        3, distance_nm * VOR_OUTER_SPLAY
+    )
+
+
+def victor_clearance(lateral, primary, outer):
+    secondary = 1000 + 500 * np.clip((outer - lateral) / (outer - primary), 0, 1)
+    return np.where(lateral <= primary, 2000, secondary)
 
 
 def _up(value):
@@ -174,8 +188,9 @@ def _backward_climb(required, miles):
 def _profile(leg, grid):
     a, b = leg["a"], leg["b"]
     ax, az, bx, bz = a["x"], a["z"], b["x"], b["z"]
-    primary, outer = (4.0, 6.0) if leg["family"] == "VOR" else (4.34, 8.68)
-    r = outer * NM
+    victor = leg["family"] == "VOR"
+    primary, outer = victor_widths(leg["nm"] / 2) if victor else (4.34, 8.68)
+    r = outer * NM + (grid.margin if victor else 0)
     bounds = (min(ax, bx) - r, min(az, bz) - r, max(ax, bx) + r, max(az, bz) + r)
     window = grid.window(bounds)
     if window is None:
@@ -194,13 +209,18 @@ def _profile(leg, grid):
         )
         / NM
     )
+    if victor:
+        distance = np.minimum(projection, length - projection) / NM
+        primary, outer = victor_widths(
+            np.minimum(leg["nm"] / 2, distance + grid.margin / NM)
+        )
     inside = lateral <= outer
     if not np.all(np.isfinite(obstacles[inside])):
         return None
     d = lateral[inside]
     t = projection[inside] / NM
-    if leg["family"] == "VOR":
-        secondary = 1000 + 500 * np.clip((outer - d) / (outer - primary), 0, 1)
+    if victor:
+        roc = victor_clearance(d, primary[inside], outer[inside])
     else:
         stat_miles = np.maximum(0, d - primary) * NM / 1609.344
         secondary = 1000 + np.select(
@@ -212,7 +232,8 @@ def _profile(leg, grid):
         # the LF secondary clearance is a fixed 1,500 ft in mountainous terrain.
         away = np.minimum(t, leg["nm"] - t) + grid.margin / NM
         secondary = np.where(away > 25, 1500, secondary)
-    required = obstacles[inside] + np.where(d <= primary, 2000, secondary)
+        roc = np.where(d <= primary, 2000, secondary)
+    required = obstacles[inside] + roc
     # Delayed fix recognition: place each terrain cell one half-diagonal closer
     # to the adverse 2 NM station displacement when computing available climb.
     offset = 2 + grid.margin / NM
@@ -229,8 +250,10 @@ def _profile(leg, grid):
 
 def _radio(leg, msl_ft, ocean_m, *, full_radial=False):
     """Require signal across assigned halves, or from one VOR to its dogleg fix."""
-    primary = 4 if leg["family"] == "VOR" else 4.34
-    lateral_nm = math.hypot(leg["nm"] if full_radial else leg["nm"] / 2, primary)
+    distance = leg["nm"] if full_radial else leg["nm"] / 2
+    # Retain at least the original signal-check margin, including for cross radials.
+    primary = max(4, distance * VOR_PRIMARY_SPLAY) if leg["family"] == "VOR" else 4.34
+    lateral_nm = math.hypot(distance, primary)
     stations = (leg["a"],) if full_radial else (leg["a"], leg["b"])
     for station in stations:
         if not station["radio_position_verified"]:

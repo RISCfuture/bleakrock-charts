@@ -48,6 +48,12 @@ Use `gh run watch RUN_ID --exit-status` to follow the run. The workflow runs fro
 
 A failed run leaves a draft available for inspection. Correct a missing or incorrect draft asset and dispatch the workflow again with the same tag and reviewed digest. Existing matching assets are reused. A published edition can be reverified with the same command. Publish content changes under a new edition tag so prior download links and checksums keep their meaning.
 
+## Reproduce the v1.2.0 enroute revision
+
+Use the v1.1.0 terminal PDF, terminal register and VFR sectional from its pilot pack. Generate the IFR sheet, airspace JSON and airway register with the v1.2.0 generator using `enroute --chart ifr --dpi 200`. The bundled published-approach catalog supplies airport colors. For the atlas index, keep the procedure JSON from the v1.1.0 terminal build. A fresh terminal search against the revised network also finds new procedure candidates. The v1.2.0 edition carries forward the reviewed v1.1.0 plates and their entry and crossing altitudes.
+
+The two editions have identical airway centerlines and station assignments. All published leg minima, effective directional crossings and turn obstacle floors were checked against v1.1.0. All 61 previously available directional transfers remain available.
+
 ## Verify a download
 
 Download the four chart assets and `SHA256SUMS` together to verify the entire set with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For just the pilot pack on Windows, run the following in the download directory and compare the hash with the ZIP line in the published checksum file.

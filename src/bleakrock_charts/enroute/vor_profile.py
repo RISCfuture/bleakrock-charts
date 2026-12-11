@@ -9,10 +9,13 @@ from bleakrock_charts.enroute.assessment import (
     FT,
     LOW_CEILING,
     NM,
+    VOR_OUTER_SPLAY,
     _backward_climb,
     _radio,
     _up,
     radial_intersection,
+    victor_clearance,
+    victor_widths,
 )
 
 
@@ -90,7 +93,22 @@ def dogleg_segments(stations, fix, bearings, grid, ocean, extra=None):
     corners = fix["_corners"]
     delta = np.asarray(corners) - vertex
     path = LineString([points[0], vertex, points[1]])
-    window = grid.window(path.buffer(6 * NM, join_style=2).bounds)
+    longest = max(lengths) / NM
+    # An outside miter extends the along-track distance by width * cot(angle/2).
+    # Bound the splayed edge out to that corner when requesting terrain cells.
+    angle = math.acos(np.clip(units[0] @ units[1], -1, 1))
+    miter_run = 1 / math.tan(angle / 2)
+    max_slope = VOR_OUTER_SPLAY * max(lengths) / min(lengths)
+    if miter_run * max_slope >= 1:
+        return []  # The extrapolated splay would not close at the outside miter.
+    outer_limit = max(
+        3,
+        (longest * VOR_OUTER_SPLAY + 2 * grid.margin / NM * max_slope)
+        / (1 - miter_run * max_slope),
+    )
+    window = grid.window(
+        path.buffer(outer_limit * NM + grid.margin, join_style=2).bounds
+    )
     if window is None:
         return []
     x, z, ground, obstacles, coarse = window
@@ -103,9 +121,23 @@ def dogleg_segments(stations, fix, bearings, grid, ocean, extra=None):
         # Only a terminating station has a semicircular end. At the bend
         # continue the straight offset lines until they meet the bisector.
         lateral.append(np.where(t < 0, np.hypot(dx, dz), np.abs(dx * uz - dz * ux)))
-    d0 = np.where(side <= grid.margin, lateral[0], np.inf)
-    d1 = np.where(side >= -grid.margin, lateral[1], np.inf)
-    d = np.maximum(0, np.minimum(d0, d1) - grid.margin) / NM
+    # Widen the shorter radial toward the same protection as the longer one
+    # at the bend. Continue the same splay through the outside miter.
+    clearances = []
+    distances = []
+    for i, half in enumerate((side <= grid.margin, side >= -grid.margin)):
+        along_nm = np.maximum(0, along[i] + grid.margin / NM)
+        exposure = along_nm * max(lengths) / lengths[i]
+        primary, outer = victor_widths(exposure)
+        dist = np.maximum(0, lateral[i] - grid.margin) / NM
+        clearances.append(
+            np.where(
+                half & (dist <= outer), victor_clearance(dist, primary, outer), -np.inf
+            )
+        )
+        distances.append(dist)
+    clearance = np.maximum(*clearances)
+    lateral_nm = np.where(clearances[0] >= clearances[1], distances[0], distances[1])
     displacement = delta @ normal
     memberships = (
         side <= displacement.max() + grid.margin,
@@ -163,12 +195,12 @@ def dogleg_segments(stations, fix, bearings, grid, ocean, extra=None):
         intervals.append((1, fix, stations[1], memberships[1]))
     for i, start, end, member in intervals:
         s = stations[i]
-        inside = (d <= 6) & member
+        inside = np.isfinite(clearance) & member
         if not inside.any() or not np.isfinite(obstacles[inside]).all():
             return []
         iz, ix = np.nonzero(inside)
-        dist = d[inside]
-        roc = np.where(dist <= 4, 2000, 1000 + 500 * np.clip((6 - dist) / 2, 0, 1))
+        dist = lateral_nm[inside]
+        roc = clearance[inside]
         required = obstacles[inside] + roc
         k = int(np.argmax(required))
         moca = _up(required[k])

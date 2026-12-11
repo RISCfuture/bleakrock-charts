@@ -1,9 +1,12 @@
 import json
 from importlib.resources import files
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from bleakrock_charts.data.catalog import AIRWAYS, TERMINAL, load_airways, load_terminal
+from bleakrock_charts.enroute.assessment import NM, _profile
 from bleakrock_charts.game import paths
 from bleakrock_charts.game.installation import cache_key
 from bleakrock_charts.terminal.fix_names import assign_fix_names
@@ -12,8 +15,8 @@ from bleakrock_charts.terminal.fix_names import assign_fix_names
 def test_stock_airways_preserve_priority_and_define_cross_radials():
     routes = {route.ident: route for route in AIRWAYS.station_routes}
     assert routes["V11"].alignments == (
-        ("Beggs", "Oakden"),
         ("Beggs", "Morton", "Oakden"),
+        ("Beggs", "Oakden"),
     )
     crossing = next(
         route for route in AIRWAYS.intersection_routes if route.ident == "V16"
@@ -26,6 +29,23 @@ def test_stock_airways_preserve_priority_and_define_cross_radials():
         crossing.altitude_change_fix.cross_station,
         crossing.altitude_change_fix.cross_radial_deg,
     ) == ("Eastell", 8)
+
+
+def test_victor_corridor_widens_toward_midpoint_in_both_directions():
+    # At 3.5 NM offset the near-station peak falls outside the outer edge.
+    # The 40 NM tracking distance puts the central ridge inside the secondary area.
+    x = np.array([1, 40]) * NM
+    z = np.array([[0], [3.5]]) * NM
+    heights = np.array([[0, 0], [12000, 6000]], dtype=float)
+    window = (x, z, heights, heights, np.zeros_like(heights, dtype=bool))
+    grid = SimpleNamespace(
+        margin=0, native_bounds=(-1e6,) * 2, window=lambda bounds: window
+    )
+    a, b = {"x": 0, "z": 0}, {"x": 80 * NM, "z": 0}
+    for start, end in ((a, b), (b, a)):
+        leg = {"a": start, "b": end, "nm": 80, "family": "VOR"}
+        assert _profile(leg, grid)["moca"] == 7400
+        assert _profile({**leg, "family": "NDB"}, grid)["moca"] == 14000
 
 
 def test_stock_search_alternatives_depend_on_airport_and_sweep():
