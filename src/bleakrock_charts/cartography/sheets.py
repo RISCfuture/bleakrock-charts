@@ -8,7 +8,10 @@ from reportlab.pdfgen.canvas import Canvas
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
-from bleakrock_charts.cartography.aviation_symbols import draw_vfr_facilities
+from bleakrock_charts.cartography.aviation_symbols import (
+    SECTIONAL_ROSE_RADIUS,
+    draw_vfr_facilities,
+)
 from bleakrock_charts.cartography.drawing import (
     BROWN,
     GRAY,
@@ -49,6 +52,7 @@ from bleakrock_charts.cartography.ifr_symbols import (
     readable_angle,
 )
 from bleakrock_charts.cartography.names import names_for_chart
+from bleakrock_charts.cartography.sectional_airways import draw_victor_airways
 from bleakrock_charts.cartography.terrain import highest_measured, make_base
 from bleakrock_charts.cartography.topographic_labels import (
     add_vfr_topography,
@@ -833,7 +837,14 @@ def render_chart(kind, data, elev, basemap, outfile, design, fiction, dpi):
     for site in data["airports"]:
         if site.get("vor"):
             x, y = mp.point(site.get("vor_x", site["x"]), site.get("vor_z", site["z"]))
-            labels.protect_rose(x, y, 57 if kind == "vfr" else ROSE_RADIUS)
+            labels.protect_rose(
+                x, y, SECTIONAL_ROSE_RADIUS if kind == "vfr" else ROSE_RADIUS
+            )
+    if fiction and kind == "vfr":
+        for site in data["airports"]:
+            if site.get("runways"):
+                labels.protect(*mp.point(site["x"], site["z"]), 7)
+        draw_victor_airways(c, mp, legs, labels)
     if fiction and kind == "ifr":
         for site in data["airports"]:
             if site["kind"] != "Isolated":

@@ -25,6 +25,7 @@ from bleakrock_charts.cartography.ifr_symbols import (
     VICTOR_WIDTH,
     makeup_arrow,
 )
+from bleakrock_charts.cartography.sectional_airways import legend_sample
 from bleakrock_charts.cartography.terrain import TINTS
 from bleakrock_charts.enroute.network import FT, NM
 
@@ -141,6 +142,8 @@ def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
         "Nondirectional beacon   •   kHz",
         lambda x, y: ndb_symbol(c, x, y, MAGENTA if vfr else BROWN),
     )
+    if fiction and vfr:
+        sym("Victor airway  •  VOR to VOR", lambda x, y: legend_sample(c, x, y))
     if vfr:
 
         def tower(x, y):

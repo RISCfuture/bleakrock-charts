@@ -142,6 +142,9 @@ def _restore_tint(c, mp, base, x, y, shape):
     c.restoreState()
 
 
+SECTIONAL_ROSE_RADIUS = 57
+
+
 def _rose(c, x, y, r):
     c.saveState()
     stroke(c, BLUE, 0.75)
@@ -416,9 +419,9 @@ def draw_vfr_facilities(c, mp, airports, labels, base):
     for site in fields:
         if site.get("vor"):
             x, y = mp.point(site.get("vor_x", site["x"]), site.get("vor_z", site["z"]))
-            _rose(c, x, y, 57)
+            _rose(c, x, y, SECTIONAL_ROSE_RADIUS)
             # The common map label engine already reserves the rose perimeter.
-            for dist in range(8, 57, 5):
+            for dist in range(8, SECTIONAL_ROSE_RADIUS, 5):
                 labels.protect(x, y + dist, 1.5)
     c.restoreState()
     for site in fields:
