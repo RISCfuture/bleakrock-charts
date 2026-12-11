@@ -159,7 +159,17 @@ def test_build_from_layout_and_symlinked_install(linux_home, tmp_path):
     real = install(linux_home, "Deadstick Real", build="32000000")
     link = tmp_path / "linked"
     link.mkdir()
-    (link / "Deadstick").symlink_to(real, target_is_directory=True)
+    alias = link / "Deadstick"
+    try:
+        alias.symlink_to(real, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # A junction exercises directory alias resolution on Windows accounts
+        # without the Create symbolic links privilege.
+        import _winapi
+
+        _winapi.CreateJunction(str(real), str(alias))
     assert paths.steam_build(link / "Deadstick") == "32000000"
 
 

@@ -14,7 +14,7 @@ The Chapter 7 search found 52 ordered remote-FAF/airport pairs at 27 of the 33 r
 
 A feeder must connect to a charted airway station with an assessed altitude. The approach can reverse over the remote FAF itself, or over a third NDB that defines a 5–15 NM intermediate segment. In the second arrangement the course change at the station-passage FAF is limited to 30°. The final terrain check extends through the farther of the landing end and MAP and encloses both stations’ NDB final-area widths. The scenario applies 300 ft of final primary clearance plus 250 ft for precipitous terrain. Where the PFAF-to-MAP distance exceeds 6 NM, 5 ft per tenth of a mile is added (§3-2-2.d). The final and missed checks apply this before rounding. The length is the station distance for station passage and the timed distance for a timed MAP. These procedures use the same missed approach, holding, visible-runway and normal-descent tests as the other candidates. [FAA Order 8260.3G, § 2-4-5.e](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=55) · [§ 2-5-3](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=65) · [§ 3-2-2.d](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=133)
 
-Only Morton passed the complete remote-FAF screen. Both surviving guidance types use Boyce NDB (BC, 506 kHz) as the FAF. The published Morton NDB-B uses MTN station passage for its MAP and gives a circling MDA of 4,500 ft MSL, 3,123 ft HAA and 1¾ SM visibility. The screened outbound alternative reaches its timed MAP 5.8 NM after BC, which takes 4 min 38 sec at 75 kt, and requires 4 SM. The retained Morton VOR/DME-A has a 2,300 ft MSL MDA at the same 1¾ SM visibility. The screening register records the candidate station identifiers, outcomes and passing guidance types for each runway end.
+Morton yielded remote-FAF candidates using Boyce NDB (BC, 506 kHz). The best remote candidate requires 4 SM visibility. The published Morton NDB-B uses the on-field beacon and requires 1¾ SM at 4,500 ft MSL. The decision register records each screened guidance type.
 
 ## Heights and horizontal protection
 
@@ -45,21 +45,21 @@ For a circling procedure, a calculated PFAF-to-CMDA angle screens the instrument
 
 ## Result for the installed game build
 
-The screen covers 33 named runway airports and 74 runway directions. Six procedures at four airports have Category A circling minima and a checked daylight circuit. The four VOR/DME approaches and Oakden NDB-B have access from V11. Morton NDB-B enters from the Cole–Boyce leg of A7. Where two guidance types qualify, the generator retains each and assigns distinct circling suffixes. The protected instrument course, visual landing direction and missed track are printed separately on each plate.
+The screen covers 33 named runway airports and 74 runway directions. Six procedures at four airports have Category A circling minima and a checked daylight circuit. All six procedures have access from V11. Where two guidance types qualify, the generator retains each and assigns distinct circling suffixes. The protected instrument course, visual landing direction and missed track are printed separately on each plate.
 
 | Airport | Final guidance and inbound grid course | MDA / HAA, ft | Visibility | Checked daylight landing |
 |---|---|---:|---:|---|
 | Beggs | BS VOR/DME, 105° | 2,000 / 800 | 1¾ SM | RWY 03, left circuit, 5.46 NM after entry |
-| Morton | MTN VOR/DME, 315° | 2,300 / 923 | 1¾ SM | RWY 36, left circuit, 6.36 NM after entry |
+| Morton | MTN VOR/DME, 315° | 2,400 / 1,023 | 1¾ SM | RWY 36, left circuit, 6.36 NM after entry |
 | Oakden | OKN VOR/DME, 335° | 7,680 / 2,686 | 3 SM | RWY 01, left circuit with one additional orbit, 9.30 NM after entry |
 | Jones | Remote MTN VOR/DME, 185° | 2,900 / 1,059 | 2 SM | RWY 05, left circuit, 5.36 NM after entry |
-| Morton | BC → MTN NDB, 193° | 4,500 / 3,123 | 1¾ SM | RWY 36, left circuit with one additional orbit, 9.42 NM after entry |
+| Morton | MTN NDB, 150° | 4,500 / 3,123 | 1¾ SM | RWY 36, left circuit with one additional orbit, 9.42 NM after entry |
 | Oakden | OKN NDB, 015° | 8,100 / 3,106 | 1¾ SM | RWY 33, left circuit with one additional orbit, 9.96 NM after entry |
 
-These figures come from the run before the TERPS compliance revision. That revision added the excess-length adjustment, stepdown placement and benefit tests, stepdown circling angles, the procedure-turn allowance, MAP and landing-surface limits, the TDZE-based HAT, the 400 ft turning-missed limit and standard alternates. A regenerated run can change the MDAs, retain or drop the Beggs stepdown, and remove a candidate. Under the new alternate rule, Beggs (800 ft HAA, 1¾ SM) would show "Standard".
+Edition v1.4.0 retains the Beggs stepdown and gives Beggs standard alternate minima. Morton VOR/DME-A has a 2,400 ft MDA and requires 1,100-2 for filing as an alternate.
 
-Morton NDB-B enters the Boyce hold at or above 7,300 ft, with an 8,000 ft maximum. Cross BC inbound on final at or above 6,900 ft, then retune the ADF to MTN. The missed uses MTN VOR/DME on R-193 to D8.0. Oakden NDB-B crosses OKN at or above 10,000 ft and makes a right procedure turn within 5 NM, completing the turn at or above 9,100 ft. OKN passage inbound identifies the MAP. The missed goes to Ede NDB for the hold.
+Morton NDB-B begins at MTN at or above 7,600 ft. Complete the left procedure turn within 5 NM and return inbound on 150° to MTN. The missed uses MTN VOR/DME R-150 to D14.0. Oakden NDB-B crosses OKN at or above 10,000 ft and makes a right procedure turn within 5 NM, completing the turn at or above 9,100 ft. OKN passage inbound identifies the MAP. The missed goes to Ede NDB for the hold.
 
-Beggs uses an approach stepdown at BS R-285 / D2.9 and has a 3,000 ft missed hold east of the airport. Morton uses a southeast initial approach fix and a missed hold northwest of its radio station. At Oakden, the initial and intermediate fixes share D10.7. They are different points identified by R-189 and R-155 respectively. The V11 entry follows the DME arc to the intermediate course. At Jones, cross the Morton VOR during final. The D2.7 FAF lies on R-005 and the D2.2 MAP lies on R-185.
+Beggs uses an approach stepdown at BS R-285 / D2.9 and has a 3,000 ft missed hold east of the airport. Morton uses a southeast initial approach fix and a missed hold northwest of its radio station. At Oakden, the initial and intermediate fixes share D12.7. They are different points identified by R-189 and R-155 respectively. The V11 entry follows the DME arc to the intermediate course. At Jones, cross the Morton VOR during final. The D2.7 FAF lies on R-005 and the D2.2 MAP lies on R-185.
 
 Sparks and Eastell both produced obstacle-screened instrument geometry, including designs that approached or held over the sea. Their remaining heights or visibility demands prevented a normal landing under the game-weather and circuit limits. Boyce produced a candidate with adequate geometric range to the runway, but terrain interrupted the modeled view during the visual maneuver. No approach is published for those fields.

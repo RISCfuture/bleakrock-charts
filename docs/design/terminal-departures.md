@@ -24,12 +24,12 @@ Where a direct route failed, the study tested available runway-aligned VOR radia
 
 | Instrument runway | Route and crossing | Minimum climb |
 |---|---|---|
-| Beggs 21 | MTN at 10,000 ft, V11 toward OKN | 390 ft/NM |
-| Oakden 15 | BL at 10,500 ft, A7 toward BC | 455 ft/NM |
-| Oakden 19 | MTN at 8,200 ft, V11 toward BS | 200 ft/NM |
-| Oakden 26 | MTN at 8,200 ft, V11 toward BS | 200 ft/NM, with low close-in terrain notes |
+| Beggs 21 | MTN at 10,000 ft, V11 toward OKN | 386 ft/NM |
+| Oakden 15 | BL at 10,500 ft, A7 toward BC | 452 ft/NM |
+| Oakden 19 | MTN at 7,800 ft, V11 toward BS | 200 ft/NM |
+| Oakden 26 | MTN at 7,600 ft, V11 toward BS | 200 ft/NM, with low close-in terrain notes |
 
-The screen caps instrument gradients at 500 ft/NM and provides a visual alternative for each nonstandard instrument gradient. It retains the gradient up to the published crossing altitude. Real VCOA-only treatment of obstacles requiring more than 500 ft/NM can require FAA Flight Standards approval. Bleakrock visual-only entries document a simulator design assumption. The gradients in this table and the airport results below come from the last full build, which rounded gradients up to 5 ft/NM and measured the radial first leg from the DER; a rebuild can lower them by a few feet per mile. [FAA Order 8260.3G, §13-2-2.b(4)–(5)](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=290)
+The screen caps instrument gradients at 500 ft/NM and provides a visual alternative for each nonstandard instrument gradient. It retains the gradient up to the published crossing altitude. Real VCOA-only treatment of obstacles requiring more than 500 ft/NM can require FAA Flight Standards approval. Bleakrock visual-only entries document a simulator design assumption. Edition v1.4.0 uses gradients rounded up to the next whole ft/NM. [FAA Order 8260.3G, §13-2-2.b(4)–(5)](https://www.faa.gov/documentLibrary/media/Order/Order_8260.3G.pdf#page=290)
 
 ## Chart presentation
 

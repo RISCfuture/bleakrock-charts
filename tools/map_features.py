@@ -179,10 +179,11 @@ def feature_groups(data, airspace, plates, register, projection):
 
 
 def add_radio_hits(page, frame, groups, layer):
-    from bleakrock_charts.frequencies import mhz
-
     """Locate the radio label's actual printed name, frequency and callsign."""
     import pymupdf
+
+    from bleakrock_charts.cartography.aviation_symbols import channel_text
+    from bleakrock_charts.frequencies import mhz
 
     spans = defaultdict(set)
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
@@ -222,11 +223,11 @@ def add_radio_hits(page, frame, groups, layer):
         primary = next((r for r in radios if r["type"] != "NDB"), radios[0])
         lf = next((r for r in radios if r is not primary), None)
         value, ident = primary["frequency"], primary["ident"]
+        number = str(int(value)) if primary["type"] == "NDB" else mhz(value)
+        channel = channel_text(value) if primary["type"] == "VOR/DME" else ""
+        token = number
         if layer == "ifr":
-            number = str(int(value)) if primary["type"] == "NDB" else mhz(value)
-            token = f"{number} {ident}"
-        else:
-            token = mhz(value)
+            token = " ".join(filter(None, [number, ident, channel.removeprefix("Ch ")]))
         # A chart includes other numbers (altitudes, courses and UNICOM).
         # Match the station's printed name immediately above its tuning row.
         # Ede's name and ident coincide, so verify their vertical order as well.
@@ -242,16 +243,19 @@ def add_radio_hits(page, frame, groups, layer):
         )
         main = title | tuning
         if layer == "vfr":
-            # Sectional prints the frequency and identifier as separate spans.
-            code = only(
-                [
-                    rect
-                    for rect in boxes(ident)
-                    if abs(rect.y1 - tuning.y1) < 1 and 0 <= rect.x0 - tuning.x1 < 5
-                ],
-                ident,
-            )
-            main |= code
+            # The sectional prints channel (when present) and ID after the frequency.
+            previous = tuning
+            for field in filter(None, [channel, ident]):
+                previous = only(
+                    [
+                        rect
+                        for rect in boxes(field)
+                        if abs(rect.y1 - previous.y1) < 1
+                        and 0 <= rect.x0 - previous.x1 < 5
+                    ],
+                    ident,
+                )
+                main |= previous
         if lf:
             lf_boxes = boxes(str(int(lf["frequency"])))
             if layer == "vfr":
