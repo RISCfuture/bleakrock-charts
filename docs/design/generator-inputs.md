@@ -16,6 +16,12 @@ The approach search tries pairs of final and intermediate segment lengths in the
 
 The enroute renderer first looks in its output directory for `Bleakrock-terminal-procedures.json`. If it is absent, the renderer uses the bundled approach index for the named game build. The `--terminal-procedures PATH` option explicitly selects a register. Update the bundled index when a new edition changes the build or the airports qualifying for approaches. [Bundled approach index](../../src/bleakrock_charts/data/published-approaches.json)
 
+## Game build
+
+Every extraction and survey records the Steam build of the installation it read. The generator finds the game's `appmanifest_*.acf` in the `steamapps` folder above `common`, or in any Steam library listed in `libraryfolders.vdf`, by matching the manifest's `installdir` to the selected installation. If no manifest matches, for example in a copied installation, generation stops. Supply `--build ID` with the Steam build ID (Steam › Deadstick › Properties › Updates), or set `BLEAKROCK_GAME_BUILD`. The build forms part of the extraction cache key. It must match the bundled approach index for the enroute sheets to use it. The VOR receiver model applies only to builds whose cockpit DME code has been checked. For any other build, plain VORs are charted without DME and the generator prints a warning. [Receiver data](../../src/bleakrock_charts/game/radios.py)
+
+Unknown or misspelled keys in `airways.json` and `terminal.json` are rejected, as are station lists that repeat a station.
+
 ## Reproduce the released sheets
 
 From the activated environment, generate the terminal book before the enroute sheets. The first edition used 200 DPI for the enroute terrain raster.

@@ -278,7 +278,9 @@ def run(args):
     game = args.game
     if game is None and (args.from_cache is None or args.ground is None):
         game = find_game()
-    cache = args.from_cache or load_or_extract(game, args.cache, 4)
+    cache = args.from_cache or load_or_extract(
+        game, args.cache, 4, getattr(args, "build", None)
+    )
     data = read(cache / "data.json")
     apply_receiver_data(data)
     print("Reading airport geometry and obstacle survey ...", flush=True)
@@ -287,7 +289,7 @@ def run(args):
     else:
         from bleakrock_charts.game.ground import extract_ground
 
-        ground = extract_ground(game)
+        ground = extract_ground(game, getattr(args, "build", None))
     check_ground_build(data, ground)
     terrain = TerminalTerrain(cache, data, ground)
     air = read(args.airspace) if args.airspace else airways(data, cache)

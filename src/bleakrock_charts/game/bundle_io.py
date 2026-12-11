@@ -2,6 +2,7 @@
 
 import bisect
 import io
+import lzma
 import struct
 
 import lz4.block
@@ -10,7 +11,11 @@ from UnityPy.streams import EndianBinaryReader
 
 
 def _unpack(stream, fmt):
-    return struct.unpack(fmt, stream.read(struct.calcsize(fmt)))
+    size = struct.calcsize(fmt)
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated UnityFS data")
+    return struct.unpack(fmt, data)
 
 
 def _string(stream):
@@ -26,16 +31,19 @@ def _string(stream):
 
 def _decompress(source, size, flags):
     codec = flags & 63
-    if codec == 0:
-        result = source
-    elif codec in (2, 3):
-        result = lz4.block.decompress(source, uncompressed_size=size)
-    elif codec == 1:
-        from UnityPy.helpers.CompressionHelper import decompress_lzma
+    try:
+        if codec == 0:
+            result = source
+        elif codec in (2, 3):
+            result = lz4.block.decompress(source, uncompressed_size=size)
+        elif codec == 1:
+            from UnityPy.helpers.CompressionHelper import decompress_lzma
 
-        result = decompress_lzma(source)
-    else:
-        raise ValueError(f"Unsupported UnityFS compression type {codec}")
+            result = decompress_lzma(source)
+        else:
+            raise ValueError(f"Unsupported UnityFS compression type {codec}")
+    except (lz4.block.LZ4BlockError, lzma.LZMAError, EOFError) as exc:
+        raise ValueError(f"Corrupt or truncated UnityFS block: {exc}") from exc
     if len(result) != size:
         raise ValueError("Truncated UnityFS block")
     return result
@@ -44,9 +52,15 @@ def _decompress(source, size, flags):
 class Bundle:
     def __init__(self, path):
         self.path = path
+        try:
+            self._read_header(path)
+        except (ValueError, struct.error) as exc:
+            raise ValueError(f"Cannot read UnityFS bundle {path}: {exc}") from exc
+
+    def _read_header(self, path):
         with path.open("rb") as stream:
             if _string(stream) != "UnityFS":
-                raise ValueError(f"{path.name} is not a UnityFS bundle")
+                raise ValueError("not a UnityFS bundle")
             (version,) = _unpack(stream, ">I")
             _string(stream)
             _string(stream)
@@ -55,6 +69,8 @@ class Bundle:
                 stream.seek((stream.tell() + 15) & ~15)
             start = stream.tell()
             if flags & 128:
+                if packed > size:
+                    raise ValueError("block listing lies outside the file")
                 stream.seek(size - packed)
             listing = io.BytesIO(_decompress(stream.read(packed), raw, flags))
             if not flags & 128:
@@ -73,9 +89,14 @@ class Bundle:
         self.members = {}
         for _ in range(count):
             pos, length, _ = _unpack(listing, ">QQI")
-            self.members[_string(listing)] = (pos, length)
+            name = _string(listing)
+            if pos + length > self.raw_offsets[-1]:
+                raise ValueError(f"member {name} extends beyond the data blocks")
+            self.members[name] = (pos, length)
 
     def read(self, name, offset=0, size=None):
+        if name not in self.members:
+            raise ValueError(f"{self.path.name} has no member {name}")
         base, length = self.members[name]
         if size is None:
             size = length - offset
@@ -90,7 +111,10 @@ class Bundle:
             i = first
             while self.raw_offsets[i] < stop:
                 raw, packed, flag = self.blocks[i]
-                block = _decompress(stream.read(packed), raw, flag)
+                try:
+                    block = _decompress(stream.read(packed), raw, flag)
+                except ValueError as exc:
+                    raise ValueError(f"{self.path.name}: {exc}") from exc
                 pos = self.raw_offsets[i]
                 dest.write(memoryview(block)[max(0, start - pos) : stop - pos])
                 i += 1

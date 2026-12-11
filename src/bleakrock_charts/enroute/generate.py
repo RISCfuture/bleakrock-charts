@@ -21,7 +21,9 @@ def run(args):
     cache = args.from_cache
     if cache is None:
         game = (args.game or find_game()).resolve()
-        cache = load_or_extract(game, args.cache, args.terrain_step)
+        cache = load_or_extract(
+            game, args.cache, args.terrain_step, getattr(args, "build", None)
+        )
     print(f"Chart data: {cache}", flush=True)
     data = json.loads((cache / "data.json").read_text(encoding="utf-8"))
     from bleakrock_charts.game.radios import apply_receiver_data

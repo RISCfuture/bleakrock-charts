@@ -1,7 +1,18 @@
 """Command-line interface for Bleakrock simulator charts."""
 
 import argparse
+import struct
 from pathlib import Path
+
+from bleakrock_charts.game.paths import BUILD_ENV
+
+
+def _build_option(parser):
+    parser.add_argument(
+        "--build",
+        help="Steam build ID of the installed game, when its Steam app manifest "
+        f"cannot be found (also read from ${BUILD_ENV})",
+    )
 
 
 def _enroute_options(parser):
@@ -25,6 +36,7 @@ def _enroute_options(parser):
     parser.add_argument(
         "--out", type=Path, default=Path("charts"), help="output directory"
     )
+    _build_option(parser)
     parser.add_argument("--chart", choices=["both", "vfr", "ifr"], default="both")
     parser.add_argument(
         "--terminal-procedures",
@@ -72,11 +84,13 @@ def _terminal_options(parser):
         help="Use the enroute generator's Bleakrock-airspace.json",
     )
     parser.add_argument("--out", type=Path, default=Path("charts"))
+    _build_option(parser)
 
 
 def _survey_options(parser):
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    _build_option(parser)
 
 
 def main(argv=None):
@@ -107,5 +121,5 @@ def main(argv=None):
         else:
             from bleakrock_charts.game.ground import run
         run(args)
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, EOFError, struct.error) as exc:
         parser.exit(1, f"Chart generation failed: {exc}\n")

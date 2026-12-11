@@ -20,15 +20,17 @@ from UnityPy.helpers.MeshHelper import MeshHandler
 from bleakrock_charts.game.bundle_io import Bundle
 from bleakrock_charts.game.extract import (
     Scene,
+    _airport_table,
     _asset,
     _bundle,
     _components,
+    _first,
     _one,
     _runway,
     _translations,
     _world_scene,
 )
-from bleakrock_charts.game.paths import unity_data_directory
+from bleakrock_charts.game.paths import game_build, unity_data_directory
 
 FT_PER_M = 1 / 0.3048
 UPGRADE_NAMES = (
@@ -80,11 +82,7 @@ def runway_record(scene, ptr, sea):
 
 def _design_tables(data):
     core = _asset(_bundle(data / "StreamingAssets" / "aa", "core_assets_*.bundle"))
-    records = next(
-        d["Airports"]
-        for o in _components(core, "Airports", "TableName")
-        if (d := o.read_typetree())["TableName"] == "Airports"
-    )
+    records = _airport_table(core)["Airports"]
     return {r["SceneName"]: r for r in records}, _translations(data)
 
 
@@ -176,6 +174,8 @@ class MeshLibrary:
                 b = Bundle(path)
                 self.bundles.update((n, b) for n in b.members)
             self.indexed = True
+        if member not in self.bundles:
+            raise ValueError(f"No installed bundle contains {member}")
         return self.bundles[member]
 
     def mesh(self, ptr):
@@ -184,12 +184,15 @@ class MeshLibrary:
             return self.meshes[key]
         asset = self.scene.asset
         if key[0]:
+            if not 0 < key[0] <= len(asset.externals):
+                raise ValueError(f"Mesh refers to missing external file #{key[0]}")
             member = Path(asset.externals[key[0] - 1].path).name
             if member not in self.assets:
                 system_path = self.data / "Resources" / member
                 if system_path.is_file():
-                    self.assets[member] = next(
-                        iter(UnityPy.load(str(system_path)).files.values())
+                    self.assets[member] = _first(
+                        UnityPy.load(str(system_path)).files.values(),
+                        f"No serialized file in {system_path}",
                     )
                 else:
                     self.assets[member] = self.owner(member).serialized(member)
@@ -761,7 +764,30 @@ def _attach_points(scene, lib, world, airports, sources, sea):
     return obstacles
 
 
-def _terrain_envelope(scene, world, bundle, sea):
+# Envelope check against native 4 m sample maxima. It needs the full-resolution
+# terrain, so the survey does not repeat it; it applies only to the measured build.
+ENVELOPE_VERIFICATION = {
+    "build": "27120041",
+    "native_land_cells": 27751,
+    "zero_instance_land_cells": 3247,
+    "largest_native_underestimate_m": 15.94,
+    "median_native_error_m": -0.4,
+    "note": "Compared against native 4 m sample maxima on 36 tiles. The 30 m allowance is a simulator planning assumption outside the measured overlap.",
+}
+
+
+def _envelope_verification(build):
+    if str(build) == ENVELOPE_VERIFICATION["build"]:
+        return dict(ENVELOPE_VERIFICATION)
+    return {
+        "build": str(build),
+        "verified": False,
+        "measured_build": ENVELOPE_VERIFICATION["build"],
+        "note": f"The vegetation envelope was compared with native terrain only in build {ENVELOPE_VERIFICATION['build']}. Its 30 m allowance is unverified for this build.",
+    }
+
+
+def _terrain_envelope(scene, world, bundle, sea, build):
     """Decode the complete vegetation renderer's terrain-cell vertical extents.
 
     InstanceChunk offsets are relative to MacroBlockCPU, which is relative
@@ -828,25 +854,21 @@ def _terrain_envelope(scene, world, bundle, sea):
         "maximum_m": maxima.round(3).tolist(),
         "allowance_m": 30,
         "method": "Vegetation renderer vertical extent. Terrain origin + macroblock offset + grass-chunk yPos + height, referenced to game ocean. Includes zero-instance chunks. Row zero south.",
-        "verification": {
-            "build": "27120041",
-            "native_land_cells": 27751,
-            "zero_instance_land_cells": 3247,
-            "largest_native_underestimate_m": 15.94,
-            "median_native_error_m": -0.4,
-            "note": "Compared against native 4 m sample maxima on 36 tiles. The 30 m allowance is a simulator planning assumption outside the measured overlap.",
-        },
+        "verification": _envelope_verification(build),
     }
 
 
-def extract_ground(game):
+def extract_ground(game, build=None):
+    """Survey airport geometry and obstructions. ``build`` overrides the Steam manifest."""
+    build = game_build(game, build)
     data, bundle, scene, world, sea = _scene_context(game)
     airports, sources = _inventory(scene, world, sea, *_design_tables(data))
     lib = MeshLibrary(data, bundle, scene)
     _runway_lights(scene, airports, sources)
     obstacles = _attach_points(scene, lib, world, airports, sources, sea)
     return {
-        "terrain_envelope": _terrain_envelope(scene, world, bundle, sea),
+        "build": build,
+        "terrain_envelope": _terrain_envelope(scene, world, bundle, sea, build),
         "airports": airports,
         "obstacles": obstacles,
         "obstacle_method": "Transformed mesh vertices, conservative convex footprints. Includes selected airport structures and world landmarks. Stock flag describes a fresh game; vegetation and dynamic scenery incomplete.",
@@ -854,7 +876,7 @@ def extract_ground(game):
 
 
 def run(args):
-    result = extract_ground(args.game)
+    result = extract_ground(args.game, getattr(args, "build", None))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     from tempfile import NamedTemporaryFile
 

@@ -13,7 +13,7 @@ from UnityPy.helpers.MeshHelper import MeshHandler
 
 from bleakrock_charts.game.bundle_io import Bundle
 from bleakrock_charts.game.map_maxima import combine_maps
-from bleakrock_charts.game.paths import unity_data_directory
+from bleakrock_charts.game.paths import game_build, unity_data_directory
 
 KINDS = ("Major", "Minor", "Strip", "Isolated")
 SURFACES = ("Debug", "Paved", "Unpaved", "Gravel", "Terrain", "Snow", "Dirt")
@@ -74,6 +74,35 @@ def _map_generators(bundle):
                 yield name, gen
 
 
+def _first(items, missing):
+    """next() that reports a missing game object as a ValueError, not StopIteration."""
+    item = next(iter(items), None)
+    if item is None:
+        raise ValueError(missing)
+    return item
+
+
+def _airport_table(core):
+    return _first(
+        (
+            d
+            for o in _components(core, "Airports", "TableName")
+            if (d := o.read_typetree())["TableName"] == "Airports"
+        ),
+        "No Airports design table in core assets",
+    )
+
+
+def _external(asset, file_id, bundle, what):
+    """Member name of an external serialized file that must be in ``bundle``."""
+    if not 0 < file_id <= len(asset.externals):
+        raise ValueError(f"{what} refers to missing external file #{file_id}")
+    member = Path(asset.externals[file_id - 1].path).name
+    if member not in bundle.members:
+        raise ValueError(f"{what} is in {member}, absent from {bundle.path.name}")
+    return member
+
+
 def _one(asset, *signature):
     objs = list(_components(asset, *signature))
     if len(objs) != 1:
@@ -129,11 +158,17 @@ class Scene:
 def _translations(data):
     # Player assets omit the type tree for the I2 ScriptableObject. Recognize
     # aligned UTF-8 term records and read the first (English) translation.
-    resources = next(iter(UnityPy.load(str(data / "resources.assets")).files.values()))
-    obj = next(
-        o
-        for o in resources.objects.values()
-        if o.type.name == "MonoBehaviour" and o.peek_name() == "I2Languages"
+    path = data / "resources.assets"
+    resources = _first(
+        UnityPy.load(str(path)).files.values(), f"No serialized file in {path}"
+    )
+    obj = _first(
+        (
+            o
+            for o in resources.objects.values()
+            if o.type.name == "MonoBehaviour" and o.peek_name() == "I2Languages"
+        ),
+        "No I2Languages localization table in resources.assets",
     )
     raw = obj.get_raw_data()
     terms = {}
@@ -423,11 +458,14 @@ def _water_assets(scene, bundle, sea):
                         continue
                     ptr = obj.read_typetree()["m_Mesh"]
                     asset = scene.asset
+                    what = f"Stream mesh {go['m_Name']}"
                     if ptr["m_FileID"]:
-                        name = Path(asset.externals[ptr["m_FileID"] - 1].path).name
+                        name = _external(asset, ptr["m_FileID"], bundle, what)
                         if name not in shared:
                             shared[name] = bundle.serialized(name)
                         asset = shared[name]
+                    if ptr["m_PathID"] not in asset.objects:
+                        raise ValueError(f"{what} refers to a missing mesh object")
                     mesh = asset.objects[ptr["m_PathID"]].read()
                     stream = mesh.m_StreamData
                     if stream and stream.path:
@@ -485,6 +523,11 @@ def _tower_extents(scene, world, bundle, towers, sea):
                 if key not in boxes:
                     asset = scene.asset
                     if key[0]:
+                        if not 0 < key[0] <= len(asset.externals):
+                            raise ValueError(
+                                f"Tower mesh {child['m_Name']} refers to missing "
+                                f"external file #{key[0]}"
+                            )
                         member = Path(asset.externals[key[0] - 1].path).name
                         if member not in bundle.members:
                             continue
@@ -561,6 +604,8 @@ def _tile_heights(raw, node, step):
         raw, dtype="<i2", count=count, offset=blocks["m_Heights"] + 4
     ).reshape(n, n)
     heights = samples[::step, ::step].astype(np.float32)
+    # Full scale is taken as 32767. Unity's native normalization (possibly
+    # 1/32766) is unverified here; the difference is at most 31 ppm of height.
     heights *= sy / 32767
     peak_row, peak_col = np.unravel_index(samples.argmax(), samples.shape)
     peak = (
@@ -595,7 +640,7 @@ def _terrain(scene, world, bundle, sea, step, tmp):
             )
         ptr = comp["m_TerrainData"]
         if ptr["m_FileID"]:
-            member = Path(scene.asset.externals[ptr["m_FileID"] - 1].path).name
+            member = _external(scene.asset, ptr["m_FileID"], bundle, "TerrainData")
             if member not in shared:
                 shared[member] = bundle.serialized(member)
             obj = shared[member].objects[ptr["m_PathID"]]
@@ -609,92 +654,85 @@ def _terrain(scene, world, bundle, sea, step, tmp):
     z0 = min(t[0][2] for t in tiles)
     xmax = max(t[0][0] for t in tiles)
     zmax = max(t[0][2] for t in tiles)
-    result = None
-    for i, ((x, y, z), member, obj) in enumerate(tiles):
-        raw = bundle.read(member, obj.byte_start, obj.byte_size)
-        heights, cell_max, sx, sz, peak = _tile_heights(
-            raw, obj.serialized_type.node, step
-        )
-        del raw
-        if not math.isclose(sx, sz):
-            raise ValueError("Unsupported terrain with unequal x/z grid intervals")
-        spacing = sx * step
-        if result is None:
-            size = heights.shape[0]
-            span = (size - 1) * spacing
-            shape = (
-                round((zmax - z0) / spacing) + size,
-                round((xmax - x0) / spacing) + size,
-            )
-            result = np.lib.format.open_memmap(
-                tmp / "mosaic.npy", mode="w+", shape=shape, dtype=np.float32
-            )
-            result.fill(np.nan)
-            maxima = np.lib.format.open_memmap(
-                tmp / "maxima.npy", mode="w+", shape=shape, dtype=np.float32
-            )
-            maxima.fill(np.nan)
-            metadata = dict(
-                x0=float(x0),
-                z0=float(z0),
-                spacing=spacing,
-                native_spacing_m=sx,
-                native_tile_width_m=span,
-                tile_count=len(tiles),
-                mover_slots=len(mover["terrains"]),
-                ocean_world_y_m=float(sea),
-            )
-        if spacing != metadata["spacing"] or heights.shape != (size, size):
-            raise ValueError("Inconsistent tile dimensions or sample intervals")
-        col, row = (x - x0) / spacing, (z - z0) / spacing
-        if not math.isclose(col, round(col), abs_tol=0.001) or not math.isclose(
-            row, round(row), abs_tol=0.001
-        ):
-            raise ValueError("Terrain tile falls off the common grid")
-        col, row = round(col), round(row)
-        heights += np.float32(y - sea)
-        cell_max += np.float32(y - sea)
-        result[row : row + size, col : col + size] = heights
-        region = maxima[row : row + size, col : col + size]
-        np.fmax(region, cell_max, out=region)
-        del region
-        peak_height = float(peak[2] + y - sea)
-        if peak_height > metadata.get("native_highest", {}).get(
-            "elevation_m", -math.inf
-        ):
-            metadata["native_highest"] = dict(
-                x=float(x + peak[0] * sx),
-                z=float(z + peak[1] * sz),
-                elevation_m=peak_height,
-            )
-        if (i + 1) % 6 == 0:
-            print(f"Read terrain tile {i + 1}/{len(tiles)}", flush=True)
+    # The memory maps live in the caller's TemporaryDirectory. Release them on
+    # every exit, or Windows cannot remove the files and masks the real error.
+    result = maxima = region = None
     try:
+        for i, ((x, y, z), member, obj) in enumerate(tiles):
+            raw = bundle.read(member, obj.byte_start, obj.byte_size)
+            heights, cell_max, sx, sz, peak = _tile_heights(
+                raw, obj.serialized_type.node, step
+            )
+            del raw
+            if not math.isclose(sx, sz):
+                raise ValueError("Unsupported terrain with unequal x/z grid intervals")
+            spacing = sx * step
+            if result is None:
+                size = heights.shape[0]
+                span = (size - 1) * spacing
+                shape = (
+                    round((zmax - z0) / spacing) + size,
+                    round((xmax - x0) / spacing) + size,
+                )
+                result = np.lib.format.open_memmap(
+                    tmp / "mosaic.npy", mode="w+", shape=shape, dtype=np.float32
+                )
+                result.fill(np.nan)
+                maxima = np.lib.format.open_memmap(
+                    tmp / "maxima.npy", mode="w+", shape=shape, dtype=np.float32
+                )
+                maxima.fill(np.nan)
+                metadata = dict(
+                    x0=float(x0),
+                    z0=float(z0),
+                    spacing=spacing,
+                    native_spacing_m=sx,
+                    native_tile_width_m=span,
+                    tile_count=len(tiles),
+                    mover_slots=len(mover["terrains"]),
+                    ocean_world_y_m=float(sea),
+                )
+            if spacing != metadata["spacing"] or heights.shape != (size, size):
+                raise ValueError("Inconsistent tile dimensions or sample intervals")
+            col, row = (x - x0) / spacing, (z - z0) / spacing
+            if not math.isclose(col, round(col), abs_tol=0.001) or not math.isclose(
+                row, round(row), abs_tol=0.001
+            ):
+                raise ValueError("Terrain tile falls off the common grid")
+            col, row = round(col), round(row)
+            heights += np.float32(y - sea)
+            cell_max += np.float32(y - sea)
+            result[row : row + size, col : col + size] = heights
+            region = maxima[row : row + size, col : col + size]
+            np.fmax(region, cell_max, out=region)
+            region = None
+            peak_height = float(peak[2] + y - sea)
+            if peak_height > metadata.get("native_highest", {}).get(
+                "elevation_m", -math.inf
+            ):
+                metadata["native_highest"] = dict(
+                    x=float(x + peak[0] * sx),
+                    z=float(z + peak[1] * sz),
+                    elevation_m=peak_height,
+                )
+            if (i + 1) % 6 == 0:
+                print(f"Read terrain tile {i + 1}/{len(tiles)}", flush=True)
         np.savez_compressed(tmp / "terrain.npz", elevation=result, max_elevation=maxima)
     finally:
-        del result, maxima
+        del result, maxima, region
     return metadata
 
 
-def _build_id(game, data):
-    if game.parent.name.casefold() == "common":
-        for file in game.parent.parent.glob("appmanifest_*.acf"):
-            acf = file.read_text(encoding="utf-8", errors="replace")
-            directory = re.search(r'"installdir"\s+"([^"]+)"', acf)
-            build = re.search(r'"buildid"\s+"(\d+)"', acf)
-            if directory and build and directory[1].casefold() == game.name.casefold():
-                return build[1]
-    catalog = data / "StreamingAssets" / "aa" / "catalog.hash"
-    return catalog.read_text().strip() if catalog.is_file() else "Unknown"
+def extract(game: Path, cache: Path, step: int = 4, build: str | None = None):
+    """Build data.json, terrain.npz and north-up island.png. All X/Z distances are metres.
 
-
-def extract(game: Path, cache: Path, step: int = 4):
-    """Build data.json, terrain.npz and north-up island.png. All X/Z distances are metres."""
+    ``build`` overrides the Steam app manifest's build id (see paths.game_build).
+    """
     game, cache = Path(game).resolve(), Path(cache)
     if not isinstance(step, int) or step <= 0:
         raise ValueError("Terrain step must be a positive integer")
     data = unity_data_directory(game)
-    game = data.parent
+    build = game_build(game, build)
     cache.mkdir(parents=True, exist_ok=True)
     aa = data / "StreamingAssets" / "aa"
     print("Reading World2 scene manifest and objects", flush=True)
@@ -704,11 +742,7 @@ def extract(game: Path, cache: Path, step: int = 4):
     sea = scene.matrix(scene.transform(scene.get(world["ocean"])))[1, 3]
     terms = _translations(data)
     core = _asset(_bundle(aa, "core_assets_*.bundle"))
-    airport_table = next(
-        d
-        for o in _components(core, "Airports", "TableName")
-        if (d := o.read_typetree())["TableName"] == "Airports"
-    )
+    airport_table = _airport_table(core)
     records = {r["SceneName"]: r for r in airport_table["Airports"]}
     regions = _regions(core, terms)
     airports = _airports(scene, world, records, regions, terms, sea)
@@ -718,14 +752,16 @@ def extract(game: Path, cache: Path, step: int = 4):
         _asset(_bundle(aa, "ui_assets_*.bundle")), "mapTiles", "mapSize", "origin"
     )
     payload = dict(
-        build=_build_id(game, data),
+        build=build,
         scene="World2",
         airports=airports,
         **_features(scene, world, terms),
         **_water_assets(scene, bundle, sea),
     )
     _tower_extents(scene, world, bundle, payload["towers"], sea)
-    with TemporaryDirectory(prefix="extract-", dir=cache) as directory:
+    with TemporaryDirectory(
+        prefix="extract-", dir=cache, ignore_cleanup_errors=True
+    ) as directory:
         tmp = Path(directory)
         terrain = _terrain(scene, world, bundle, sea, step, tmp)
         width = planner["mapTiles"] * terrain["native_tile_width_m"]

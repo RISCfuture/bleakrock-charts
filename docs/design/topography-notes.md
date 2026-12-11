@@ -2,7 +2,7 @@
 
 ## Highest measured terrain
 
-The highest measured point in the supplied demo build is **22,706 ft** above the game ocean plane, at world **X +26,528 m, Z −4,572 m**. On the chart grid this is **14.32 NM east and 2.47 NM south** of the origin. The extraction checks every native 4 m height sample in all 36 registered World2 tiles and retains the exact coordinates of the maximum. The elevation before rounding is 6,920.776 m. Sampling only the default 16 m display grid gives 22,705 ft four metres farther south.
+The highest measured point in the supplied demo build is **22,706 ft** above the game ocean plane, at world **X +26,528 m, Z −4,572 m**. On the chart grid this is **14.32 NM east and 2.47 NM south** of the origin. The extraction checks every native 4 m height sample in all 36 registered World2 tiles and retains the exact coordinates of the maximum. The elevation before rounding is 6,920.776 m. Sampling only the default 16 m display grid gives 22,705 ft four metres farther south. Heights take 32,767 as full scale of the signed 16-bit heightmap. If the engine normalizes by 32,766, all heights would be up to 31 ppm higher. That is 0.21 m at this peak.
 
 The remaining 28 tile positions on the 8 × 8 island map have cartographic coverage. Their source texture groups terrain above about 12,000 ft into a single upper tint, with additional shading for relief. Even the measured 20,786 ft and 22,706 ft summits use the same high-terrain color class. The bitmap cannot establish a numerical upper bound on unsampled summits. The margin therefore identifies the high point as the highest **measured** terrain. An older cache without native-maximum metadata can supply only its sampled-grid maximum.
 
