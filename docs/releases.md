@@ -40,13 +40,13 @@ Write release notes in `_editions/$tag-notes.md`. Include the compatible Steam b
 gh release create "$tag" "$edition/$zip" --verify-tag --draft \
   --title "Bleakrock pilot charts $tag" --notes-file "_editions/$tag-notes.md"
 digest=$(awk -v name="$zip" '$2 == name {print $1}' "$edition/SHA256SUMS")
-gh workflow run release.yml --ref "$tag" -f "sha256=$digest"
-gh run list --workflow release.yml --branch "$tag" --limit 1
+gh workflow run release.yml --ref main -f "edition=$tag" -f "sha256=$digest"
+gh run list --workflow release.yml --branch main --limit 1
 ```
 
-Use `gh run watch RUN_ID --exit-status` to follow the run. The workflow checks the uploaded bytes, attached chart types, simulation notices, build numbers, tagged guide and preview manifest. It derives the individual PDFs and checksums from the verified ZIP, checks GitHub’s digest for each asset, confirms the tag still identifies the reviewed commit, and publishes the draft. The published URL appears in the workflow summary. [Chart releases](https://github.com/RISCfuture/bleakrock-charts/releases)
+Use `gh run watch RUN_ID --exit-status` to follow the run. The workflow runs from the main branch and checks out the selected edition tag. It checks the uploaded bytes, attached chart types, simulation notices, build numbers, tagged guide and preview manifest. It derives the individual PDFs and checksums from the verified ZIP, checks GitHub’s digest for each asset, confirms the tag still identifies the reviewed commit, and publishes the draft. The published URL appears in the workflow summary. [Chart releases](https://github.com/RISCfuture/bleakrock-charts/releases)
 
-A failed run leaves a draft available for inspection. Correct a missing or incorrect draft asset and dispatch the same workflow on the same tag and reviewed digest. Existing matching assets are reused. A published edition can be reverified with the same command. Publish content changes under a new edition tag so prior download links and checksums keep their meaning.
+A failed run leaves a draft available for inspection. Correct a missing or incorrect draft asset and dispatch the workflow again with the same tag and reviewed digest. Existing matching assets are reused. A published edition can be reverified with the same command. Publish content changes under a new edition tag so prior download links and checksums keep their meaning.
 
 ## Verify a download
 
