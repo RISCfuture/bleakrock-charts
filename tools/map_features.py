@@ -111,6 +111,7 @@ def runways(site, registered_ends):
 
 
 def feature_groups(data, airspace, plates, register, projection):
+    from bleakrock_charts.data.catalog import airport_remarks
     from bleakrock_charts.game.radios import apply_receiver_data
 
     apply_receiver_data(data)
@@ -151,6 +152,7 @@ def feature_groups(data, airspace, plates, register, projection):
                 "unicom": site["unicom_mhz"],
                 "fuel": site["fuel_stock"],
                 "lighting": site["runway_lighting"],
+                "remarks": airport_remarks(name),
                 "plates": plates.get(ident, []),
             }
         for key in ("ndb", "vor"):

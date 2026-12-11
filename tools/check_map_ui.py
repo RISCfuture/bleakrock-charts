@@ -77,6 +77,9 @@ def check(base_url, browser_channel):
             )
             close = page.get_by_role("button", name="Close details")
             panel = page.locator(".leaflet-popup")
+            expect(panel.locator(".airport-remarks li")).to_have_text(
+                airport["remarks"]
+            )
             for reference in airport.get("reference_msas", []):
                 summary = panel.get_by_text(
                     f"{reference['radius_nm']} NM MSA · {reference['facility']}",
@@ -105,6 +108,7 @@ def check(base_url, browser_channel):
                 freq = radio["frequency"]
                 tuning = f"{freq} kHz" if radio["type"] == "NDB" else f"{mhz(freq)} MHz"
                 expect(panel.get_by_text(tuning, exact=True)).to_be_visible()
+                expect(panel.locator(".airport-remarks")).to_have_count(0)
                 close.click()
                 expect(panel).to_have_count(0)
 

@@ -9,6 +9,7 @@ from reportlab.pdfgen.canvas import Canvas
 from bleakrock_charts.cartography.aviation_symbols import _NavLabel
 from bleakrock_charts.cartography.ifr_symbols import EnroutePlate
 from bleakrock_charts.cartography.sheets import Map
+from bleakrock_charts.data.catalog import airport_remarks
 from tools import map_features
 
 
@@ -18,6 +19,11 @@ def test_release_index_matches_its_chart_inventory():
     airports = [g["airport"] for g in groups]
     aids = [aid for g in groups for aid in g["navaids"]]
     assert len({a["ident"] for a in airports}) == len(groups) == 33
+    for airport in airports:
+        remarks = airport["remarks"]
+        assert remarks == airport_remarks(airport["name"])
+        assert remarks and all(r.strip() and r.endswith(".") for r in remarks)
+        assert not any("spawn" in r.lower() or "player" in r.lower() for r in remarks)
     assert sum(len(a["runways"]) for a in airports) == 37
     assert Counter(a["type"] for a in aids) == {"VOR/DME": 5, "NDB": 33}
     assert {a["ident"]: a["frequency"] for a in aids if a["type"] == "VOR/DME"} == {

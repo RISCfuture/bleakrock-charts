@@ -63,7 +63,7 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .leaflet-popup-content-wrapper { padding: 0; border-radius: 7px; color: var(--ink); border: 1px solid var(--rule); }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { box-shadow: var(--shadow); }
 .leaflet-popup-content { margin: 0; width: min(310px, calc(100vw - 38px)) !important; font: .91rem/1.42 Inter, "Segoe UI", Arial, sans-serif; }
-.feature { max-height: min(470px, calc(100dvh - 220px)); min-height: 96px; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; scrollbar-width: thin; }
+.feature { max-height: min(580px, calc(100dvh - 220px)); min-height: 96px; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; scrollbar-width: thin; }
 .feature-head, .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .7rem; }
 .feature-head h2, .dialog-head h2 { line-height: 1.15; letter-spacing: -.035em; font-size: 1.35rem; }
 .feature-head .icon-button { width: 34px; min-height: 34px; margin: -.45rem -.45rem 0 0; }
@@ -78,6 +78,9 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .feature h3, .plate-picker label { display: block; font-size: .85rem; font-weight: 680; margin: .8rem 0 .3rem; }
 .feature .runway { padding-block: .32rem; margin: 0; border-top: 1px solid var(--faint); display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .5rem; }
 .runway span { color: var(--body); }
+.feature .airport-remarks { margin: .25rem 0 .6rem; padding-left: 1.05rem; list-style: square; }
+.airport-remarks li + li { margin-top: .2rem; }
+.airport-remarks li::marker { color: var(--teal); font-size: .82em; }
 .plate-picker { border-top: 1px solid var(--faint); margin-top: .4rem; }
 select, input { border: 1px solid var(--rule); border-radius: 4px; background: white; padding: .48rem .35rem; max-width: 100%; }
 .plate-picker select { width: 100%; }
@@ -119,7 +122,7 @@ dialog::backdrop { background: #0b23376b; }
   footer div { gap: .65rem; }
   .game-build { display: none; }
   #plate-dialog { width: calc(100% - 12px); height: 96dvh; }
-  .feature { max-height: min(415px, calc(100dvh - 190px)); }
+  .feature { max-height: min(580px, calc(100dvh - 190px)); }
 }
 @media (max-height: 440px) {
   .feature { min-height: 56px; max-height: calc(100dvh - 150px); }

@@ -6,11 +6,13 @@ Charts, Airport Chart Legend (PDF pp. 71–75) and Lion International (p. 124). 
 
 import math
 
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from shapely import union_all
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
+from bleakrock_charts.data.catalog import airport_remarks
 from bleakrock_charts.terminal.plates.type import BOLD, REGULAR, feet
 
 
@@ -244,14 +246,12 @@ def _permanent_labels(field, buildings, existing, min_separation):
         points.append((x, z))
         if len(chosen) >= 3:
             break
-    if not field.get("parking") or not field.get("surfaces"):
+    if not buildings or not field.get("surfaces"):
         return chosen
-    # Place "Apron" only in a broad, connected modeled movement surface by
-    # buildings/spawn. Mask the runways themselves before testing clear width.
+    # Identify broad movement surfaces near buildings independent of aircraft
+    # starting positions. Mask the runways before testing clear width.
     surfaces = [shapely.Polygon(p["polygon"], p["holes"]) for p in field["surfaces"]]
-    spawn = field["parking"][0]
-    anchor = shapely.Point(spawn["x"], spawn["z"])
-    movement = shapely.union_all(surfaces).intersection(anchor.buffer(190))
+    movement = shapely.union_all(surfaces)
     for runway in field["runways"]:
         coords = [(e["x"], e["z"]) for e in runway["ends"]]
         movement = movement.difference(
@@ -528,6 +528,40 @@ def _scale_bars(c, x0, y0, longest, scale):
     return box(x0 - 4, y0 - 3, max(extent), y0 + 20)
 
 
+def _boxed_remarks(c, name, layout):
+    """Fit the airport note in free plan space after all symbols and leaders."""
+    remarks = airport_remarks(name)
+    if not remarks:
+        return
+    heading = "CAUTION" if name == "Beggs" else "AIRPORT REMARKS"
+    left, bottom, right, top = layout.frame.bounds
+    for limit in (123, 100, 82):
+        lines = [line for r in remarks for line in simpleSplit(r, REGULAR, 7, limit)]
+        width = 12 + max(
+            stringWidth(heading, BOLD, 7),
+            *(stringWidth(line, REGULAR, 7) for line in lines),
+        )
+        height = 17 + 9 * len(lines)
+        for x in (right - width - 5, left + 6):
+            for y in (bottom + 6, top - height - 5, (top + bottom - height) / 2):
+                rect = box(x, y, x + width, y + height)
+                if not layout.free(rect.buffer(2)):
+                    continue
+                c.saveState()
+                c.setLineWidth(0.65)
+                c.setStrokeGray(0)
+                c.setFillGray(0)
+                c.rect(x, y, width, height)
+                c.setFont(BOLD, 7)
+                c.drawString(x + 6, y + height - 10, heading)
+                c.setFont(REGULAR, 7)
+                for i, line in enumerate(lines):
+                    c.drawString(x + 6, y + height - 20 - i * 9, line)
+                c.restoreState()
+                return
+    raise ValueError(f"No clear space for airport remarks at {name}")
+
+
 def draw_ground(c, rect, airport, ground):
     """Draw the airport plan north-up and to scale inside a bottom-left (x,y,w,h) rectangle."""
     name = airport["name"] if isinstance(airport, dict) else str(airport)
@@ -567,8 +601,6 @@ def draw_ground(c, rect, airport, ground):
     ]
     for s in nearby:
         allpoints.extend(s["polygon"])
-    for p in field.get("parking", []):
-        allpoints.append((p["x"], p["z"]))
     west, south = map(min, zip(*allpoints))
     east, north = map(max, zip(*allpoints))
     pad = min(38, w * 0.11, h * 0.145)
@@ -582,12 +614,15 @@ def draw_ground(c, rect, airport, ground):
         return (x + w / 2 + (wx - cx) * scale, y + h / 2 + 5 + (wz - cz) * scale)
 
     _edge_grid(c, rect, xy, (cx, cz), scale)
+    plan_shapes = []
     for s in surfaces:
+        plan_shapes.append(Polygon([xy(*p) for p in s["polygon"]]))
         c.setFillGray(0.82)
         c.setStrokeGray(0.45)
         c.setLineWidth(0.38)
         c.drawPath(_path(c, xy, s["polygon"], s["holes"]), fill=1, stroke=1, fillMode=0)
     for s in nearby:
+        plan_shapes.append(Polygon([xy(*p) for p in s["polygon"]]))
         c.setFillGray(0.19 if s["kind"] == "hangar" else 0.39)
         c.setStrokeGray(0.20)
         c.setLineWidth(0.35)
@@ -596,6 +631,7 @@ def draw_ground(c, rect, airport, ground):
         if obj["kind"] != "windsock" or not obj["built_stock"]:
             continue
         sx, sy = xy(obj["x"], obj["z"])
+        plan_shapes.append(box(sx - 1, sy - 3, sx + 5, sy + 3))
         # The wind-cone symbol marks the installation; its direction is live in the simulator.
         c.setStrokeGray(0.1)
         c.setFillGray(1)
@@ -659,18 +695,7 @@ def draw_ground(c, rect, airport, ground):
     labels = []
     for f in field.get("facilities", []):
         if f["enabled_stock"] and f.get("points"):
-            labels.append(
-                (
-                    {
-                        "Fuel": "Fuel",
-                        "Hangar": "Player hangar",
-                        "Maintenance": "Maintenance",
-                        "Medical": "Medical",
-                    }.get(f["kind"], f["kind"]),
-                    f["points"][0],
-                )
-            )
-    labels.extend(("Aircraft spawn", p) for p in field.get("parking", []))
+            labels.append((f["kind"], f["points"][0]))
     labels.extend(
         _permanent_labels(field, nearby, labels, min(95, max(18, 5.5 / scale)))
     )
@@ -766,7 +791,7 @@ def draw_ground(c, rect, airport, ground):
         sx, sy = xy(obj["x"], obj["z"])
         _obstacle(c, sx, sy)
         obstructions.append((feet(obj["top_ft"]), sx, sy))
-    # Short leader labels refer to actual facility-component and spawn positions.
+    # Short leader labels refer to surveyed facilities and physical features.
     # A fresh-game chart omits facilities that require an upgrade.
     if isinstance(airport, dict) and "x" in airport:
         sx, sy = xy(airport["x"], airport["z"])
@@ -832,4 +857,6 @@ def draw_ground(c, rect, airport, ground):
             [(11, 5), (-11, 5), (15, -5), (-15, -5), (22, 8), (-22, 8)],
             size=5.8,
         )
+    layout.fixed.extend(plan_shapes)
+    _boxed_remarks(c, name, layout)
     c.restoreState()

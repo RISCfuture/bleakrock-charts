@@ -1,11 +1,11 @@
 {
-  "edition": "v1.4.1",
+  "edition": "v1.5.0",
   "effective": "2026-12-11",
   "game_build": "27120041",
   "pdfs": {
-    "Bleakrock-VFR-Sectional.pdf": "1aa6febed7a9dadbde8b04f3b0ba1ba254f9a9cd450e16aec86f09f2918195d2",
-    "Bleakrock-IFR-Enroute.pdf": "f331671b4b1a7816580dcb5b50fd932928a13d6b2782f994ab8592bfdcaf234b",
-    "Bleakrock-Terminal-Charts.pdf": "6c73d62e6d16e9ac40f89ad0801863cf816433a097fb3b34ff98a33a8ed46cd6"
+    "Bleakrock-VFR-Sectional.pdf": "04d70041c085e86c60839b2fd2f55a7279185d321447f937204d7f6041b65b74",
+    "Bleakrock-IFR-Enroute.pdf": "e575da9c26a1d3633db9cbdfec9c99fe99d1e790cd75e6432c9af7063ccbbadf",
+    "Bleakrock-Terminal-Charts.pdf": "61dae3c9381b4b977945134ed5f36208e1e43a931329e96250449c3a490f9168"
   },
   "frame": [
     286.0,
@@ -39,6 +39,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Hangars NE side of Rwy 12\u201330 near Rwy 30 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -83,6 +86,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Hangars near Rwy 07 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -127,6 +133,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Flight training conducted at airport."
+        ],
         "plates": [
           {
             "index": "30-9",
@@ -230,6 +239,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Wind cones E side near Rwy 16 end and W side near Rwy 34 end."
+        ],
         "plates": []
       },
       "navaids": [
@@ -274,6 +286,10 @@
         "unicom": 122.8,
         "fuel": true,
         "lighting": false,
+        "remarks": [
+          "Arpt at end of Boyce Gulch.",
+          "Fuel and maint avbl."
+        ],
         "plates": []
       },
       "navaids": [
@@ -318,6 +334,10 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Bears may be on rwy.",
+          "Narrow strip along Carvery Gorge."
+        ],
         "plates": []
       },
       "navaids": [
@@ -362,6 +382,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Arpt above Westwater River."
+        ],
         "plates": []
       },
       "navaids": [
@@ -406,6 +429,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Highest arpt on Bleakrock."
+        ],
         "plates": []
       },
       "navaids": [
@@ -450,6 +476,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Rocky cliffs partially surround arpt."
+        ],
         "plates": []
       },
       "navaids": [
@@ -494,6 +523,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Fewer than 50 ldgs per yr reported."
+        ],
         "plates": []
       },
       "navaids": [
@@ -538,6 +570,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Mt Beeton in vicinity of arpt."
+        ],
         "plates": []
       },
       "navaids": [
@@ -582,6 +617,10 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Arpt on N shore of Drowned Inlet.",
+          "Annual rainfall exceeds 100 inches on average."
+        ],
         "plates": []
       },
       "navaids": [
@@ -632,6 +671,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Rwys 02\u201320 and 11\u201329 intersect near Rwy 02 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -676,6 +718,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Maint avbl."
+        ],
         "plates": []
       },
       "navaids": [
@@ -740,6 +785,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Former strip E of present arpt abandoned due to frost heave."
+        ],
         "plates": []
       },
       "navaids": [
@@ -784,6 +832,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Birds reported nesting near arpt."
+        ],
         "plates": []
       },
       "navaids": [
@@ -828,6 +879,10 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Large rock outcrop adjacent to arpt.",
+          "Falling rocks have damaged arpt buildings."
+        ],
         "plates": []
       },
       "navaids": [
@@ -872,6 +927,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Hangars NW side of Rwy 03\u201321 near Rwy 03 end."
+        ],
         "plates": []
       },
       "navaids": [
@@ -916,6 +974,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Apron NW of Rwy 23 thld."
+        ],
         "plates": [
           {
             "index": "40-9",
@@ -994,6 +1055,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Arpt near Greyhound Lake."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1038,6 +1102,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Row of brightly painted cabins at arpt."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1082,6 +1149,10 @@
         "unicom": 122.8,
         "fuel": true,
         "lighting": true,
+        "remarks": [
+          "Passenger and cargo ops.",
+          "Fuel and maint E side near Rwy 18 thld."
+        ],
         "plates": [
           {
             "index": "20-9",
@@ -1190,6 +1261,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Wind cone NW of Rwy 21 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1246,6 +1320,10 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Apron E of Rwy 15 thld.",
+          "Hangars NW of Rwy 08 thld."
+        ],
         "plates": [
           {
             "index": "10-9",
@@ -1354,6 +1432,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Wind cone E of Rwy 15 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1398,6 +1479,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Wind cone E of Rwy 20 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1442,6 +1526,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Hangars N of Rwy 30 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1486,6 +1573,10 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Arpt on Caraway River.",
+          "Cargo ops to Fogsall Island."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1530,6 +1621,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Rwy parallels River Stray."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1580,6 +1674,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Water tower S of Rwy 24 thld."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1644,6 +1741,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": true,
+        "remarks": [
+          "Cargo terminal serving Waking and Redshore."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1688,6 +1788,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Rwy deiced with salt."
+        ],
         "plates": []
       },
       "navaids": [
@@ -1732,6 +1835,9 @@
         "unicom": 122.8,
         "fuel": false,
         "lighting": false,
+        "remarks": [
+          "Hangar NW of Rwy 02 thld."
+        ],
         "plates": []
       },
       "navaids": [

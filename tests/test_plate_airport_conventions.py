@@ -16,6 +16,7 @@ from test_plates import (
     text_departure,
 )
 
+from bleakrock_charts.data.catalog import airport_remarks
 from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.terminal.plates import diagram
 from bleakrock_charts.terminal.plates.airport_page import (
@@ -211,6 +212,38 @@ def test_heading_without_edition_is_a_preview(tmp_path):
     with render_airport(tmp_path / "a.pdf", airport(), ground(), edition=None) as doc:
         text = doc[0].get_text()
     assert "PREVIEW" in text and "Not for release" in text
+
+
+def test_plan_shows_hangar_without_player_or_spawn_metadata(tmp_path):
+    field = ground()
+    field["facilities"] = [
+        {"kind": "Hangar", "enabled_stock": True, "points": [{"x": 120, "z": 85}]}
+    ]
+    field["parking"] = [{"kind": "aircraft spawn", "x": -200, "z": 65}]
+    with render_airport(tmp_path / "plan.pdf", airport(), field) as doc:
+        text = doc[0].get_text().lower()
+        assert "hangar" in text
+        assert "player" not in text and "spawn" not in text
+
+
+@pytest.mark.parametrize("name", ["Beggs", "Jones", "Morton", "Oakden"])
+def test_airport_plan_boxes_the_same_remarks_as_the_map(tmp_path, name):
+    with render_airport(
+        tmp_path / "plan.pdf", airport() | {"name": name}, ground()
+    ) as doc:
+        page = doc[0]
+        title = "CAUTION" if name == "Beggs" else "AIRPORT REMARKS"
+        (heading,) = page.search_for(title)
+        boxes = [
+            d["rect"]
+            for d in page.get_drawings()
+            if d["rect"].contains(heading) and d["rect"].height < 60
+        ]
+        (note,) = boxes
+        assert note.y1 < page.search_for("ADDITIONAL RUNWAY INFORMATION")[0].y0
+        assert " ".join(page.get_textbox(note).split()) == " ".join(
+            [title, *airport_remarks(name)]
+        )
 
 
 def test_alternate_minimums_use_ceiling_vis(tmp_path):

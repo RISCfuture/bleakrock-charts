@@ -2,6 +2,12 @@
 
 The generator evaluates the authored inputs against the local game's facilities and terrain before publishing the chart set. Install an editable checkout with `python -m pip install -e .` to pick up changes on the next run.
 
+## Airport remarks
+
+[Airport remarks](../../src/bleakrock_charts/data/airport_remarks.json) maps each runway airport's game name to an ordered list of short entries. The map shows one entry per line on both chart layers. The airport diagram repeats the list in a box on the first sheet only. Beggs uses a caution heading for flight training.
+
+Use the English `AIRPORT_DESCRIPTIONS` records and the ground survey for the same game build. Check landmarks and wind cones against the runway edges and numbered thresholds. Include only physical features and operational information. Omit game mechanics and player-specific labels. Keep wildlife and rockfall reports qualified. The [FAA Alaska Chart Supplement](https://aeronav.faa.gov/Upload_313-d/supplements/CS_AK_20250807.pdf#page=171) illustrates the terse airport remarks style. Rebuild the terminal book and [map index](../site.md) together after edits.
+
 ## Airways
 
 Each station route has a designator, title, radio family and ordered list of proposed alignments. The design tries each alignment in order and publishes the first one whose legs and through-turns meet the simulator criteria. A station name refers to the game's airport record, and the selected radio family determines which transmitter position to use. [Airway definitions](../../src/bleakrock_charts/data/airways.json) · [Enroute evaluation method](IFR-method.md)

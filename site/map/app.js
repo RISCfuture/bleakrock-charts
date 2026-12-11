@@ -163,6 +163,11 @@ function renderAirport(panel, airport) {
       intFormat.format(rwy.length_ft) + " × " + intFormat.format(rwy.width_ft) + " ft · " + rwy.surface));
     panel.append(row);
   }
+  if (airport.remarks?.length) {
+    const remarks = element("ul", undefined, "airport-remarks");
+    for (const remark of airport.remarks) remarks.append(element("li", remark));
+    panel.append(element("h3", "Airport remarks"), remarks);
+  }
   if (airport.plates.length) {
     const picker = element("div", undefined, "plate-picker");
     const select = element("select");

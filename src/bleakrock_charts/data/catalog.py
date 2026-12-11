@@ -13,6 +13,11 @@ def _read(path, resource):
     return json.loads(source.read_text(encoding="utf-8-sig"))
 
 
+def airport_remarks(name):
+    """Chart Supplement entries shared by the atlas and airport plans."""
+    return _read(None, "airport_remarks.json").get(name, [])
+
+
 def _fields(value, where, required, optional=()):
     """Check a JSON object's keys so a misspelled option fails instead of vanishing."""
     if not isinstance(value, dict):

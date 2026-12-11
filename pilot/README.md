@@ -1,6 +1,6 @@
 # Bleakrock pilot chart pack
 
-For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.4.1  EFF 11 DEC 26  BUILD 27120041`. The effective date is the day the edition was published.
+For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.5.0  EFF 11 DEC 26  BUILD 27120041`. The effective date is the day the edition was published.
 
 | Open | What to look for |
 |---|---|
@@ -9,6 +9,8 @@ For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the
 | [Terminal plate book](Bleakrock-Terminal-Charts.pdf) | Open the PDF bookmarks or select an airport on page 1. Each airport section starts with its diagram and runway information, followed by any graphic departure and the approaches. |
 
 **North and units.** Use the simulator compass. All charted courses use grid north, with X east and Z north. Distances are nautical miles (NM), altitude and elevation are feet above the game’s sea level (MSL), airspace floors marked AGL are above local ground, and plate visibility is in statute miles (SM). Print the two enroute sheets at actual size for 1:250,000, or use their graphic scales at any zoom.
+
+**Airport remarks.** Select any runway airport on the [interactive map](https://riscfuture.github.io/bleakrock-charts/) to read its remarks. At Oakden, Morton, Beggs and Jones the same entries appear in a box on the airport diagram. The remarks combine in-game descriptions with surveyed facilities, windsocks and landmarks. Wildlife and rockfall reports come from the game text. Their occurrence in the simulation is unconfirmed. “Thld” means runway threshold.
 
 ## Reading the enroute sheets
 
