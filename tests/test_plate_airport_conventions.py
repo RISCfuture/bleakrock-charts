@@ -226,7 +226,7 @@ def test_plan_shows_hangar_without_player_or_spawn_metadata(tmp_path):
         assert "player" not in text and "spawn" not in text
 
 
-@pytest.mark.parametrize("name", ["Beggs", "Jones", "Morton", "Oakden"])
+@pytest.mark.parametrize("name", ["Beggs", "Byers", "Morton", "Sparks"])
 def test_airport_plan_boxes_the_same_remarks_as_the_map(tmp_path, name):
     with render_airport(
         tmp_path / "plan.pdf", airport() | {"name": name}, ground()
