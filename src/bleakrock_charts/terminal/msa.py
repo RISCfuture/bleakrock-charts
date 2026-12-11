@@ -14,28 +14,57 @@ REFERENCE_BUFFER_NM = 4
 ROC_FT = 1000
 
 
+MERGE_FT = 300
+
+
 def merge_similar(sectors):
-    """Combine adjacent sectors whose rounded altitudes differ by at most 300 ft."""
-    while len(sectors) > 1:
+    """Combine adjacent sectors whose rounded altitudes differ by at most 300 ft.
+
+    A merged sector takes the highest member altitude. Merging is not
+    transitive: a sector joins a neighbour only while the merged altitude stays
+    within 300 ft of every member's own value, so 5,000/5,300/5,600 ft leaves
+    5,600 ft beside a merged 5,300 ft sector rather than one 5,600 ft circle.
+    """
+    groups = [
+        {**s, "_low": s["altitude_ft"], "_high": s["altitude_ft"]} for s in sectors
+    ]
+    while len(groups) > 1:
+        # (spread of the merged group, start index of the pair). A pair at
+        # index i joins groups i-1 and i, including the pair across grid north.
+        # With exactly two groups both pairs are the same pair.
         pairs = [
-            (abs(s["altitude_ft"] - sectors[i - 1]["altitude_ft"]), i)
-            for i, s in enumerate(sectors)
+            (
+                max(g["_high"], groups[i - 1]["_high"])
+                - min(g["_low"], groups[i - 1]["_low"]),
+                i,
+            )
+            for i, g in enumerate(groups[: 1 if len(groups) == 2 else None])
         ]
-        difference, i = min(pairs)
-        if difference > 300:
+        spread, i = min(pairs)
+        if spread > MERGE_FT:
             break
         # Rotate the pair to the front, including a pair across grid north.
-        first = (i - 1) % len(sectors)
-        rotated = sectors[first:] + sectors[:first]
+        first = (i - 1) % len(groups)
+        rotated = groups[first:] + groups[:first]
         a, b = rotated[:2]
         controlling = max((a, b), key=lambda s: s["controlling_top_ft"])
-        sectors = [
-            {**controlling, "start_deg": a["start_deg"], "end_deg": b["end_deg"]},
+        groups = [
+            {
+                **controlling,
+                "start_deg": a["start_deg"],
+                "end_deg": b["end_deg"],
+                "altitude_ft": max(a["altitude_ft"], b["altitude_ft"]),
+                "_low": min(a["_low"], b["_low"]),
+                "_high": max(a["_high"], b["_high"]),
+            },
             *rotated[2:],
         ]
-    if len(sectors) == 1:
-        sectors[0].update(start_deg=0, end_deg=360)
-    return sorted(sectors, key=lambda s: s["start_deg"])
+    merged = [
+        {k: v for k, v in g.items() if k not in ("_low", "_high")} for g in groups
+    ]
+    if len(merged) == 1:
+        merged[0].update(start_deg=0, end_deg=360)
+    return sorted(merged, key=lambda s: s["start_deg"])
 
 
 def evaluate_msa(

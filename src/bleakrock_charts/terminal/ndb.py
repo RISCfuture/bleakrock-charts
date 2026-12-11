@@ -139,7 +139,7 @@ def _join(st, radios, access, grid, cache):
             continue
         entry = max(mea, floor)
         if entry >= 18000 or not ta.can_receive(
-            st, [ta.pos(origin), ta.pos(st)], floor, entry, 405 * ta.FT
+            st, [ta.pos(origin), ta.pos(st)], floor, entry, cache["sea_ft"]
         ):
             continue
         arrival = ta.up(max(floor, entry - 500 * max(0, d - 2)))
@@ -205,10 +205,14 @@ def _entries(faf, dest, radios, access, grid, cache):
             ta.shift(ta.pos(ifst), ic, -12),
             ta.shift(ta.pos(ifst), ic, 6),
         ]
-        if not ta.can_receive(ifst, pts, min(run, cap), cap, 405 * ta.FT):
+        if not ta.can_receive(ifst, pts, min(run, cap), cap, cache["sea_ft"]):
             continue
         if not over and not ta.can_receive(
-            faf, [ta.pos(ifst), ta.pos(faf)], min_faf, max(run, arrival), 405 * ta.FT
+            faf,
+            [ta.pos(ifst), ta.pos(faf)],
+            min_faf,
+            max(run, arrival),
+            cache["sea_ft"],
         ):
             continue
         options.append(
@@ -262,7 +266,11 @@ def _misses(dest, cr, radios, vors, grid, cache):
                 continue
             mha, side, cap = hold
             if not ta.can_receive(
-                other, [ta.pos(dest), ta.pos(other)], max(minimum, 0), cap, 405 * ta.FT
+                other,
+                [ta.pos(dest), ta.pos(other)],
+                max(minimum, 0),
+                cap,
+                cache["sea_ft"],
             ):
                 continue
             floor = ta.up(
@@ -301,7 +309,7 @@ def _visual_straight(grid, end, course, mda, tch, angle):
     return np.hypot(distance, (mda - end["elevation_ft"]) / ta.FT) / ta.SM
 
 
-def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None):
+def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None, *, sea_ft):
     cr = ta.bearing(ta.pos(dest) - ta.pos(faf))
     mdaf, mha, _, hfix, hcourse, hin, hside, hcap = miss
     mda = ta.up(max(final, mdaf), 20)
@@ -329,6 +337,12 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None):
         map_ltp = np.linalg.norm(timed["xy"] - ta.pos(end)) / ta.SM
         if map_ltp > visual:
             visual = None
+    elif visual is not None:
+        # Station-passage MAP: as for the other straight-in finals it must lie
+        # at or before the threshold and within the visual descent distance.
+        path_nm = (mda - gt - tch) / (ta.FNM * math.tan(vda * ta.DEG))
+        if not ta.straight_in_map_ok(ta.pos(dest), end, path_nm):
+            visual = None
     circ = visual is None
     if circ:
         c = ta.circle_min(grid, ends, field, mda)
@@ -336,17 +350,18 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None):
             return None, "circling footprint lacks usable terrain"
         mda, car = c
         ff = ta.up(max(entry["faf_floor"], mda))
-        vda = math.degrees(math.atan2(ff - mda, _distance(faf, dest) * ta.FNM))
+        map_xy = timed["xy"] if timed else ta.pos(dest)
+        vda = ta.circling_vda(ff, mda, ta.pos(faf), map_xy, ends)
         if vda > 5.70:
             return None, "station FAF to CMDA exceeds full Category A angle"
-        vis = max(1.25, math.ceil(car * ta.NM / ta.SM * 4) / 4)
+        vis = max(1.25, ta.quarter_sm(car * ta.NM / ta.SM))
         height = mda - round(field)
     else:
-        vis = max(1 if mda - end["tdze_ft"] <= 880 else 1.25, math.ceil(visual * 4) / 4)
+        vis = max(1 if mda - end["tdze_ft"] <= 880 else 1.25, ta.quarter_sm(visual))
         height = mda - round(end["tdze_ft"])
     if timed:
         mapdist = np.linalg.norm(timed["xy"] - ta.pos(end)) / ta.SM
-        vis = max(vis, math.ceil(mapdist * 4) / 4)
+        vis = max(vis, ta.quarter_sm(mapdist))
     if vis > 3:
         vis = math.ceil(vis)
     if vis * ta.SM > 10000:
@@ -355,7 +370,7 @@ def _make(site, ends, end, faf, dest, entry, miss, final, grid, timed=None):
     if if_alt > entry["cap"] or max(mha, ta.up(mda)) > hcap:
         return None, "published altitude outside evaluated holding block"
     guide = faf if timed else dest
-    if not ta.can_receive(guide, [ta.pos(faf), ta.pos(dest)], mda, ff, 405 * ta.FT):
+    if not ta.can_receive(guide, [ta.pos(faf), ta.pos(dest)], mda, ff, sea_ft):
         return None, "field NDB unavailable across final"
     mha = max(mha, ta.up(mda))
     ifst = entry["ifst"]
@@ -606,7 +621,17 @@ def remote_options(site, end, ends, radios, vors, access, grid, cache):
                         continue
                     used.add(k)
                     p, reason = _make(
-                        site, ends, end, remote, local, entry, miss, floor, grid, timing
+                        site,
+                        ends,
+                        end,
+                        remote,
+                        local,
+                        entry,
+                        miss,
+                        floor,
+                        grid,
+                        timing,
+                        sea_ft=cache["sea_ft"],
                     )
                     counts["supported" if p else label + " / " + reason] += 1
                     if p:
@@ -676,7 +701,9 @@ def _timed_misses(faf, local, map_pos, error_nm, cr, radios, vors, grid, cache):
             if not hold:
                 continue
             mha, side, cap = hold
-            if not ta.can_receive(guide, [map_pos, end], max(0, mda), cap, 405 * ta.FT):
+            if not ta.can_receive(
+                guide, [map_pos, end], max(0, mda), cap, cache["sea_ft"]
+            ):
                 continue
             travel = max(0, length - error_nm - 0.8)
             need = ta.up(

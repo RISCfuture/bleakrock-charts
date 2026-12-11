@@ -25,6 +25,42 @@ def up(value, step=100):
     return int(math.ceil(value / step) * step)
 
 
+def quarter_sm(miles):
+    """Round a visibility in statute miles up to the next quarter mile."""
+    # Round away binary noise first so an exact quarter is not bumped upward.
+    return math.ceil(round(miles * 4, 9)) / 4
+
+
+def sea_offset_ft(data):
+    """The game's ocean world height, which the VOR horizon test adds to MSL heights."""
+    return data["terrain"]["ocean_world_y_m"] * FT
+
+
+def circling_vda(faf_ft, cmda_ft, faf_xy, map_xy, thresholds):
+    """Descent angle from the FAF altitude to the circling MDA.
+
+    The descent must be complete by the MAP and no later than the first usable
+    landing threshold, so the shorter of the FAF-to-MAP and FAF-to-nearest-
+    threshold distances is used. This is the conservative reading of the
+    PFAF-to-CMDA angle for the 5.70 degree Category A limit.
+    """
+    run_nm = min(
+        [np.linalg.norm(np.asarray(map_xy) - faf_xy) / NM]
+        + [np.linalg.norm(pos(e) - faf_xy) / NM for e in thresholds]
+    )
+    return math.degrees(math.atan2(faf_ft - cmda_ft, max(run_nm, 1e-9) * FNM))
+
+
+def straight_in_map_ok(map_xy, end, path_nm):
+    """A straight-in MAP must lie at or before the threshold and no farther out
+    than the modeled visual descent point (``path_nm`` from the threshold)."""
+    offset = np.asarray(map_xy, dtype=float) - pos(end)
+    along = float(offset @ unit(end["course"])) / NM
+    if along > 0:
+        return False
+    return float(np.linalg.norm(offset)) / NM <= path_nm + 0.05
+
+
 def unit(course):
     return np.array([math.sin(course * DEG), math.cos(course * DEG)])
 
@@ -401,7 +437,7 @@ def proc_altitudes(grid, st, end, cr, fac_distance, inter_length, map_advance=1.
     }
 
 
-def missed_options(grid, st, geom, ndbs):
+def missed_options(grid, st, geom, ndbs, sea_ft):
     cr = geom["course"]
     at = geom["map_pt"]
     choices = []
@@ -453,7 +489,7 @@ def missed_options(grid, st, geom, ndbs):
             continue
         tangent = shift(center, newcr + 90, -sign * 1.30)
         length = abs(theta) * DEG * 1.30 + np.linalg.norm(pos(other) - tangent) / NM
-        if not can_receive(other, [at, pos(other)], 100, 14000, 405 * FT):
+        if not can_receive(other, [at, pos(other)], 100, 14000, sea_ft):
             continue
         w = geom["width"]
         outer = at - sign * unit(cr + 90) * w * NM
@@ -582,7 +618,7 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
     # Same MAP for all FAF/IF variants on this runway/radial.
     mk = ("MISSED", st["name"], tuple(map_pt), round(cr, 3))
     if mk not in cache:
-        cache[mk] = missed_options(grid, st, geom, cache["ndbs"])
+        cache[mk] = missed_options(grid, st, geom, cache["ndbs"], cache["sea_ft"])
     miss = cache[mk]
     if miss is None:
         return (
@@ -624,18 +660,17 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         )
     min_faf = up(floor)
     vda = math.degrees(math.atan2(min_faf - gt - threshold_height, fac * FNM))
-    total_vis = max(1 if mda - tdze <= 880 else 1.25, math.dist(map_pt, pos(end)) / SM)
+    total_vis = max(
+        1 if mda - tdze <= 880 else 1.25, quarter_sm(math.dist(map_pt, pos(end)) / SM)
+    )
     # Set enough visibility to acquire the threshold at the calculated descent point.
     # The allowable descent is more meaningful here than a one-mile visibility under a high MDA.
     path_nm = max(0, (mda - gt - threshold_height) / (FNM * math.tan(vda * DEG)))
-    total_vis = max(total_vis, math.ceil(path_nm * NM / SM * 4) / 4)
+    total_vis = max(total_vis, quarter_sm(path_nm * NM / SM))
     circle = False
     if total_vis * SM > 10000:
         geom = {**geom, "force_circle": True}
-    if (
-        not geom.get("force_circle")
-        and np.linalg.norm(map_pt - pos(end)) / NM > path_nm + 0.05
-    ):
+    if not geom.get("force_circle") and not straight_in_map_ok(map_pt, end, path_nm):
         return None, "MAP ahead of modeled visual descent point"
     if (
         geom.get("force_circle")
@@ -654,15 +689,15 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         cmin, car = field
         mda = up(max(mda, cmin), 20)
         min_faf = up(max(min_faf, mda))
-        cvda = math.degrees(math.atan2(min_faf - mda, fac * FNM))
+        cvda = circling_vda(min_faf, mda, faf, map_pt, ends)
         if cvda > 5.7:
             return None, "straight-in and circling angle exceed CAT A limit"
         circle = True
         vda = cvda
         total_vis = max(
             1.25,
-            math.ceil(math.dist(map_pt, pos(end)) / SM * 4) / 4,
-            math.ceil(car * NM / SM * 4) / 4,
+            quarter_sm(math.dist(map_pt, pos(end)) / SM),
+            quarter_sm(car * NM / SM),
         )
     min_map_dist = abs(geom["signed_map"]) * NM
     if min_map_dist < abs(mda - st["elevation_ft"]) / FT / math.tan(35 * DEG):
@@ -676,7 +711,7 @@ def make_vor(grid, st, site, end, ends, geom, access, cache, field):
         [ifp, faf, map_pt] + ([] if turn else [hfix]),
         min(mda, if_alt),
         max(feed_ft, if_alt, miss_alt),
-        405 * FT,
+        cache["sea_ft"],
     ):
         return None, "modeled VOR/DME reception unavailable"
     fid = st["ident"]
@@ -859,7 +894,7 @@ def design_approaches(
     access = named_routes(airspace)
     out = []
     screening = []
-    cache = {"ndbs": ns, "airspace": airspace or {}}
+    cache = {"ndbs": ns, "airspace": airspace or {}, "sea_ft": sea_offset_ft(data)}
     for site in data["airports"]:
         name = site["name"]
         if name not in ends_by or (candidates is not None and name not in candidates):
@@ -890,6 +925,8 @@ def design_approaches(
             else None
         )
         pool = []
+        # (candidate, index of the screening row whose "best" it is)
+        best_rows = []
         for end in ends:
             counts = Counter()
             options = []
@@ -980,6 +1017,7 @@ def design_approaches(
             if options:
                 options.sort(key=_rank)
                 pool.append(options[0])
+                best_rows.append((options[0], len(screening)))
             screening.append(
                 {
                     "airport": name,
@@ -1013,6 +1051,7 @@ def design_approaches(
                 nopts.sort(key=_rank)
                 if nopts:
                     pool.append(nopts[0])
+                    best_rows.append((nopts[0], len(screening)))
                 screening.append(
                     {
                         "airport": name,
@@ -1037,6 +1076,7 @@ def design_approaches(
                 ropts.sort(key=_rank)
                 if ropts:
                     pool.append(ropts[0])
+                    best_rows.append((ropts[0], len(screening)))
                 screening.append(
                     {
                         "airport": name,
@@ -1076,15 +1116,11 @@ def design_approaches(
                 (p for p in keep if p["circling"]),
                 key=lambda p: p["facility"]["family"] != "VOR",
             )
-            titles = {}
             for i, p in enumerate(circles):
-                original = p["title"]
-                p["title"] = original.rsplit("-", 1)[0] + "-" + chr(ord("A") + i)
-                titles[original] = p["title"]
-            for row in screening:
-                best = row["best"]
-                if row["airport"] == name and best and best["title"] in titles:
-                    best["title"] = titles[best["title"]]
+                p["title"] = p["title"].rsplit("-", 1)[0] + "-" + chr(ord("A") + i)
+            # Retitle only the screening rows whose best candidate is the kept
+            # procedure itself; other rows keep their own candidate's title.
+            relabel_screening(screening, best_rows, circles)
             for p in keep:
                 end = next(e for e in ends if e["ident"] == p["screened_runway"])
                 if p["circling"]:
@@ -1113,6 +1149,16 @@ def design_approaches(
         "screening": screening,
         "criteria": "Conventional simulator design. FAA Order 8260.3G chapters 2, 3, 5, 6, 16. Grid courses and altitudes in feet MSL.",
     }
+
+
+def relabel_screening(screening, best_rows, kept):
+    """Copy the final title of each kept procedure to the screening row(s)
+    whose best candidate is that same procedure object."""
+    kept_ids = {id(p): p for p in kept}
+    for candidate, row in best_rows:
+        p = kept_ids.get(id(candidate))
+        if p is not None and screening[row]["best"]:
+            screening[row]["best"]["title"] = p["title"]
 
 
 def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
@@ -1153,7 +1199,9 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                 )
             if bound is None or max(mea, bound) >= 18000:
                 continue
-            if not can_receive(st, [pos(st), pos(o)], bound, max(mea, bound), 405 * FT):
+            if not can_receive(
+                st, [pos(st), pos(o)], bound, max(mea, bound), cache["sea_ft"]
+            ):
                 continue
             options.append((max(mea, bound), leg_nm, o, ident))
         cache[fk] = min(options, key=lambda t: (t[0], t[1])) if options else None
@@ -1198,7 +1246,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                     if length < 2 or length > 24 or abs(diff(newcr, cr)) > 15:
                         continue
                     if not can_receive(
-                        n, [pos(st), pos(n)], min_final, 14000, 405 * FT
+                        n, [pos(st), pos(n)], min_final, 14000, cache["sea_ft"]
                     ):
                         continue
                     cross_angle = abs(diff(newcr, cr))
@@ -1220,7 +1268,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                             shift(pos(n), inbound, -10),
                             shift(pos(n), inbound, 5),
                         ]
-                        if not can_receive(n, pts, mha, cap, 405 * FT):
+                        if not can_receive(n, pts, mha, cap, cache["sea_ft"]):
                             continue
                         mda = up(
                             max(
@@ -1283,15 +1331,16 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
         pt_alt = up(max(pt_alt, initial - 500 * 5))
         mda = up(max(mda, pt_alt - 1000), 20)
         elev = end["elevation_ft"]
+        nominal = (end.get("papi") or {}).get("nominal_angle_deg", 3.0)
         # A no-FAF procedure does not publish advisory vertical descent. For
         # straight-in operation retain a plausible visual path from 5 NM at 5.70°.
         aligned = aligned and (mda - elev - 40) < math.tan(5.7 * DEG) * 5 * FNM
-        if (
-            aligned
-            and (mda - elev - 40)
-            / math.tan(((end.get("papi") or {}).get("nominal_angle_deg", 3)) * DEG)
-            / FT
-            > 10000
+        if aligned and (mda - elev - 40) / math.tan(nominal * DEG) / FT > 10000:
+            aligned = False
+        # As for VOR/DME finals, the station-passage MAP must lie at or before
+        # the threshold and no farther out than the modeled visual descent point.
+        if aligned and not straight_in_map_ok(
+            pos(st), end, max(0, (mda - elev - 40) / (FNM * math.tan(nominal * DEG)))
         ):
             aligned = False
         if not aligned:
@@ -1351,20 +1400,9 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
         )
         hat = mda - ref
         vis = (
-            max(
-                1.25,
-                math.ceil(
-                    (mda - elev - 40)
-                    / math.tan(
-                        ((end.get("papi") or {}).get("nominal_angle_deg", 3.0)) * DEG
-                    )
-                    / 5280
-                    * 4
-                )
-                / 4,
-            )
+            max(1.25, quarter_sm((mda - elev - 40) / math.tan(nominal * DEG) / 5280))
             if aligned
-            else max(1.25, math.ceil(car * NM / SM * 4) / 4)
+            else max(1.25, quarter_sm(car * NM / SM))
         )
         vis = math.ceil(vis) if vis > 3 else vis
         mins = {

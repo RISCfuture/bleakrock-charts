@@ -57,7 +57,7 @@ def _initial(end, terrain):
     """Current §13-1-4a section 1/2 surfaces; evaluate closed native cell maxima."""
     p, u, n, finish, poly = _ica_area(end)
     grid = terrain.fine
-    samples = grid.samples(poly)
+    samples = grid.samples(poly, with_coarse=True)
     base = end["der_elevation_ft"]
     result = {
         "coverage": "native",
@@ -71,11 +71,11 @@ def _initial(end, terrain):
             reason="Initial climb area is missing terrain or DER elevation.",
         )
         return result
-    x, z, h = samples
-    # Coarse map-cell maxima cannot locate a specific runway-end obstruction.
-    sx = terrain.x0 + (terrain.native.shape[1]) * terrain.step
-    sz = terrain.z0 + (terrain.native.shape[0]) * terrain.step
-    coarse = (x < terrain.x0) | (z < terrain.z0) | (x > sx) | (z > sz)
+    x, z, h, coarse = samples
+    # Coarse map-cell maxima and envelope bounds cannot locate a specific
+    # runway-end obstruction. Use the terrain window's own mask, which also
+    # marks interior cells filled from regional maxima; verified ocean cells
+    # outside the native extent are not coarse.
     if coarse.any():
         result.update(coverage="coarse")
     dx, dz = x - p[0], z - p[1]
@@ -271,6 +271,17 @@ def _radio_reaches(station, distance_nm, altitude, sea_m):
         math.hypot(distance_nm, (altitude - station["height_m"] * FT) / (FT * NM))
         < limit
     )
+
+
+def published_gradient(*requirements):
+    """The standard 200 ft/NM or the highest requirement, rounded up to 5 ft/NM.
+
+    Returns None when the requirement exceeds the 500 ft/NM design cap.
+    """
+    required = max(200, *requirements)
+    if required > MAX_CG:
+        return None
+    return int(math.ceil(required / 5) * 5)
 
 
 def _halfwidth(station, distance_nm):
@@ -488,15 +499,11 @@ def _instrument(terrain, end, station, geometry, initial, sea, allow_hold=False)
             if hold is None:
                 continue
             entry = hold["entry_ft"]
-        required = max(
-            200,
-            terrain_cg,
-            initial["gradient_ft_nm"],
-            math.ceil((entry - base) / join_dist),
+        gradient = published_gradient(
+            terrain_cg, initial["gradient_ft_nm"], math.ceil((entry - base) / join_dist)
         )
-        if join_alt >= 18000 or required > MAX_CG:
+        if join_alt >= 18000 or gradient is None:
             continue
-        gradient = int(math.ceil(required / 5) * 5)
         points = [
             _wp("DER", p, elevation_ft=round(base)),
             _wp("400 FT", path[1], altitude_ft=math.ceil(base + 400)),

@@ -2,6 +2,7 @@
 
 import json
 import tempfile
+import warnings
 from pathlib import Path
 
 from bleakrock_charts.game.installation import load_or_extract
@@ -184,6 +185,27 @@ def decision_register(path, catalog, approaches, departures, data):
     path.write_text("\n".join(report) + "\n", encoding="utf-8")
 
 
+def envelope_verification(ground):
+    """The survey stores ``"terrain_envelope": None`` when no envelope was found."""
+    envelope = ground.get("terrain_envelope")
+    return envelope.get("verification") if isinstance(envelope, dict) else None
+
+
+def check_ground_build(data, ground):
+    """Require the ground survey to come from the extracted game build."""
+    build = data["build"]
+    surveyed = ground.get("build")
+    if surveyed is None:
+        warnings.warn(
+            f"Ground survey records no game build; assuming it matches build {build}.",
+            stacklevel=2,
+        )
+    elif str(surveyed) != str(build):
+        raise ValueError(
+            f"Ground survey is from game build {surveyed}, but the extraction is build {build}."
+        )
+
+
 def publish(out, data, ground, terrain, approaches, departures):
     out.mkdir(parents=True, exist_ok=True)
     assign_fix_names(approaches["procedures"])
@@ -230,9 +252,7 @@ def publish(out, data, ground, terrain, approaches, departures):
             "coordinates": "Simulator x east, z north in metres. Elevations are MSL feet.",
             "approach_method": approaches.get("criteria"),
             "departure_method": departures.get("method"),
-            "terrain_envelope_verification": ground.get("terrain_envelope", {}).get(
-                "verification"
-            ),
+            "terrain_envelope_verification": envelope_verification(ground),
             "obstacle_survey": ground["obstacle_method"],
             "airports": published,
             "approach_screening": approaches["screening"],
@@ -268,6 +288,7 @@ def run(args):
         from bleakrock_charts.game.ground import extract_ground
 
         ground = extract_ground(game)
+    check_ground_build(data, ground)
     terrain = TerminalTerrain(cache, data, ground)
     air = read(args.airspace) if args.airspace else airways(data, cache)
     if air.get("game_build", data["build"]) != data["build"]:
