@@ -246,7 +246,13 @@ def field_ends(data, ends):
     )
 
 
-def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
+def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000, climb=False):
+    """Holding protection for a pattern restricted to 175 KIAS.
+
+    With ``climb`` the area is sized for a climb-in-hold: 8260.3G ¶16-7-2.a
+    requires the 200 KIAS pattern at 6000 ft and below and the 230 KIAS
+    pattern above 6000 ft for holds restricted to 175 KIAS.
+    """
     # Table 16-6-1. Bounds enclose the manual template, including its entry lobes.
     # Include both outward arc bulges on all sides. L is the holding fix.
     # A centered radius equal to the total pattern diagonal would also work, but
@@ -260,6 +266,18 @@ def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
         (12000, (5, 6, 7)),
         (14000, (6, 7, 8)),
     ]
+    if climb:
+        # Table 16-3-1: 200 KIAS through 6000 ft, then the 230 KIAS rows.
+        levels = [
+            (2000, (4, 4, 5)),
+            (4000, (4, 5, 6)),
+            (6000, (5, 6, 7)),
+            (8000, (8, 9, 10)),
+            (10000, (9, 10, 11)),
+            (12000, (9, 10, 11)),
+            (14000, (10, 11, 12)),
+            (16000, (12, 13, 14)),
+        ]
     pattern = next(numbers[col] for limit, numbers in levels if cap_ft <= limit)
     dims = {
         4: (4.5, 4.3, 5.6, 3.5, 5.3),
@@ -267,6 +285,12 @@ def hold_bounds(point, inbound, side, distance_nm, cap_ft=10000):
         6: (5.6, 4.8, 6.5, 4.2, 6.4),
         7: (6, 6.6, 8.2, 4.6, 7.2),
         8: (6.5, 6.8, 9.3, 4.9, 7.7),
+        9: (7.0, 7.0, 9.7, 5.3, 8.3),
+        10: (7.6, 7.3, 10.4, 5.7, 8.9),
+        11: (8.0, 7.5, 11.1, 6.2, 9.6),
+        12: (8.7, 7.8, 11.7, 6.5, 10.2),
+        13: (9.2, 8.6, 12.1, 7.0, 10.9),
+        14: (9.9, 8.9, 12.8, 7.5, 11.6),
     }
     al, lm, mg, li, me = dims[pattern]
     front = shift(point, inbound, al)

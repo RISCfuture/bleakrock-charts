@@ -506,7 +506,7 @@ def _climb_hold(terrain, station, inbound, target, min_entry, sea):
     p = np.array([station["x"], station["z"]])
     options = []
     for side in ("left", "right"):
-        shape = hold_bounds(p, inbound, side, 0, cap)
+        shape = hold_bounds(p, inbound, side, 0, cap, climb=True)
         peak = terrain.peak(shape)
         if peak is None:
             continue
