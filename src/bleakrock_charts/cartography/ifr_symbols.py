@@ -17,6 +17,7 @@ from bleakrock_charts.cartography.drawing import (
     text,
 )
 from bleakrock_charts.fonts import register_faces
+from bleakrock_charts.frequencies import mhz
 
 MEDIUM = "BleakrockEnroute-Medium"
 ALTITUDE_FONT = "BleakrockEnroute-Semibold"
@@ -126,7 +127,7 @@ class EnroutePlate(Label):
         self.name = site["name"].upper()
         self.ident_text = site["ident"]
         self.code = morse_rows(self.ident_text)
-        self.frequency = f"{site['vor']:.2f}" if self.vhf else str(int(site["ndb"]))
+        self.frequency = mhz(site["vor"]) if self.vhf else str(int(site["ndb"]))
         self.lf = str(int(site["ndb"])) if self.vhf and site.get("ndb") else ""
         self.data_width = (
             stringWidth(self.frequency + "  " + self.ident_text, MEDIUM, COURSE_SIZE)

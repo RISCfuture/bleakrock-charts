@@ -51,3 +51,5 @@ The nonprecision alternate baseline is 800 ft and 2 SM. When neither the approac
 ## Enroute synchronization
 
 The terminal book and the IFR enroute sheet use the same published airport list. The airfield circle, cardinal ticks and airport data use green for an approach airport and brown for other depicted fields. A colocated VOR/DME or NDB keeps its own symbol and ink. [FAA Chart Users’ Guide, IFR enroute terms and airport symbols](https://aeronav.faa.gov/user_guide/cug-complete_20260122.pdf#page=63)
+
+VHF frequencies print without a trailing zero (122.8, 114.5, 109.55), as on FAA and Jeppesen charts. NDB frequencies print in whole kHz.

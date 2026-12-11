@@ -178,6 +178,8 @@ def feature_groups(data, airspace, plates, register, projection):
 
 
 def add_radio_hits(page, frame, groups, layer):
+    from bleakrock_charts.frequencies import mhz
+
     """Locate the radio label's actual printed name, frequency and callsign."""
     import pymupdf
 
@@ -220,10 +222,10 @@ def add_radio_hits(page, frame, groups, layer):
         lf = next((r for r in radios if r is not primary), None)
         value, ident = primary["frequency"], primary["ident"]
         if layer == "ifr":
-            number = str(int(value)) if primary["type"] == "NDB" else f"{value:.2f}"
+            number = str(int(value)) if primary["type"] == "NDB" else mhz(value)
             token = f"{number} {ident}"
         else:
-            token = f"{value:.2f}".rstrip("0").rstrip(".")
+            token = mhz(value)
         # A chart includes other numbers (altitudes, courses and UNICOM).
         # Match the station's printed name immediately above its tuning row.
         # Ede's name and ident coincide, so verify their vertical order as well.

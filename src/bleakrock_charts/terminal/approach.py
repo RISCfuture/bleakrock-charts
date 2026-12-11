@@ -8,6 +8,7 @@ import numpy as np
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from bleakrock_charts.data.catalog import TERMINAL
+from bleakrock_charts.frequencies import mhz
 from bleakrock_charts.terminal.visual import check_circuit
 
 NM = 1852.0
@@ -1731,7 +1732,7 @@ def _ndb_attempts(site, end, ends, st, radios, grid, access, field, cache):
                 LineString(n["points"]).length / NM, 2
             )
             proc["notes"].append(
-                f"Missed requires {ident} VOR/DME {n['frequency']:.2f} MHz in addition to the approach ADF."
+                f"Missed requires {ident} VOR/DME {mhz(n['frequency'])} MHz in addition to the approach ADF."
             )
             mp["description"] = "NDB station passage; then use VOR/DME for the missed."
         counts["supported"] += 1

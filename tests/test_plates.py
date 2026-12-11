@@ -301,11 +301,12 @@ def page_text(path):
 
 
 def test_frequency_formatter():
-    assert mhz(122.8) == "122.80"
-    assert mhz(114.5) == "114.50"
+    assert mhz(122.8) == "122.8"
+    assert mhz(114.5) == "114.5"
     assert mhz(109.55) == "109.55"
     assert mhz("112.75") == "112.75"
-    assert radio_frequency(114.5, "VOR") == "114.50"
+    assert mhz(118) == "118.0"
+    assert radio_frequency(114.5, "VOR") == "114.5"
     assert radio_frequency(393, "NDB") == "393"
     assert radio_frequency(506.0, "NDB") == "506"
 
@@ -321,8 +322,8 @@ def test_airport_page_renders_routing_and_unicom(tmp_path):
         c.showPage()
     c.save()
     text = " ".join(page_text(path))
-    assert "122.80" in text
-    assert "MTN VOR 114.50 MHz." in text
+    assert "122.8" in text
+    assert "MTN VOR 114.5 MHz." in text
     assert "TAKE-OFF MINIMUMS" in text and "SIMULATION ONLY" in text
 
 
@@ -338,10 +339,10 @@ def test_approach_and_departure_pages_render(tmp_path):
     c.showPage()
     c.save()
     approach_text, departure_text = page_text(path)
-    for expected in ("VOR/DME RWY 09", "13-1", "114.50", "122.80", "MDA(H)"):
+    for expected in ("VOR/DME RWY 09", "13-1", "114.5", "122.8", "MDA(H)"):
         assert expected in approach_text
-    assert "114.5\n" not in approach_text
-    for expected in ("MORTON 1 DEPARTURE", "(RWY 27)", "TAKE-OFF MINIMUMS", "114.50"):
+    assert "114.50" not in approach_text and "122.80" not in approach_text
+    for expected in ("MORTON 1 DEPARTURE", "(RWY 27)", "TAKE-OFF MINIMUMS", "114.5"):
         assert expected in departure_text
 
 
@@ -390,4 +391,4 @@ def test_book_bookmarks_index_links_and_page_sequence(book):
         links = [link for link in index_page.get_links() if "page" in link]
         assert [link["page"] for link in links] == [1]  # zero-based page 2
         approach_page = document[toc[-1][2] - 1].get_text()
-        assert "114.50" in approach_page and "122.80" in approach_page
+        assert "114.5" in approach_page and "122.8" in approach_page

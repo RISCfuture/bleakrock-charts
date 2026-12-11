@@ -10,6 +10,12 @@ let chart = chartUrl.searchParams.get("chart") === "ifr" ? "ifr" : "vfr";
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
 
+// VHF frequencies as printed on the charts: 122.8, 114.5, 109.55.
+function mhz(value) {
+  const text = Number(value).toFixed(2);
+  return text.endsWith("0") ? text.slice(0, -1) : text;
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -147,7 +153,7 @@ function openPlate(airport, index) {
 function renderAirport(panel, airport) {
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
-    ["UNICOM", airport.unicom.toFixed(2) + " MHz"],
+    ["UNICOM", mhz(airport.unicom) + " MHz"],
     ["Fuel", airport.fuel ? "Available" : "None"],
     ["Runway lighting", airport.lighting ? "Yes" : "No"]
   ]), element("h3", airport.runways.length === 1 ? "Runway" : "Runways"));
@@ -202,7 +208,7 @@ function openFacility(entry, facility, at = entry.position, focusOption = false)
   if (facility === group.airport) renderAirport(panel, facility);
   else panel.append(facts([
     ["Station type", facility.type], ["Identifier", facility.ident],
-    ["Frequency", facility.type === "NDB" ? facility.frequency + " kHz" : facility.frequency.toFixed(2) + " MHz"]
+    ["Frequency", facility.type === "NDB" ? facility.frequency + " kHz" : mhz(facility.frequency) + " MHz"]
   ]));
   updateUrl({airport: group.airport?.ident, plate: null});
   showPopup(panel, at, focusOption ? "[aria-pressed=true]" : "h2");

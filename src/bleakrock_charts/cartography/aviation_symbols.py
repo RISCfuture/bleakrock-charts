@@ -21,6 +21,7 @@ from bleakrock_charts.cartography.drawing import (
     stroke,
     text,
 )
+from bleakrock_charts.frequencies import mhz
 
 FT_PER_M = 1 / 0.3048
 APT_RADIUS = 4.5
@@ -199,7 +200,7 @@ def _ndb_screen(c, x, y):
 
 
 def _formatted_frequency(value):
-    return f"{value:.2f}".rstrip("0").rstrip(".")
+    return mhz(value)
 
 
 class _NavLabel(Label):

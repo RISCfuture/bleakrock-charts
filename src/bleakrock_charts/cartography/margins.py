@@ -28,6 +28,7 @@ from bleakrock_charts.cartography.ifr_symbols import (
 from bleakrock_charts.cartography.sectional_airways import legend_sample
 from bleakrock_charts.cartography.terrain import TINTS
 from bleakrock_charts.enroute.network import FT, NM
+from bleakrock_charts.frequencies import mhz
 
 
 def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
@@ -264,7 +265,7 @@ def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
             else [
                 a["name"],
                 a["ident"],
-                f"{a['vor']:.2f}" if a["vor"] else "—",
+                mhz(a["vor"]) if a["vor"] else "—",
                 str(a["ndb"] or "—"),
             ]
         )

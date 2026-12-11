@@ -6,6 +6,12 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
+def mhz(value):
+    """Match the charts and atlas: 122.8, 114.5, 109.55."""
+    text = f"{float(value):.2f}"
+    return text[:-1] if text.endswith("0") else text
+
+
 def click_on_chart(page, assets, layer, x, y):
     """Locate a chart point from a loaded tile without consulting the marker overlay."""
     page.wait_for_function(
@@ -87,7 +93,7 @@ def check(base_url, browser_channel):
             click_on_chart(page, assets, layer, station["x"], station["y"])
             expect(panel.get_by_role("combobox")).to_be_visible()
             if airport.get("unicom"):
-                unicom = f"{airport['unicom']:.2f} MHz"
+                unicom = f"{mhz(airport['unicom'])} MHz"
                 expect(panel.get_by_text(unicom, exact=True)).to_be_visible()
             close.click()
             expect(panel).to_have_count(0)
@@ -97,7 +103,7 @@ def check(base_url, browser_channel):
                     page, assets, layer, (left + right) / 2, (top + bottom) / 2
                 )
                 freq = radio["frequency"]
-                tuning = f"{freq} kHz" if radio["type"] == "NDB" else f"{freq:.2f} MHz"
+                tuning = f"{freq} kHz" if radio["type"] == "NDB" else f"{mhz(freq)} MHz"
                 expect(panel.get_by_text(tuning, exact=True)).to_be_visible()
                 close.click()
                 expect(panel).to_have_count(0)

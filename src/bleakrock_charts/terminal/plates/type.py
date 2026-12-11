@@ -4,6 +4,7 @@ from reportlab.lib.colors import HexColor
 from reportlab.pdfbase import pdfmetrics
 
 from bleakrock_charts.fonts import register_faces
+from bleakrock_charts.frequencies import mhz  # noqa: F401  (re-exported for plates)
 
 W, H = 396, 612
 L, R = 14, 382
@@ -22,11 +23,6 @@ def ink(c, x, y, s, size=8, font=REGULAR, align="left", color="#151515"):
         "right": c.drawRightString,
     }
     draw[align](x, y, str(s))
-
-
-def mhz(value):
-    """VHF voice and VOR frequencies, printed to two decimals as on the enroute chart."""
-    return f"{float(value):.2f}"
 
 
 def radio_frequency(value, family):
