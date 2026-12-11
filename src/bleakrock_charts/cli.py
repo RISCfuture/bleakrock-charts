@@ -1,0 +1,111 @@
+"""Command-line interface for Bleakrock simulator charts."""
+
+import argparse
+from pathlib import Path
+
+
+def _enroute_options(parser):
+    g = parser.add_mutually_exclusive_group()
+    g.add_argument(
+        "--game",
+        type=Path,
+        help="Steam install directory, or the game's Unity _Data directory",
+    )
+    g.add_argument(
+        "--from-cache",
+        type=Path,
+        help="render from an existing extracted data.json, island.png and terrain.npz",
+    )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        default=Path(".deadstick-cache"),
+        help="directory for reusable extracted assets",
+    )
+    parser.add_argument(
+        "--out", type=Path, default=Path("charts"), help="output directory"
+    )
+    parser.add_argument("--chart", choices=["both", "vfr", "ifr"], default="both")
+    parser.add_argument(
+        "--terminal-procedures",
+        type=Path,
+        help="Terminal generator's JSON register for IFR airport coloring",
+    )
+    parser.add_argument(
+        "--source-only",
+        action="store_true",
+        help="omit the chart-authored airways, Class E areas and fictional geographic names",
+    )
+    parser.add_argument(
+        "--dpi",
+        type=int,
+        default=160,
+        help="terrain raster resolution at full print size (72–300; labels remain vector)",
+    )
+    parser.add_argument(
+        "--terrain-step",
+        type=int,
+        choices=[2, 4, 8, 16],
+        default=4,
+        help="read every Nth 4-metre terrain sample when extracting",
+    )
+
+
+def _terminal_options(parser):
+    parser.add_argument(
+        "--game",
+        type=Path,
+        help="Deadstick Steam install for scene geometry and terrain",
+    )
+    parser.add_argument(
+        "--from-cache", type=Path, help="Reuse an enroute extraction directory"
+    )
+    parser.add_argument("--cache", type=Path, default=Path(".deadstick-cache"))
+    parser.add_argument(
+        "--ground",
+        type=Path,
+        help="Reuse a bleakrock-charts survey JSON in place of a new scene survey",
+    )
+    parser.add_argument(
+        "--airspace",
+        type=Path,
+        help="Use the enroute generator's Bleakrock-airspace.json",
+    )
+    parser.add_argument("--out", type=Path, default=Path("charts"))
+
+
+def _survey_options(parser):
+    parser.add_argument("--game", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="bleakrock-charts", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    _enroute_options(
+        commands.add_parser("enroute", help="Generate sectional and low enroute charts")
+    )
+    _terminal_options(
+        commands.add_parser(
+            "terminal", help="Generate the terminal chart book and procedure register"
+        )
+    )
+    _survey_options(
+        commands.add_parser(
+            "survey", help="Extract reusable airport geometry and obstruction data"
+        )
+    )
+    args = parser.parse_args(argv)
+    if args.command == "enroute" and not 72 <= args.dpi <= 300:
+        parser.error("--dpi must be 72–300")
+
+    try:
+        if args.command == "enroute":
+            from bleakrock_charts.enroute.generate import run
+        elif args.command == "terminal":
+            from bleakrock_charts.terminal.generate import run
+        else:
+            from bleakrock_charts.game.ground import run
+        run(args)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.exit(1, f"Chart generation failed: {exc}\n")

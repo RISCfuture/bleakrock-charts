@@ -1,0 +1,158 @@
+{
+  "station_routes": [
+    {
+      "id": "V12",
+      "title": "Cross-Island",
+      "family": "VOR",
+      "alignments": [
+        [
+          "Oakden",
+          "Eastell",
+          "Sparks"
+        ],
+        [
+          "Oakden",
+          "Eastell"
+        ]
+      ]
+    },
+    {
+      "id": "V11",
+      "title": "Western Trunk",
+      "family": "VOR",
+      "alignments": [
+        [
+          "Beggs",
+          "Oakden"
+        ],
+        [
+          "Beggs",
+          "Morton",
+          "Oakden"
+        ]
+      ]
+    },
+    {
+      "id": "V15",
+      "title": "East Coast Connector",
+      "family": "VOR",
+      "alignments": [
+        [
+          "Beggs",
+          "Eastell"
+        ]
+      ]
+    },
+    {
+      "id": "A7",
+      "title": "Western Valleys",
+      "family": "NDB",
+      "alignments": [
+        [
+          "Cole",
+          "Boyce",
+          "Ball",
+          "Oakden"
+        ]
+      ]
+    },
+    {
+      "id": "B9",
+      "title": "Central Valleys",
+      "family": "NDB",
+      "alignments": [
+        [
+          "Crowe",
+          "Nutting",
+          "Fisher",
+          "Oxland",
+          "Bennett"
+        ],
+        [
+          "Crowe",
+          "Nutting",
+          "Fisher",
+          "Oxland"
+        ]
+      ]
+    },
+    {
+      "id": "G16",
+      "title": "Southern Crossing",
+      "family": "NDB",
+      "alignments": [
+        [
+          "Cole",
+          "Tinman",
+          "Crowe"
+        ]
+      ]
+    },
+    {
+      "id": "R18",
+      "title": "Eastern Crossing",
+      "family": "NDB",
+      "alignments": [
+        [
+          "Oakden",
+          "Calthorpe",
+          "Graves",
+          "Fisher",
+          "Sparks"
+        ],
+        [
+          "Oakden",
+          "Calthorpe",
+          "Graves",
+          "Fisher"
+        ]
+      ]
+    }
+  ],
+  "intersection_routes": [
+    {
+      "id": "V13",
+      "title": "Western Shortcut",
+      "stations": [
+        "Beggs",
+        "Oakden"
+      ],
+      "radials_deg": [
+        312,
+        163
+      ],
+      "fix": "TAVRI"
+    },
+    {
+      "id": "V16",
+      "title": "Northern Crossing",
+      "stations": [
+        "Oakden",
+        "Sparks"
+      ],
+      "radials_deg": [
+        32,
+        290
+      ],
+      "fix": "NORVA",
+      "altitude_change_fix": {
+        "name": "LUMIR",
+        "cross_station": "Eastell",
+        "cross_radial_deg": 8
+      }
+    },
+    {
+      "id": "V17",
+      "title": "Sparks Crossing",
+      "stations": [
+        "Beggs",
+        "Sparks"
+      ],
+      "radials_deg": [
+        15,
+        278
+      ],
+      "fix": "KELVO"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Preview the Bleakrock VFR sectional, low enroute sheet and terminal plates for Deadstick – Bush Pilot Simulator Demo. Download the complete pilot chart pack.">
+  <meta name="theme-color" content="#ffffff">
+  <title>$title · Bleakrock pilot chart pack</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#preview">Skip to chart preview</a>
+  <div class="page">
+    <header class="masthead">
+      <a class="brand" href="index.html"><span class="target" aria-hidden="true"></span>Bleakrock</a>
+      <a class="repo" href="$repo">GitHub <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="pack-title">
+        <div>
+          <h1 id="pack-title">Pilot chart pack</h1>
+          <p class="lede">Explore the island by terrain, radio airway or instrument procedure in <em>Deadstick – Bush Pilot Simulator Demo.</em></p>
+          <p class="context">For simulation only <span>·</span> Game build $game_build</p>
+        </div>
+        <div class="download">
+          <a class="button" href="$download">Download chart pack</a>
+          <a href="$release">Release $edition</a>
+        </div>
+      </section>
+      <div class="library">
+        <nav class="index" aria-labelledby="index-title">
+          <h2 id="index-title">Chart library</h2>
+          <ul>$chart_links</ul>
+        </nav>
+        <section class="viewer" id="preview" aria-labelledby="preview-title" tabindex="-1">
+          <div class="viewer-heading">
+            <h2 id="preview-title">$title</h2>
+            <a href="$image">Open image <span aria-hidden="true">↗</span></a>
+          </div>
+          $plate_links
+          <figure>
+            <div class="sheet $sheet_type">
+              <a href="$image" aria-label="Open full-size preview of $caption">
+                <img src="$image" width="$width" height="$height" alt="$alt">
+              </a>
+            </div>
+            <figcaption><strong>$caption</strong><p>$guide</p></figcaption>
+          </figure>
+        </section>
+      </div>
+    </main>
+    <footer>Bleakrock <span>·</span> Independent charts for Deadstick</footer>
+  </div>
+</body>
+</html>

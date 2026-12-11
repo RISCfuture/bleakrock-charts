@@ -1,0 +1,31 @@
+{
+  "build": "27120041",
+  "airports": [
+    {
+      "name": "Beggs",
+      "approaches": [
+        "VOR/DME-A"
+      ]
+    },
+    {
+      "name": "Jones",
+      "approaches": [
+        "VOR/DME-A"
+      ]
+    },
+    {
+      "name": "Morton",
+      "approaches": [
+        "VOR/DME-A",
+        "NDB-B"
+      ]
+    },
+    {
+      "name": "Oakden",
+      "approaches": [
+        "VOR/DME-A",
+        "NDB-B"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+name: Publish pilot charts
+run-name: Publish pilot charts from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of the locally reviewed pilot ZIP
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pilot-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA256: ${{ inputs.sha256 }}
+      ARCHIVE: Bleakrock-Pilot-Chart-Pack.zip
+    steps:
+      - name: Check edition tag and approved digest
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Dispatch this workflow on the edition tag (vX.Y.Z)." >&2; exit 1;
+          }
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+            echo "Supply the lowercase SHA-256 from the local staging command." >&2; exit 1;
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the PDF reader
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pdfcheck"
+          "$RUNNER_TEMP/pdfcheck/bin/python" -m pip install --require-hashes --only-binary=:all: -r tools/requirements-release.txt
+
+      - name: Verify reviewed charts, pilot guide and previews
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/incoming"
+          gh release download "$GITHUB_REF_NAME" --pattern "$ARCHIVE" --dir "$RUNNER_TEMP/incoming"
+          cd "$RUNNER_TEMP/incoming"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$ARCHIVE" | sha256sum --check --strict
+          cd "$GITHUB_WORKSPACE"
+          build=$("$RUNNER_TEMP/pdfcheck/bin/python" tools/edition.py verify "$RUNNER_TEMP/incoming/$ARCHIVE" --out "$RUNNER_TEMP/verified")
+          python3 tools/build_site.py --check-pack "$RUNNER_TEMP/verified" --edition "$GITHUB_REF_NAME" --game-build "$build"
+
+      - name: Complete the draft and publish the checked edition
+        shell: bash
+        run: |
+          release_id=$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq .databaseId)
+          api="repos/$GH_REPO/releases/$release_id"
+          snapshot="$RUNNER_TEMP/release.json"
+          gh api "$api" > "$snapshot"
+          jq -e --arg tag "$GITHUB_REF_NAME" '.tag_name == $tag and (.prerelease | not)' "$snapshot" >/dev/null
+          cd "$RUNNER_TEMP/verified"
+          for asset in *; do
+            if jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' "$snapshot" >/dev/null; then
+              continue
+            fi
+            jq -e '.draft' "$snapshot" >/dev/null || { echo "Published release lacks $asset" >&2; exit 1; }
+            gh release upload "$GITHUB_REF_NAME" "$asset"
+          done
+
+          # Compare every hosted asset, including the checksum file itself, before publication.
+          gh api "$api" > "$snapshot"
+          sha256sum * | LC_ALL=C sort > "$RUNNER_TEMP/local-sums"
+          jq -er '.assets[] | select(.state == "uploaded") | ((.digest | sub("^sha256:"; "")) + "  " + .name)' "$snapshot" |
+            LC_ALL=C sort > "$RUNNER_TEMP/hosted-sums"
+          jq -e --arg tag "$GITHUB_REF_NAME" '.tag_name == $tag and (.prerelease | not) and all(.assets[]; .state == "uploaded")' "$snapshot" >/dev/null
+          diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/hosted-sums"
+          commit=$(gh api "repos/$GH_REPO/commits/tags%2F$GITHUB_REF_NAME" --jq .sha)
+          [[ "$commit" == "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" ]] || { echo "Edition tag moved" >&2; exit 1; }
+          if jq -e '.draft' "$snapshot" >/dev/null; then
+            gh api --method PATCH "$api" -F draft=false > "$snapshot"
+          fi
+          url=$(jq -er 'select(.draft == false and .prerelease == false) | .html_url' "$snapshot")
+          printf '[Published pilot charts](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"

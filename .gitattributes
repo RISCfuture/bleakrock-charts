@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ttf binary
+*.webp binary
+*.png binary
+*.jpg binary
+# Preserve the spacing of the bundled upstream OFL notices.
+src/bleakrock_charts/fonts/*.txt -whitespace

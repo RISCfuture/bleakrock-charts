@@ -1,0 +1,31 @@
+# Local game data and chart builds
+.deadstick-cache/
+charts/
+*.pdf
+*.zip
+*.npz
+*.bundle
+terrain.npz
+ground.json
+Bleakrock-*.json
+_site/
+_editions/
+
+# Python development
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Machine-specific files
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,161 @@
+{
+  "fixes": [
+    {
+      "name": "BAZIK",
+      "station": "BS",
+      "radial_deg": 285,
+      "distance_nm": 16.5
+    },
+    {
+      "name": "RISKA",
+      "station": "BS",
+      "radial_deg": 285,
+      "distance_nm": 9.5
+    },
+    {
+      "name": "DORAK",
+      "station": "MTN",
+      "radial_deg": 135,
+      "distance_nm": 17.0
+    },
+    {
+      "name": "PELSA",
+      "station": "MTN",
+      "radial_deg": 135,
+      "distance_nm": 10.0
+    },
+    {
+      "name": "RUVEN",
+      "station": "MTN",
+      "radial_deg": 5,
+      "distance_nm": 8.7
+    },
+    {
+      "name": "TAMBO",
+      "station": "MTN",
+      "radial_deg": 5,
+      "distance_nm": 2.7
+    },
+    {
+      "name": "NOLIK",
+      "station": "OKN",
+      "radial_deg": 189,
+      "distance_nm": 10.7
+    },
+    {
+      "name": "VASUR",
+      "station": "OKN",
+      "radial_deg": 155,
+      "distance_nm": 10.7
+    },
+    {
+      "name": "BESKO",
+      "station": "OKN",
+      "radial_deg": 155,
+      "distance_nm": 5.7
+    }
+  ],
+  "msa_sector_boundaries_deg": {
+    "BS": [
+      110,
+      230,
+      320
+    ],
+    "OKN": [
+      90,
+      180,
+      350
+    ]
+  },
+  "approach_search": {
+    "segment_lengths_nm": [
+      [
+        4,
+        5
+      ],
+      [
+        5,
+        5
+      ],
+      [
+        6,
+        6
+      ],
+      [
+        7,
+        7
+      ],
+      [
+        7.5,
+        5
+      ],
+      [
+        8,
+        5
+      ],
+      [
+        8.5,
+        7
+      ],
+      [
+        9,
+        8
+      ],
+      [
+        9.5,
+        10
+      ],
+      [
+        9.8,
+        5
+      ],
+      [
+        9.8,
+        12
+      ]
+    ],
+    "radial_sweep_segment_lengths_nm": [
+      [
+        4,
+        5
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        8,
+        5
+      ],
+      [
+        9.5,
+        7
+      ]
+    ],
+    "default_map_advance_nm": [
+      1.15
+    ],
+    "map_advance_nm_by_airport": {
+      "Beggs": [
+        1.15,
+        2.5,
+        4.0
+      ],
+      "Oakden": [
+        1.15,
+        2.5,
+        4.0
+      ],
+      "Sparks": [
+        1.15,
+        2.5,
+        4.0
+      ],
+      "Eastell": [
+        1.15,
+        2.5,
+        4.0
+      ]
+    }
+  }
+}
