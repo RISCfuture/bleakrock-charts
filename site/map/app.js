@@ -147,7 +147,7 @@ function openPlate(airport, index) {
 function renderAirport(panel, airport) {
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
-    ["UNICOM", airport.unicom + " MHz"],
+    ["UNICOM", airport.unicom.toFixed(2) + " MHz"],
     ["Fuel", airport.fuel ? "Available" : "None"],
     ["Runway lighting", airport.lighting ? "Yes" : "No"]
   ]), element("h3", airport.runways.length === 1 ? "Runway" : "Runways"));

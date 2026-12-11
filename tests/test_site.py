@@ -65,3 +65,43 @@ def test_reviewed_sources_have_sha256_digests():
     index = build_site.read_index()
     assert all(re.fullmatch(r"[a-f0-9]{64}", value) for value in index["pdfs"].values())
     assert all(Path(name).name == name for name in index["pdfs"])
+
+
+def test_check_pack_reads_the_feature_index_from_the_edition_tag(tmp_path, monkeypatch):
+    index = build_site.read_index()
+    charts = tmp_path / "charts"
+    charts.mkdir()
+    digests = {}
+    for name in build_site.PDFS:
+        (charts / name).write_bytes(name.encode())
+        digests[name] = hashlib.sha256(name.encode()).hexdigest()
+    tagged = tmp_path / "edition" / "features.json"
+    tagged.parent.mkdir()
+    tagged.write_text(
+        json.dumps(index | {"edition": "v9.9.9", "pdfs": digests}), encoding="utf-8"
+    )
+    argv = ["build_site.py", "--check-pack", str(charts), "--features", str(tagged)]
+    monkeypatch.setattr(
+        "sys.argv", argv + ["--edition", "v9.9.9", "--game-build", "27120041"]
+    )
+    build_site.main()
+    # The committed index does not describe these PDFs.
+    monkeypatch.setattr("sys.argv", argv[:3] + ["--edition", "v9.9.9"])
+    with pytest.raises(SystemExit):
+        build_site.main()
+    # --features never replaces the index a deployed site is built from.
+    monkeypatch.setattr(
+        "sys.argv",
+        ["build_site.py", "--charts", str(charts), "--features", str(tagged)],
+    )
+    with pytest.raises(SystemExit):
+        build_site.main()
+
+
+@pytest.mark.parametrize("edition", ["v1.4.0-rc1", "1.4.0", "v1.4"])
+def test_map_requires_a_plain_release_tag(tmp_path, edition):
+    index = build_site.read_index() | {"edition": edition}
+    path = tmp_path / "features.json"
+    path.write_text(json.dumps(index), encoding="utf-8")
+    with pytest.raises(ValueError, match="vX.Y.Z"):
+        build_site.read_index(path)

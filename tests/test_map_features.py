@@ -155,3 +155,10 @@ def test_printed_station_hits_follow_frequency_and_callsign_on_each_sheet():
                 pymupdf.Rect(ndb["hits"][layer]) & pymupdf.Rect(vor["hits"][layer])
             ).is_empty
     assert vor["hits"]["vfr"] != vor["hits"]["ifr"]
+
+
+@pytest.mark.parametrize("edition", ["v1.4.0-rc1", "v1.4.0-beta.2", "1.4.0", "v1.4"])
+def test_feature_index_requires_a_plain_release_tag(tmp_path, edition):
+    # Pages and the release workflow accept only vX.Y.Z editions.
+    with pytest.raises(ValueError, match="chart edition tag"):
+        map_features.generate(tmp_path / "data.json", tmp_path, edition)

@@ -86,6 +86,9 @@ def check(base_url, browser_channel):
             expect(panel).to_have_count(0)
             click_on_chart(page, assets, layer, station["x"], station["y"])
             expect(panel.get_by_role("combobox")).to_be_visible()
+            if airport.get("unicom"):
+                unicom = f"{airport['unicom']:.2f} MHz"
+                expect(panel.get_by_text(unicom, exact=True)).to_be_visible()
             close.click()
             expect(panel).to_have_count(0)
             for radio in station["navaids"]:

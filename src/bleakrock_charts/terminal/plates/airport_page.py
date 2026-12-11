@@ -21,6 +21,8 @@ from bleakrock_charts.terminal.plates.type import (
     footer,
     header,
     ink,
+    mhz,
+    radio_frequency,
 )
 
 L, R, TOP, BOTTOM = 14, 382, 573, 22
@@ -287,7 +289,7 @@ def _routing_notes(a, g, apps, deps):
                 "then proceed direct", "then direct"
             )
             nav = p["join"]
-            freq = f"{nav['frequency']:g}" + (
+            freq = radio_frequency(nav["frequency"], nav["family"]) + (
                 " kHz" if nav["family"] == "NDB" else " MHz"
             )
             body += f"  {nav['ident']} {nav['family']} {freq}."
@@ -372,7 +374,7 @@ def _radio_band(c, a, top):
     c.rect(L, top - 23, WIDTH, 23)
     if a.get("unicom_mhz"):
         ink(c, L + WIDTH / 2, top - 8, "UNICOM", 6.7, REGULAR, "center")
-        ink(c, L + WIDTH / 2, top - 19, f"{a['unicom_mhz']:.2f}", 9.4, BOLD, "center")
+        ink(c, L + WIDTH / 2, top - 19, mhz(a["unicom_mhz"]), 9.4, BOLD, "center")
     else:
         ink(
             c,

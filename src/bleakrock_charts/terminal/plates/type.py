@@ -24,6 +24,16 @@ def ink(c, x, y, s, size=8, font=REGULAR, align="left", color="#151515"):
     draw[align](x, y, str(s))
 
 
+def mhz(value):
+    """VHF voice and VOR frequencies, printed to two decimals as on the enroute chart."""
+    return f"{float(value):.2f}"
+
+
+def radio_frequency(value, family):
+    """The tuning number for a navaid: whole kHz for an NDB, MHz otherwise."""
+    return f"{float(value):g}" if family == "NDB" else mhz(value)
+
+
 def feet(n):
     return f"{round(n)}′"
 

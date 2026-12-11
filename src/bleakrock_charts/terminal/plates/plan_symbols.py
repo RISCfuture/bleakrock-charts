@@ -9,7 +9,7 @@ from shapely.geometry import Point, box
 
 from bleakrock_charts.cartography.drawing import morse_rows
 from bleakrock_charts.terminal.plates.map import LEVELS, NM, PALETTE, direction
-from bleakrock_charts.terminal.plates.type import BOLD, REGULAR, ink
+from bleakrock_charts.terminal.plates.type import BOLD, REGULAR, ink, radio_frequency
 
 BLACK = "#181818"
 
@@ -167,7 +167,7 @@ def label(plan, anchor, lines):
 
 def station_plate(plan, anchor, f, shadow=True):
     c = plan.c
-    frequency = f"{f['frequency']:g}  "
+    frequency = radio_frequency(f["frequency"], f["family"]) + "  "
     ident = f["ident"]
     name = f["name"].upper()
     dme = f["family"] == "VOR"

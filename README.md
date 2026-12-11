@@ -6,7 +6,7 @@ Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute 
 
 On the map, switch between VFR and IFR at the same position, select an airport to open its plates, or select a radio aid for its tuning information.
 
-The ZIP includes all three PDFs, a pilot guide and the airway and runway decision registers. The first edition covers game build **27120041**. The terminal book has six daylight Category A circling approaches across Oakden, Morton, Beggs and Jones. The pilot guide in the ZIP links directly to each chart and register.
+The ZIP includes all three PDFs, a pilot guide and the airway and runway decision registers. The current edition covers game build **27120041**. The terminal book has six daylight Category A circling approaches across Oakden, Morton, Beggs and Jones. The pilot guide in the ZIP links directly to each chart and register.
 
 ## Generate the charts
 

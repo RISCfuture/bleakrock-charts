@@ -18,6 +18,8 @@ from bleakrock_charts.terminal.plates.type import (
     footer,
     header,
     ink,
+    mhz,
+    radio_frequency,
 )
 
 LEFT, RIGHT = 14, 382
@@ -150,7 +152,7 @@ def brief(c, a, g, p, msa):
     hold = p["missed"]["hold"]
     comms = []
     if a.get("unicom_mhz"):
-        comms.append(("UNICOM", f"{a['unicom_mhz']:.3f}".rstrip("0").rstrip(".")))
+        comms.append(("UNICOM", mhz(a["unicom_mhz"])))
     top = 577
     if comms:
         bottom = top - 19
@@ -171,7 +173,15 @@ def brief(c, a, g, p, msa):
     radio_x = LEFT + 26.5
     ink(c, radio_x, top - 7.1, fac["family"], 6.7, REGULAR, "center")
     ink(c, radio_x, top - 14.9, fac["ident"], 7.7, BOLD, "center")
-    ink(c, radio_x, y + 1.5, f"{fac['frequency']:g}", 10.5, BOLD, "center")
+    ink(
+        c,
+        radio_x,
+        y + 1.5,
+        radio_frequency(fac["frequency"], fac["family"]),
+        10.5,
+        BOLD,
+        "center",
+    )
     columns = [
         (50, "Final Apch Crs", course(p["course_deg"])),
         (
@@ -231,7 +241,7 @@ def brief(c, a, g, p, msa):
     )
     notes = f"Alt Set: {altimeter}{night}"
     if hold["family"] == "VOR" and fac["family"] == "NDB":
-        notes += f" {hold['facility']} VOR/DME ({hold['frequency']:g}) required for missed approach."
+        notes += f" {hold['facility']} VOR/DME ({mhz(hold['frequency'])}) required for missed approach."
     y = note(c, LEFT + 4, y - 11.4, notes, end - LEFT - 8)
     bottom = y - 3.5
     rule(c, LEFT, bottom, LEFT, top)
@@ -251,9 +261,9 @@ def brief(c, a, g, p, msa):
         if remote.get("fix") and remote["fix"] != remote["ident"]:
             start = f"{remote['fix']} ({remote['ident']})"
         if p.get("timed_map"):
-            handling = f"At the final crossing of {start} ({remote['frequency']:g} kHz), start timing. Track {course(p['course_deg'])} outbound."
+            handling = f"At the final crossing of {start} ({radio_frequency(remote['frequency'], 'NDB')} kHz), start timing. Track {course(p['course_deg'])} outbound."
         else:
-            handling = f"Cross {start} ({remote['frequency']:g} kHz) inbound on final, then tune and identify {fac['ident']} ({fac['frequency']:g} kHz)."
+            handling = f"Cross {start} ({radio_frequency(remote['frequency'], 'NDB')} kHz) inbound on final, then tune and identify {fac['ident']} ({radio_frequency(fac['frequency'], 'NDB')} kHz)."
         bottom = note(c, LEFT + 3, bottom - 8.6, handling, WIDTH - 6) - 3
     return bottom
 

@@ -1,8 +1,11 @@
 import hashlib
 import io
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from reportlab.pdfgen.canvas import Canvas
@@ -101,3 +104,19 @@ class PilotEditionTests(unittest.TestCase):
         (self.charts / "Bleakrock-VFR-Sectional.pdf").write_bytes(wrong_pdf)
         with self.assertRaisesRegex(ValueError, "chart title"):
             edition.verify(self.pack(), self.guide)
+
+    def test_verify_command_reads_the_guide_from_the_edition_tag(self):
+        archive = self.directory / edition.ARCHIVE
+        archive.write_bytes(self.pack())
+        tagged = self.directory / "edition" / "pilot" / "README.md"
+        tagged.parent.mkdir(parents=True)
+        tagged.write_bytes(self.guide)
+        argv = ["edition.py", "verify", str(archive), "--guide", str(tagged)]
+        output = io.StringIO()
+        with patch.object(sys, "argv", argv), redirect_stdout(output):
+            edition.main()
+        self.assertEqual(output.getvalue(), "12345\n")
+        tagged.write_bytes(self.guide + b"\nA later main-branch guide")
+        with patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as exit:
+            edition.main()
+        self.assertEqual(exit.exception.code, 1)

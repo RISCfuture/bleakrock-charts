@@ -321,7 +321,7 @@ def sheet_frame(path, projection, groups, layer):
 def generate(data_path, charts, edition):
     import pymupdf
 
-    if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", edition):
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", edition):
         raise ValueError("Use a chart edition tag such as v1.0.0")
     data = read_json(data_path)
     airspace = read_json(charts / "Bleakrock-airspace.json")
@@ -384,7 +384,7 @@ def main():
         help="Final chart generator output directory",
     )
     parser.add_argument(
-        "--edition", required=True, help="Pilot release tag, e.g. v1.0.0"
+        "--edition", required=True, help="Pilot release tag (vX.Y.Z), e.g. v1.0.0"
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(

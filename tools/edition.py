@@ -146,9 +146,15 @@ def main():
     check.add_argument(
         "--out", type=Path, help="also write the verified release assets here"
     )
+    check.add_argument(
+        "--guide",
+        type=Path,
+        default=GUIDE,
+        help="pilot guide from the edition tag (default: this checkout)",
+    )
     args = parser.parse_args()
     try:
-        guide = guide_bytes(GUIDE)
+        guide = guide_bytes(getattr(args, "guide", GUIDE))
         data = (
             make_archive(args.charts, guide)
             if args.command == "stage"

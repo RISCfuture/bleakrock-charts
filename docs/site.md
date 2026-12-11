@@ -14,7 +14,7 @@ python -m http.server 8000 --directory _site --bind 127.0.0.1
 
 Open [the local map](http://127.0.0.1:8000/). The build verifies the three PDF hashes, rasterizes both complete map faces into zoomable WebP tiles, and extracts the individual terminal pages as PDFs and WebP images. The browser requests tiles for the visible area. Maps, metadata, plates and Leaflet are served from the same site. To preview a fork, pass `--repository OWNER/REPOSITORY` when building.
 
-Pages tests the built site in Chrome before deployment. To run the browser checks locally, install `playwright` and run `python tools/check_map_ui.py --url http://127.0.0.1:8000/ --browser-channel chrome`. For Microsoft Edge, use `--browser-channel msedge`. The check clicks chart symbols and printed radio labels on both layers, switches plates and opens a single-page PDF.
+Pages tests the built site in Chrome before deployment. Pull requests run the same check against a fixture site built from synthetic PDFs and the committed feature index (`python -m pytest tests/test_tools_check_map_ui.py`). To run the browser checks locally, install the pinned driver with `python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-ui.txt` and run `python tools/check_map_ui.py --url http://127.0.0.1:8000/ --browser-channel chrome`. For Microsoft Edge, use `--browser-channel msedge`. The check clicks chart symbols and printed radio labels on both layers, switches plates and opens a single-page PDF.
 
 ## Update the facilities for a new chart edition
 

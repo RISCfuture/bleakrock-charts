@@ -28,8 +28,8 @@ OLD_LINKS = {
 }
 
 
-def read_index():
-    index = json.loads(FEATURES.read_text(encoding="utf-8"))
+def read_index(path=FEATURES):
+    index = json.loads(Path(path).read_text(encoding="utf-8"))
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", index["edition"]):
         raise ValueError("The map must identify its chart edition as vX.Y.Z")
     if not re.fullmatch(r"[0-9]+", str(index["game_build"])):
@@ -85,13 +85,23 @@ def main():
     mode.add_argument(
         "--charts", type=Path, default=ROOT / "charts", metavar="PDF_DIRECTORY"
     )
+    parser.add_argument(
+        "--features",
+        type=Path,
+        default=FEATURES,
+        help="feature index to check (default: site/map/features.json)",
+    )
     parser.add_argument("--edition")
     parser.add_argument("--game-build")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     parser.add_argument("--repository", default="RISCfuture/bleakrock-charts")
     args = parser.parse_args()
     try:
-        index = read_index()
+        index = read_index(args.features)
+        if args.features.resolve() != FEATURES and not (
+            args.check_pack or args.print_edition
+        ):
+            raise ValueError("--features applies to --check-pack and --print-edition")
         if args.print_edition:
             print(index["edition"])
             return

@@ -42,6 +42,7 @@ from bleakrock_charts.terminal.plates.type import (
     footer,
     header,
     ink,
+    mhz,
 )
 
 ALTITUDE = "#274e90"
@@ -361,7 +362,7 @@ def _brief(c, a, p):
     # in one ruled row. The tuned frequency belongs to the station on the plan.
     x = L
     comm = a.get("unicom_mhz")
-    columns = ([("UNICOM", f"{comm:g}", 83)] if comm else []) + [
+    columns = ([("UNICOM", mhz(comm), 83)] if comm else []) + [
         ("Apt Elev", feet(a["elevation_m"] / 0.3048), 56)
     ]
     for label, value, w in columns:
