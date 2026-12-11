@@ -22,6 +22,7 @@ from bleakrock_charts.terminal.departure import (
     _seg_dist,
     _vec,
     _wp,
+    facility_name,
     outside_ica_gradient,
     published_gradient,
 )
@@ -154,15 +155,19 @@ def design_radial(site, end, terrain, initial, stations, sea):
                 local_id = site["ident"]
                 fixname = f"{local_id} {distance} DME"
                 join = _join(st, ex, alt)
+                station = facility_name(st)
+                origin = facility_name({"ident": local_id, "family": "VOR"})
+                # 8260.46K ¶2-1-5 and Appendix D route description form; the
+                # minimum climb is published in the takeoff minimums only.
                 instructions = [
-                    f"Climb on runway course {round(end['course']) % 360 or 360:03d}°G to {math.ceil(base + 400):,} ft MSL, then heading {intercept:03d}°G to intercept {local_id} R-{radial:03d} outbound.",
-                    f"At {fixname}, turn {side} direct {st['ident']} {st['family']}. Do not exceed 120 KIAS until {st['ident']} {st['family']}.",
-                    (
-                        f"Maintain at least {grad} ft/NM to {alt:,} ft MSL. "
-                        if grad > 200
-                        else ""
-                    )
-                    + f"Cross {st['ident']} at or above {alt:,} ft MSL, then join {ex['airway']} toward {ex['toward']}.",
+                    f"CLIMB ON HEADING {round(end['course']) % 360 or 360:03d}° TO "
+                    f"{math.ceil(base + 400)}, THEN HEADING {intercept:03d}° TO "
+                    f"INTERCEPT {origin} R-{radial:03d} OUTBOUND TO {fixname}, "
+                    f"THEN CLIMBING {side.upper()} TURN DIRECT {station}.",
+                    f"DO NOT EXCEED 120 KIAS UNTIL {station}.",
+                    f"CROSS {station} AT OR ABOVE {alt}, THEN ON {ex['airway']} "
+                    f"OUTBOUND {round(ex['course']) % 360 or 360:03d}° TO "
+                    f"{str(ex['toward']).upper()}.",
                 ]
                 best = (
                     rank,

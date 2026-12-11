@@ -333,7 +333,7 @@ def test_airport_page_enters_standard_for_standard_alternate():
     ]
     _, alternate = _minima({"ends": []}, apps, [])
     assert alternate.rows[0] == ("VOR/DME-A", "Standard")
-    assert alternate.rows[1][1] == "3200′ – 2"
+    assert alternate.rows[1][1] == "3200-2"  # Jeppesen ceiling-visibility
 
 
 def test_no_faf_ndb_pt_completion_within_allowance_of_mda(tmp_path):

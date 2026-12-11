@@ -29,14 +29,26 @@ def _rotation(vector):
 
 
 def _map_number(c, x, y, label, size):
+    """A rust sector altitude on a pale knockout.
+
+    The keyline is a drawn shape, not a stroked second copy of the text, so
+    the altitude is extracted (searched, copied) once.
+    """
+    width = stringWidth(label, REGULAR, size)
     c.saveState()
-    c.setFont(REGULAR, size)
-    c.setStrokeColor(white)
-    c.setLineWidth(1.2)
-    c.setLineJoin(1)
-    c.drawString(x - stringWidth(label, REGULAR, size) / 2, y, label, mode=1)
-    ink(c, x, y, label, size, REGULAR, "center", RUST)
+    c.setFillColor(white)
+    c.setFillAlpha(0.85)
+    c.roundRect(
+        x - width / 2 - 0.6,
+        y - 0.22 * size,
+        width + 1.2,
+        0.95 * size,
+        0.3 * size,
+        fill=1,
+        stroke=0,
+    )
     c.restoreState()
+    ink(c, x, y, label, size, REGULAR, "center", RUST)
 
 
 def _rotated(c, at, rot, label, size, font, color):
@@ -151,9 +163,20 @@ def draw_briefing_msa(c, rect, msa, ident):
             BOLD,
             "center",
         )
-    caption = f"MSA {ident}" if nm == 25 else f"MSA {ident}  {nm:g} NM"
-    ink(c, center[0], b + 3.5, caption, 6.2, ITALIC, "center")
+    caption = briefing_caption(ident, nm)
+    size = caption_size(caption, w)
+    ink(c, center[0], b + 3.5, caption, size, ITALIC, "center")
     c.restoreState()
+
+
+def briefing_caption(ident, nm):
+    """Jeppesen 'MSA KWN VOR', with the radius only when it is not 25 NM."""
+    return f"MSA {ident}" if nm == 25 else f"MSA {ident}  {nm:g} NM"
+
+
+def caption_size(caption, width, size=6.2, clearance=2.5):
+    """Shrink the caption so it clears both side rules of the MSA box."""
+    return min(size, (width - 2 * clearance) / stringWidth(caption, ITALIC, 1))
 
 
 def _label_map_altitude(plan, area, track, label):

@@ -302,9 +302,9 @@ def test_vcoa_route_text_follows_8260_46k():
     assert text[0] == "OBTAIN ATC APPROVAL FOR VCOA WHEN REQUESTING IFR CLEARANCE."
     assert text[1] == (
         "CLIMB IN VISUAL CONDITIONS TO CROSS TF NDB EASTBOUND AT OR ABOVE 5000, "
-        "THEN DIRECT MTN VOR."
+        "THEN DIRECT MTN VOR/DME."
     )
-    assert text[2] == "CROSS MTN VOR AT OR ABOVE 6200, THEN ON V11 TO OKN."
+    assert text[2] == "CROSS MTN VOR/DME AT OR ABOVE 6200, THEN ON V11 TO OKN."
     assert "DO NOT EXCEED 120 KIAS UNTIL TF NDB." in text[3]
 
 
@@ -312,7 +312,7 @@ def test_vcoa_overhead_airway_text():
     site, station, ex = _vcoa_parts()
     text = _vcoa_text(site, "TF", "VOR", station, ex, 8100, 8100, 28, 2.5, True)
     assert text[1] == (
-        "CLIMB IN VISUAL CONDITIONS TO CROSS TF VOR NORTHEASTBOUND AT OR ABOVE "
+        "CLIMB IN VISUAL CONDITIONS TO CROSS TF VOR/DME NORTHEASTBOUND AT OR ABOVE "
         "8100, THEN ON V11 TO OKN."
     )
 
@@ -329,7 +329,7 @@ def test_graphic_odp_carries_vcoa_in_route_description(tmp_path):
         "vcoa": {"ceiling_agl_ft": 5100, "visibility_sm": 3},
     }
     lines = route_lines(graphic_departure(), vcoa)
-    assert " ".join(lines).startswith("TAKEOFF RWY 27: ")
+    assert " ".join(lines).startswith("TAKE-OFF RWY 27: ")
     dp = graphic_departure() | {
         "index": "10-3",
         "title": "MORTON 1 DEPARTURE",
@@ -347,20 +347,22 @@ def test_graphic_odp_carries_vcoa_in_route_description(tmp_path):
     c.showPage()
     c.save()
     text = _clean(" ".join(page_text(path)))
+    # The 8260.46K content in Jeppesen case (house convention).
     assert (
-        "VCOA RWY 27: OBTAIN ATC APPROVAL FOR VCOA WHEN REQUESTING IFR CLEARANCE."
+        "VCOA RWY 27: Obtain ATC approval for VCOA when requesting IFR clearance."
         in text
     )
     assert (
-        "CLIMB IN VISUAL CONDITIONS TO CROSS TF VOR WESTBOUND AT OR ABOVE 6000" in text
+        "Climb in visual conditions to cross TF VOR westbound at or above 6,000′"
+        in text
     )
     assert "see airport chart" not in text
     assert (
-        "RWY 27: STANDARD WITH MINIMUM CLIMB OF 250 FT/NM TO 5000, OR 5100-3 FOR VCOA."
-        in text
+        "Rwy 27: Standard with minimum climb of 250′ per NM to 5,000′, or 5100-3 "
+        "for VCOA." in text
     )
-    assert "TAKEOFF OBSTACLE NOTES" in text
-    assert "CROSSING DER 12 FT ABOVE DER ELEV CLEARS LOW, CLOSE-IN OBSTACLES." in text
+    assert "TAKE-OFF OBSTACLE NOTES:" in text
+    assert "Crossing DER 12′ above DER elev clears low, close-in obstacles." in text
 
 
 # --- 5./6. speed note and standard gradient -------------------------------------
@@ -387,24 +389,31 @@ def _instrument(gradient, speed=120):
 
 def test_speed_restriction_uses_standard_note():
     text = " ".join(_instrument_text(_instrument(250), None))
-    assert "Do not exceed 120 KIAS until MTN VOR." in text
-    assert "Maximum 120 KIAS" not in text
-    assert "Maintain at least 250 ft/NM to 5,000 ft MSL." in text
+    # 8260.46K ¶2-1-5.c(4)(a) note follows the instructions.
+    assert text.startswith(
+        "CLIMB ON HEADING 270° TO 1384, THEN CLIMBING LEFT TURN DIRECT MTN VOR/DME. "
+        "DO NOT EXCEED 120 KIAS UNTIL MTN VOR/DME."
+    )
+    assert "MAXIMUM 120 KIAS" not in text
+    # The minimum climb is published in the takeoff minimums only.
+    assert "FT/NM" not in text
 
 
 def test_standard_gradient_is_not_charted_as_requirement():
     text = " ".join(_instrument_text(_instrument(200), None))
-    assert "200 ft/NM" not in text and "Maintain at least" not in text
-    assert "Cross MTN at or above 5,000 ft MSL." in text
+    assert "200 FT/NM" not in text and "MINIMUM CLIMB" not in text
+    assert (
+        "CROSS MTN VOR/DME AT OR ABOVE 5000, THEN ON V11 OUTBOUND 240° TO OKN." in text
+    )
     p = _instrument(200) | {"runways": ["27"]}
-    assert _odp_rows("27", p) == [("27  ODP\nStandard", "—", "1", "1/2")]
+    assert _odp_rows("27", p) == [("27  ODP\nStandard", "—", "1", "½")]
     assert takeoff_minimums(_proc(200), {"gradient_ft_nm": 200}) == "STANDARD."
 
 
 def test_radial_route_speed_and_gradient_wording():
     source = open(departure_radial.__file__).read()
-    assert "Maximum 120 KIAS" not in source
-    assert "Do not exceed 120 KIAS until" in source
+    assert "MAXIMUM 120 KIAS" not in source
+    assert "DO NOT EXCEED 120 KIAS UNTIL" in source
 
 
 def test_airport_page_renders_takeoff_text_and_options(tmp_path):
@@ -456,12 +465,14 @@ def test_airport_page_renders_takeoff_text_and_options(tmp_path):
     c.save()
     text = _clean(" ".join(page_text(path)))
     assert (
-        "RWY 09: 400-1 3/4 OR STANDARD WITH MINIMUM CLIMB OF 264 FT/NM TO 3000 OR "
-        "STANDARD AND CROSSING DER 73 FT ABOVE DER ELEV CLEARS TAKEOFF MINIMUMS "
-        "OBSTACLES." in text
+        "Rwy 09: 400-1¾ or standard with minimum climb of 264′ per NM to 3,000′ or "
+        "standard and crossing DER 73′ above DER elev clears take-off minimums "
+        "obstacles." in text
     )
-    assert "RWY 09 TAKEOFF OBSTACLE NOTES" in text
-    assert "TAKEOFF MINIMUMS OBSTACLES: TERRAIN/OBSTACLE 1.5 NM FROM DER" in text
+    assert "TAKE-OFF OBSTACLE NOTES:" in text
+    assert (
+        "Rwy 09 Take-off Minimums Obstacles: Terrain/obstacle 1.5 NM from DER" in text
+    )
     assert "Cross DER 73′ above DER elev" in text
     assert "200′/NM" not in text
 

@@ -9,6 +9,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from shapely.geometry import LineString, Point, Polygon, box
 
 from bleakrock_charts.terminal.fix_names import radio_text
+from bleakrock_charts.terminal.plates.approach_page import tenths
 from bleakrock_charts.terminal.plates.map import (
     NM,
     Plan,
@@ -39,6 +40,12 @@ from bleakrock_charts.terminal.plates.type import (
 
 BLACK = "#181818"
 SECONDARY = "#737777"
+SUB_SIZE = 7
+
+
+def transition_text(leg):
+    """Distance and altitude after the course: '16.9  7100′'."""
+    return f"{tenths(leg['distance_nm'])}  {feet(leg['altitude_ft'])}"
 
 
 def runway_layout(plan, a, g):
@@ -77,8 +84,11 @@ def track_label(plan, start, end, value, sub="", size=10, side=1, along=0.5):
         u = -u
     v = np.array([-u[1], u[0]])
     angle = math.degrees(math.atan2(u[1], u[0]))
-    w = max(stringWidth(value, BOLD, size), stringWidth(sub, REGULAR, 7))
-    h = size + (9 if sub else 1)
+    # Jeppesen legend p. 78 item 3: course, then distance and altitude, read
+    # in that order along the transition track.
+    sub = f"  {sub}" if sub else ""
+    w = stringWidth(value, BOLD, size) + stringWidth(sub, REGULAR, SUB_SIZE)
+    h = size + 1
     candidates = []
     for fraction in (along, along - 0.12, along + 0.12):
         for which in (side, -side):
@@ -107,10 +117,22 @@ def track_label(plan, start, end, value, sub="", size=10, side=1, along=0.5):
     c.saveState()
     c.translate(*loc)
     c.rotate(angle)
-    mark(c, 0, 0 if sub else -size * 0.32, value, size, BOLD, "center")
+    mark(c, -w / 2, -size * 0.32, value, size, BOLD)
     if sub:
-        mark(c, 0, -8, sub, 7, REGULAR, "center")
+        x = -w / 2 + stringWidth(value, BOLD, size)
+        mark(c, x, -size * 0.32, sub, SUB_SIZE, REGULAR)
     c.restoreState()
+    return bounds
+
+
+def procedure_turn_headings(pt):
+    """The 45 degree outbound heading of a procedure turn and its reciprocal.
+
+    16-1 at Oakden, outbound 195 deg with a right turn: 240 deg, then 060 deg.
+    """
+    side = 1 if pt["side"] == "right" else -1
+    heading = pt["outbound_deg"] + side * 45
+    return degree(heading), degree(heading + 180)
 
 
 def fix_annotation(plan, anchor, rows):
@@ -128,6 +150,9 @@ def fix_annotation(plan, anchor, rows):
         yline -= 1
     left, bottom, w, h = plan.rect
     origin = Point(anchor)
+    if not hasattr(plan, "leaders"):
+        plan.leaders = []
+    leaders = plan.leaders
     best = None
     for gap in (5, 12, 23, 38, 57):
         for dx, dy in (
@@ -163,7 +188,19 @@ def fix_annotation(plan, anchor, rows):
                     for s in plan.used
                     if not s.covers(origin) and s.intersects(leader)
                 )
-            cost = 14 * overlap + 6 * crossing + length
+            # Leaders of neighbouring fixes must not cross: the labels then
+            # read in the same order as the fixes along the track.
+            tangled = 0
+            if leader is not None:
+                tangled = sum(leader.crosses(old) for old in leaders)
+            center = np.array(frame.centroid.coords[0])
+            for other, other_frame in getattr(plan, "annotations", ()):
+                d = np.subtract(anchor, other)
+                if not 0 < np.linalg.norm(d) < 70:
+                    continue
+                order = np.dot(center - np.array(other_frame.centroid.coords[0]), d)
+                tangled += order < 0
+            cost = 14 * overlap + 6 * crossing + length + 400 * tangled
             if best is None or cost < best[0]:
                 best = cost, x, y, frame, leader
     _, x, y, frame, leader = best
@@ -171,11 +208,103 @@ def fix_annotation(plan, anchor, rows):
     if leader is not None:
         path(plan.c, list(leader.coords), 0.45)
         plan.used.append(leader.buffer(0.7))
+        leaders.append(LineString([anchor, *leader.coords]))
+    plan.annotations = getattr(plan, "annotations", []) + [(tuple(anchor), frame)]
     line_y = y + height
     for text, font, size in rows:
         line_y -= size
         mark(plan.c, x + width / 2, line_y, text, size, font, "center")
         line_y -= 1
+
+
+SPOT_SIZE = 5.8
+
+
+def spot_label_box(spot, text, placement, size=SPOT_SIZE):
+    """Text box of a spot elevation beside its dot: (box, baseline origin)."""
+    w = stringWidth(text, ITALIC, size)
+    sx, sy = placement
+    x = spot[0] + 2.5 if sx > 0 else spot[0] - 2.5 - w
+    y = spot[1] + 2 if sy > 0 else spot[1] - 2 - 0.75 * size
+    return box(x, y - 0.22 * size, x + w, y + 0.78 * size), (x, y)
+
+
+def arrow_polygon(tip, unit, length=6, spread=1.5):
+    norm = np.array([-unit[1], unit[0]])
+    return Polygon(
+        [tip, tip - length * unit + spread * norm, tip - length * unit - spread * norm]
+    )
+
+
+def terrain_arrow(spot, label_box, used=(), clearance=1.2):
+    """Highest-terrain arrow pointing at the dot from the side away from its label.
+
+    Jeppesen legend p. 79 item 18 (El Monte VOR-A 5558′): the arrow marks the
+    dot and leaves the elevation figures clear. Returns (tip, unit, polygon).
+    """
+    spot = np.asarray(spot, dtype=float)
+    away = spot - np.array(label_box.centroid.coords[0])
+    away /= max(np.linalg.norm(away), 1e-6)
+    best = None
+    for angle in range(0, 360, 15):
+        # unit points from the arrow's base toward the dot.
+        unit = -np.array([math.cos(math.radians(angle)), math.sin(math.radians(angle))])
+        tip = spot - 2 * unit
+        shape = arrow_polygon(tip, unit)
+        gap = shape.distance(label_box)
+        if gap < clearance:
+            continue
+        overlap = sum(shape.intersection(o).area for o in used if shape.intersects(o))
+        # Prefer the direction opposite the label, then the upper side.
+        cost = 10 * overlap - float(np.dot(-unit, away)) - 0.6 * (-unit[1])
+        if best is None or cost < best[0]:
+            best = cost, tip, unit, shape
+    _, tip, unit, shape = best
+    return tip, unit, shape
+
+
+def spot_heights(plan, terrain_points, limit=6):
+    """Spot elevations; an arrow marks the highest only if it is the frame's highest."""
+    c = plan.c
+    left_edge, b, w, h = plan.rect
+    inner = box(left_edge + 3, b + 3, left_edge + w - 3, b + h - 3)
+    seen = []
+    for pt, val in terrain_points:
+        spot = np.asarray(plan.page(pt))
+        if not inner.contains(Point(spot)) or any(
+            np.linalg.norm(spot - s) < 40 for s, _, _ in seen
+        ):
+            continue
+        text = feet(val)
+        for placement in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            bounds, origin = spot_label_box(spot, text, placement)
+            area = bounds.union(Point(spot).buffer(1.6))
+            if inner.contains(area) and not any(
+                area.intersects(old) for old in plan.used
+            ):
+                break
+        else:
+            continue
+        c.setFillGray(0.12)
+        c.circle(*spot, 1.05, fill=1, stroke=0)
+        mark(c, *origin, text, SPOT_SIZE, ITALIC)
+        plan.used.append(area)
+        seen.append((spot, val, bounds))
+        if len(seen) >= limit:
+            break
+    highest = getattr(plan, "highest", None)
+    if not seen:
+        return seen
+    spot, val, bounds = seen[0]
+    # Item 18 marks the highest portrayed point. Omit it when higher terrain
+    # in the frame (including coarse envelope cells) has no spot elevation.
+    if highest and highest[1] is not None and highest[1] > val:
+        return seen
+    tip, unit, shape = terrain_arrow(spot, bounds, plan.used)
+    pointer(c, tip, unit, 6, 1.5)
+    plan.used.append(shape)
+    plan.terrain_arrow = (shape, bounds)
+    return seen
 
 
 def draw_plan(c, rect, p, a, g, terrain, msa):
@@ -357,7 +486,7 @@ def draw_plan(c, rect, p, a, g, terrain, msa):
                 tail,
                 tip,
                 degree(leg["course_deg"]),
-                f"{leg['distance_nm']:.1f}   {feet(leg['altitude_ft'])}",
+                transition_text(leg),
                 7.7,
             )
         elif kind == "feeder":
@@ -366,7 +495,7 @@ def draw_plan(c, rect, p, a, g, terrain, msa):
                 start,
                 end,
                 degree(leg["course_deg"]),
-                f"{leg['distance_nm']:.1f}   {feet(leg['altitude_ft'])}",
+                transition_text(leg),
                 7.7,
             )
         elif kind == "procedure turn outbound":
@@ -390,6 +519,25 @@ def draw_plan(c, rect, p, a, g, terrain, msa):
             path(c, barb, 1.05)
             pointer(c, tip, -away, 3.5, 1.05)
             plan.used.append(LineString(barb).buffer(1.7))
+            # The 45 degree heading beside the barb and its reciprocal in line
+            # beyond the turn, clear of the final course (legend p. 78).
+            outbound_heading, inbound_heading = procedure_turn_headings(pt)
+            track_label(plan, corner, bend, outbound_heading, size=6.3, side=-1)
+            reading = away if away[0] >= 0 else -away
+            size = 6.3
+            w = stringWidth(inbound_heading, BOLD, size)
+            loc = bend + (radius + 2.2 + w / 2) * away + radius * back
+            angle = math.degrees(math.atan2(reading[1], reading[0]))
+            c.saveState()
+            c.translate(*loc)
+            c.rotate(angle)
+            mark(c, 0, -size * 0.32, inbound_heading, size, BOLD, "center")
+            c.restoreState()
+            plan.used.append(
+                LineString([loc - (w / 2) * away, loc + (w / 2) * away]).buffer(
+                    size / 2 + 0.5
+                )
+            )
             normal = direction(pt["outbound_deg"] - side * 90)
             center = start + 0.40 * limit * out + 4.2 * normal
             reach = min(8, 0.11 * limit)
@@ -526,30 +674,7 @@ def draw_plan(c, rect, p, a, g, terrain, msa):
         )
     # The legend generally selects isolated elevations 400 ft or more above the field.
     threshold = a["elevation_m"] / 0.3048 + 400
-    terrain_points = [(pt, val) for pt, val in plan.peaks if val >= threshold]
-    seen = []
-    for pt, val in terrain_points:
-        spot = page(pt)
-        if not (
-            left_edge + 13 < spot[0] < left_edge + w - 26
-            and b + 9 < spot[1] < b + h - 10
-        ) or any(np.linalg.norm(spot - s) < 40 for s in seen):
-            continue
-        if any(
-            box(*[spot[0] - 2, spot[1] - 2, spot[0] + 25, spot[1] + 8]).intersects(old)
-            for old in plan.used
-        ):
-            continue
-        c.setFillGray(0.12)
-        c.circle(*spot, 1.05, fill=1, stroke=0)
-        mark(c, spot[0] + 2.5, spot[1] + 2, feet(val), 5.8, ITALIC)
-        if not seen:
-            u = np.array([-0.45, -0.89])
-            pointer(c, spot - 2 * u, u, 6, 1.5)
-        seen.append(spot)
-        plan.used.append(box(spot[0] - 2, spot[1] - 2, spot[0] + 25, spot[1] + 8))
-        if len(seen) >= 6:
-            break
+    spot_heights(plan, [(pt, val) for pt, val in plan.peaks if val >= threshold])
     corridor = LineString([pt for leg in p["legs"] for pt in leg["points"]])
     count = 0
     for ob in sorted(terrain.obstacles, key=lambda o: -o["top_ft"]):

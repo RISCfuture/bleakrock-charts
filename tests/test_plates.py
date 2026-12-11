@@ -323,7 +323,7 @@ def test_airport_page_renders_routing_and_unicom(tmp_path):
     c.save()
     text = " ".join(page_text(path))
     assert "122.8" in text
-    assert "MTN VOR 114.5 MHz." in text
+    assert "MTN VOR/DME 114.5 MHz." in text
     assert "TAKE-OFF MINIMUMS" in text and "SIMULATION ONLY" in text
 
 

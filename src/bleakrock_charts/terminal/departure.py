@@ -845,63 +845,71 @@ def _vcoa_text(site, local, family, station, ex, floor, join_alt, course, radius
     The caller prefixes the runway list ("VCOA RWY 18, 36:"). Simulator
     allowances (the 120-KIAS visual area radius) follow the prescribed text.
     """
+    target = facility_name(station)
+    origin = facility_name({"ident": local, "family": family})
     if same:
         route = f"THEN ON {ex['airway']} TO {ex['toward']}"
     else:
-        route = f"THEN DIRECT {station['ident']} {station['family']}"
+        route = f"THEN DIRECT {target}"
     out = [
         "OBTAIN ATC APPROVAL FOR VCOA WHEN REQUESTING IFR CLEARANCE.",
-        f"CLIMB IN VISUAL CONDITIONS TO CROSS {local} {family} {_bound(course)} "
+        f"CLIMB IN VISUAL CONDITIONS TO CROSS {origin} {_bound(course)} "
         f"AT OR ABOVE {floor}, {route}.",
     ]
     if not same:
         out.append(
-            f"CROSS {station['ident']} {station['family']} AT OR ABOVE {join_alt}, "
+            f"CROSS {target} AT OR ABOVE {join_alt}, "
             f"THEN ON {ex['airway']} TO {ex['toward']}."
         )
     out.append(
         f"REMAIN WITHIN {radius:.1f} NM OF {site['name'].upper()} AIRPORT. "
-        f"DO NOT EXCEED 120 KIAS UNTIL {local} {family}."
+        f"DO NOT EXCEED 120 KIAS UNTIL {origin}."
     )
     return out
 
 
+def facility_name(station):
+    """A station as 8260.46K route text names it: every game VOR has DME."""
+    return f"{station['ident']} " + (
+        "VOR/DME" if station["family"] == "VOR" else station["family"]
+    )
+
+
 def _instrument_text(proc, end):
+    """8260.46K route description text (FAA Form 8260-15 upper-case form).
+
+    ¶2-1-5 and Appendix D: "CLIMB ON HEADING 185 TO 7700, THEN CLIMBING LEFT
+    TURN DIRECT MKM VOR/DME". The minimum climb is published only in the
+    takeoff minimums (¶2-1-3.e). Courses are simulator grid courses.
+    """
     join = proc["join"]
-    direct = f"proceed direct {join['ident']} {join['family']}"
-    verb = (
-        "turn " + proc["turn_direction"] + " and "
+    station = facility_name(join)
+    turn = (
+        f"CLIMBING {proc['turn_direction'].upper()} TURN "
         if abs(proc["turn_degrees"]) > 15
         else ""
     )
-    first = (
-        f"Climb on runway course {proc['course_deg']:03d}°G to {proc['initial_turn_altitude_ft']:,} ft MSL, "
-        f"then {verb}{direct}."
-    )
-    out = [first]
+    out = [
+        f"CLIMB ON HEADING {proc['course_deg']:03d}° TO "
+        f"{proc['initial_turn_altitude_ft']}, THEN {turn}DIRECT {station}."
+    ]
     if proc["speed_limit_kt"]:
-        # Order 8260.3G §13-3-3.a(3)(d) standard note.
-        out.append(
-            f"Do not exceed {proc['speed_limit_kt']} KIAS until {join['ident']} {join['family']}."
-        )
-    # 8260.46K §2-1-5.h(3)(a): only a gradient above standard is published.
-    climb = (
-        f"Maintain at least {proc['gradient_ft_nm']} ft/NM to {proc['gradient_until_ft']:,} ft MSL. "
-        if proc["gradient_ft_nm"] > 200
-        else ""
-    )
-    out.append(
-        climb
-        + f"Cross {join['ident']} at or above {proc['gradient_until_ft']:,} ft MSL."
+        # 8260.46K ¶2-1-5.c(4)(a) standard note after the instructions.
+        out.append(f"DO NOT EXCEED {proc['speed_limit_kt']} KIAS UNTIL {station}.")
+    onward = (
+        f"THEN ON {join['airway']} OUTBOUND {join['course_deg']:03d}° "
+        f"TO {str(join['toward']).upper()}."
     )
     h = proc.get("hold")
     if h:
+        out.append(f"CROSS {station} AT OR ABOVE {proc['gradient_until_ft']}.")
         out.append(
-            f"Hold at {h['fix']} on {h['inbound_deg']:03d}°G inbound, {h['turns']} turns, one-minute legs, maximum 175 KIAS. Climb in holding to {h['climb_to_ft']:,} ft MSL before departing the fix."
+            f"HOLD AT {station}, {h['turns'].upper()} TURNS, "
+            f"{h['inbound_deg']:03d}° INBOUND, 1 MINUTE LEGS, MAXIMUM 175 KIAS. "
+            f"CLIMB IN HOLDING TO {h['climb_to_ft']}, {onward}"
         )
-    out.append(
-        f"Join {join['airway']} toward {join['toward']}, outbound {join['course_deg']:03d}°G."
-    )
+    else:
+        out.append(f"CROSS {station} AT OR ABOVE {proc['gradient_until_ft']}, {onward}")
     return out
 
 

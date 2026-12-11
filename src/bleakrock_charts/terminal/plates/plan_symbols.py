@@ -136,32 +136,34 @@ def leader(c, anchor, x, y, w, h, threshold=13):
 
 
 def mark(c, x, y, s, size, font, align="left", color=BLACK):
-    """A narrow pale keyline preserves fine lettering over brown terrain contours."""
-    xx = x - (stringWidth(s, font, size) / 2 if align == "center" else 0)
+    """Fine lettering over brown terrain contours, on a pale knockout.
+
+    The keyline is a drawn shape rather than a second, stroked copy of the
+    text, so the label is extracted (searched, copied) only once.
+    """
+    width = stringWidth(s, font, size)
+    xx = x - (width / 2 if align == "center" else width if align == "right" else 0)
     c.saveState()
-    t = c.beginText(xx, y)
-    t.setFont(font, size)
-    t.setTextRenderMode(2)
-    c.setStrokeColorRGB(1, 0.995, 0.975)
-    c.setFillColor(HexColor(color))
-    c.setLineWidth(0.95)
-    c.setLineJoin(1)
-    t.textOut(s)
-    c.drawText(t)
+    c.setFillColorRGB(1, 0.995, 0.975)
+    c.setFillAlpha(0.82)
+    c.roundRect(
+        xx - 0.6, y - 0.24 * size, width + 1.2, 1.0 * size, 0.3 * size, fill=1, stroke=0
+    )
     c.restoreState()
     ink(c, x, y, s, size, font, align, color)
 
 
 def label(plan, anchor, lines):
-    """Lines are top down as (text, font, point size)."""
-    h = sum(s + 1 for _, _, s in lines)
-    w = max(stringWidth(t, f, s) for t, f, s in lines)
+    """Lines are top down as (text, font, point size[, colour])."""
+    lines = [(*line, BLACK)[:4] for line in lines]
+    h = sum(s + 1 for _, _, s, _ in lines)
+    w = max(stringWidth(t, f, s) for t, f, s, _ in lines)
     x, y = box_position(plan, anchor, w, h)
     leader(plan.c, anchor, x, y, w, h)
     yy = y + h
-    for t, f, s in lines:
+    for t, f, s, color in lines:
         yy -= s
-        mark(plan.c, x, yy, t, s, f)
+        mark(plan.c, x, yy, t, s, f, color=color)
         yy -= 1
 
 
@@ -268,8 +270,19 @@ def plan_grid(plan):
         c.setStrokeGray(0.22)
         c.line(left_edge, y, left_edge + (3.5 if label_tick else 1.7), y)
         if label_tick and b + 4 < y < b + h - 7:
-            ink(c, left_edge + 4, y - 1.4, str(abs(step)), 4.7, REGULAR)
-    ink(c, left_edge + 4, b + 3, "NM", 4.5, REGULAR)
+            ink(c, left_edge + 4.2, y - 1.9, str(abs(step)), 5.6, REGULAR)
+    # The scale statement (legend p. 69, item 13) reads up the NM ruler, in
+    # its own column right of the tick numbers (which end near left + 10.5).
+    per_inch = 72 / interval
+    scale = f"NM   1 in = {per_inch:.1f} NM"
+    length = stringWidth(scale, REGULAR, 5.6)
+    column = left_edge + 16
+    c.saveState()
+    c.translate(column, zero + 4.5)
+    c.rotate(90)
+    ink(c, 0, 0, scale, 5.6, REGULAR)
+    c.restoreState()
+    plan.used.append(box(column - 5, zero + 3, column + 1.6, zero + 6 + length))
     center_x, center_z = plan.center
     step = next(
         i

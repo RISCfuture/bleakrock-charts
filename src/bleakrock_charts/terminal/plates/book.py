@@ -1,28 +1,37 @@
 """Assemble the Bleakrock terminal book, linked airport index and procedure catalog."""
 
-from fractions import Fraction
-
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 
+from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.terminal.msa import (
     REFERENCE_BUFFER_NM,
     REFERENCE_RADIUS_NM,
     evaluate_msa,
 )
 from bleakrock_charts.terminal.plates.airport_page import (
+    CONTINUATION,
     airport_pages,
     draw_airport_page,
 )
 from bleakrock_charts.terminal.plates.approach_page import draw_approach
 from bleakrock_charts.terminal.plates.map import Plan, xy
 from bleakrock_charts.terminal.plates.odp_page import draw_departure, msa_reference
-from bleakrock_charts.terminal.plates.type import H, L, R, W, footer
+from bleakrock_charts.terminal.plates.type import (
+    BOLD,
+    REGULAR,
+    H,
+    L,
+    R,
+    W,
+    footer,
+    vis_text,
+)
 
 WIDTH = R - L
 
 
-def text(c, x, y, s, size=8, font="Helvetica", align="left"):
+def text(c, x, y, s, size=8, font=REGULAR, align="left"):
     c.setFillGray(0)
     c.setFont(font, size)
     {"left": c.drawString, "center": c.drawCentredString, "right": c.drawRightString}[
@@ -36,7 +45,7 @@ def rule(c, y):
     c.line(L, y, R, y)
 
 
-def wrap(c, s, x, y, w, size=8, font="Helvetica", leading=None):
+def wrap(c, s, x, y, w, size=8, font=REGULAR, leading=None):
     leading = leading or size + 1.7
     for line in simpleSplit(
         s.replace("; hold", ". Hold").replace(";", ","), font, size, w
@@ -48,14 +57,6 @@ def wrap(c, s, x, y, w, size=8, font="Helvetica", leading=None):
 
 def ht(v):
     return f"{round(v):,}"
-
-
-def visibility(v):
-    n = Fraction(float(v)).limit_denominator(16)
-    if n.denominator == 1:
-        return str(n.numerator)
-    a, b = divmod(n.numerator, n.denominator)
-    return (f"{a} " if a else "") + f"{b}/{n.denominator}"
 
 
 def selected(a, field):
@@ -176,23 +177,20 @@ def build_book(file, data, ground, terrain, apps, deps):
         ]
         page_num += len(pages) + len(e["apps"]) + len(e["graphics"])
     c = Canvas(str(file), pagesize=(W, H), pageCompression=1)
+    # Every heading and footer in the book prints this edition.
+    edition = c.chart_edition = data.get("edition") or ChartEdition(
+        None, None, str(data["build"])
+    )
     c.setTitle("Bleakrock • Airport diagrams and terminal procedures")
     c.setAuthor("Deadstick simulator chart project")
     c.bookmarkPage("index")
     c.addOutlineEntry("Airport index", "index", 0)
-    text(c, L, 577, "BLEAKROCK", 26, "Helvetica-Bold")
-    text(c, L, 556, "Airport diagrams & terminal procedures", 14)
-    rule(c, 547)
-    text(c, L, 532, "AIRPORT INDEX", 8, "Helvetica-Bold")
-    text(
-        c,
-        R,
-        532,
-        "DEADSTICK   /   BUILD " + str(data["build"]),
-        7,
-        "Helvetica",
-        "right",
-    )
+    # Index lettering uses the plate faces and stays 0.25 in inside the trim.
+    text(c, L, 570, "BLEAKROCK", 26, BOLD)
+    text(c, L, 551, "Airport diagrams & terminal procedures", 14)
+    rule(c, 542)
+    text(c, L, 528, "AIRPORT INDEX", 8, BOLD)
+    text(c, R, 528, "DEADSTICK   •   " + edition.line(), 6.6, REGULAR, "right")
     charted = [e for e in catalog if e["apps"]]
     terrain.chart_airports = [(e["a"], bool(e["apps"])) for e in catalog]
     terrain.rivers = data.get("rivers", [])
@@ -201,20 +199,20 @@ def build_book(file, data, ground, terrain, apps, deps):
         columns,
         ["AIRPORT", "ID", "APPROACH CHART", "MDA  ft", "VIS  SM", "DEP", "PAGE"],
     ):
-        text(c, x, 514, heading, 6, "Helvetica-Bold")
-    pitch = min(24, 335 / max(1, sum(len(e["apps"]) for e in charted)))
-    y = 497
+        text(c, x, 511, heading, 6, BOLD)
+    pitch = min(24, 330 / max(1, sum(len(e["apps"]) for e in charted)))
+    y = 494
     for e in charted:
         first_y = y
         for i, proc in enumerate(e["apps"]):
             if i == 0:
-                text(c, columns[0], y, e["a"]["name"], 9, "Helvetica-Bold")
+                text(c, columns[0], y, e["a"]["name"], 9, BOLD)
                 text(c, columns[1], y, e["a"]["ident"], 8)
                 text(c, columns[5] + 3, y, len(e["deps"]), 8)
-                text(c, R - 2, y, e["page"], 8.5, "Helvetica-Bold", "right")
+                text(c, R - 2, y, e["page"], 8.5, BOLD, "right")
             text(c, columns[2], y, f"{proc['index']}  {proc['title']}", 7.5)
             text(c, columns[3], y, ht(proc["minima"]["mda_ft"]), 8)
-            text(c, columns[4], y, visibility(proc["minima"]["visibility_sm"]), 8)
+            text(c, columns[4], y, vis_text(proc["minima"]["visibility_sm"]), 8)
             y -= pitch
         c.setStrokeGray(0.82)
         c.setLineWidth(0.35)
@@ -227,11 +225,15 @@ def build_book(file, data, ground, terrain, apps, deps):
         plan_height = min(228, y - 168)
         rect = (L, 157, WIDTH, plan_height)
         overview = Plan(c, rect, [xy(e["a"]) for e in catalog], terrain)
+        # All symbols first, so each label can keep clear of, and nearer
+        # to its own than, every airport symbol (Morton and Jones are 7 pt
+        # apart at this scale).
         for e in charted:
-            loc = xy(e["a"])
-            overview.symbol(loc, "airport")
+            overview.symbol(xy(e["a"]), "airport")
+        for e in charted:
+            spot = overview.page(xy(e["a"]))
             overview.label(
-                overview.page(loc), [e["a"]["name"].upper(), e["a"]["ident"]], size=6.8
+                spot, [e["a"]["name"].upper(), e["a"]["ident"]], size=6.8, owner=spot
             )
         overview.peaks = []
         overview.finish()
@@ -272,7 +274,9 @@ def build_book(file, data, ground, terrain, apps, deps):
             key = a["name"] + idx
             c.bookmarkPage(key)
             c.addOutlineEntry(
-                idx + " Airport" + (" information" if ix else " diagram"), key, 1
+                idx + (" " + CONTINUATION.capitalize() if ix else " Airport diagram"),
+                key,
+                1,
             )
             draw_airport_page(c, a, g, idx, page, rows)
             c.showPage()
