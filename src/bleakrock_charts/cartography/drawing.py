@@ -1,6 +1,7 @@
 """PDF primitives, chart symbols and collision-aware label placement (points)."""
 
 import math
+import warnings
 from dataclasses import dataclass
 
 from reportlab.lib.colors import HexColor
@@ -250,6 +251,8 @@ class Label:
     nearby_offsets: tuple = (0, 3)
     leader: bool = True
     align_rows: str = "left"
+    # Restriction data (for example MCA/MTA notes) must never silently vanish.
+    required: bool = False
 
     def dimensions(self):
         w = max(stringWidth(s, font, size) for s, size, _, font in self.rows)
@@ -260,6 +263,21 @@ def intersects(a, b):
     return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
 
+# Labels at or above this priority are station, airport and fix data. Report
+# them when they cannot be placed or must overlap other chart data.
+REPORT_PRIORITY = 85
+
+
+class LabelPlacementError(RuntimeError):
+    """A label carrying required restriction data could not be placed."""
+
+
+def describe_label(lb):
+    rows = getattr(lb, "rows", None) or []
+    text_rows = " / ".join(str(row[0]) for row in rows) or type(lb).__name__
+    return f"{text_rows!r} (priority {lb.priority}) at ({lb.x:.1f}, {lb.y:.1f})"
+
+
 class Labels:
     def __init__(self, frame, sectional=False):
         self.frame = frame
@@ -267,6 +285,9 @@ class Labels:
         self.facilities = []
         self.used = []
         self.items = []
+        # Placement outcomes, kept for reporting and tests.
+        self.dropped = []  # (label, reason)
+        self.overlapped = []  # (label, overlap area in square points)
 
     def protect(self, x, y, r):
         self.used.append((x - r, y - r, x + r, y + r))
@@ -333,11 +354,20 @@ class Labels:
                         break
                 if candidates and candidates[-1][0] == 0:
                     break
+            required = getattr(lb, "required", False)
             if not candidates:
+                self.dropped.append((lb, "no position inside the chart frame"))
                 continue
             area, x, y, rect = min(candidates, key=lambda p: p[0])
-            if area and (lb.priority < 25 or (self.sectional and not facility)):
+            if (
+                area
+                and not required
+                and (lb.priority < 25 or (self.sectional and not facility))
+            ):
+                self.dropped.append((lb, "every position overlaps other labels"))
                 continue
+            if area:
+                self.overlapped.append((lb, area))
             self.used.append(rect)
             endx = max(x, min(x + w, lb.x))
             endy = max(y, min(y + h, lb.y))
@@ -413,3 +443,32 @@ class Labels:
                 )
                 ty -= 1.1
             c.restoreState()
+        self._report()
+
+    def _report(self):
+        lost = [(lb, why) for lb, why in self.dropped if getattr(lb, "required", False)]
+        if lost:
+            raise LabelPlacementError(
+                "Required chart labels could not be placed: "
+                + "; ".join(f"{describe_label(lb)}: {why}" for lb, why in lost)
+            )
+        dropped = [
+            f"{describe_label(lb)}: {why}"
+            for lb, why in self.dropped
+            if lb.priority >= REPORT_PRIORITY
+        ]
+        if dropped:
+            warnings.warn(
+                "Chart labels omitted: " + "; ".join(dropped),
+                stacklevel=3,
+            )
+        crowded = [
+            f"{describe_label(lb)}: {area:.0f} sq pt"
+            for lb, area in self.overlapped
+            if lb.priority >= REPORT_PRIORITY or getattr(lb, "required", False)
+        ]
+        if crowded:
+            warnings.warn(
+                "Chart labels placed over other labels: " + "; ".join(crowded),
+                stacklevel=3,
+            )

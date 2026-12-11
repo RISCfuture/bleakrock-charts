@@ -19,6 +19,7 @@ from bleakrock_charts.cartography.drawing import (
     WATER,
     WHITE,
     Label,
+    LabelPlacementError,
     Labels,
     airport_symbol,
     fill,
@@ -265,6 +266,15 @@ def _label_bounds(cx, cy, u, v, width, bottom, top):
     return min(xs) - 0.7, min(ys) - 0.7, max(xs) + 0.7, max(ys) + 0.7
 
 
+def _outside_frame(rect, frame):
+    """Area of a label rectangle beyond the clipped map frame (square points)."""
+    left, bottom, right, top = frame
+    width, height = rect[2] - rect[0], rect[3] - rect[1]
+    inside_w = max(0, min(rect[2], right) - max(rect[0], left))
+    inside_h = max(0, min(rect[3], top) - max(rect[1], bottom))
+    return width * height - inside_w * inside_h
+
+
 def _overlap(rect, occupied):
     return sum(
         (min(rect[2], b[2]) - max(rect[0], b[0]))
@@ -308,6 +318,16 @@ def _track_overlap(rect, tracks, current=None):
     return sum(
         frame.intersection(track).length for key, track in tracks if key != current
     )
+
+
+def route_bearing(course, end, victor):
+    """Charted course at one station end of a leg defined from ``a`` to ``b``.
+
+    Victor values are outbound radials from that station. LF values are
+    inbound bearings to it, the reciprocal of the outbound course.
+    """
+    degree = math.floor(course + 0.5) + (180 if end == "b" else 0)
+    return course_text((degree + (0 if victor else 180)) % 360 or 360)
 
 
 def _route_centerlines(c, mp, legs, labels, tracks):
@@ -380,8 +400,7 @@ def _route_centerlines(c, mp, legs, labels, tracks):
             x, y = mp.point(site["x"], site["z"])
             vx, vy = (ux, uy) if end == "a" else (-ux, -uy)
             if not site.get("intersection"):
-                degree = math.floor(leg["course"] + 0.5) + (180 if end == "b" else 0)
-                value = course_text((degree + (0 if victor else 180)) % 360 or 360)
+                value = route_bearing(leg["course"], end, victor)
                 half = stringWidth(value, MEDIUM, COURSE_SIZE) / 2
                 gap = ROSE_RADIUS + 1.8 if victor else 7.8
                 tail = 0 if victor else 5.6
@@ -569,16 +588,34 @@ def planning_routes(c, mp, legs, labels):
             for t in (0.5, 0.47, 0.53, 0.41, 0.59, 0.32, 0.68, 0.24, 0.76, 0.18, 0.82):
                 cx, cy = x + dx * t - offset * v, y + dy * t + offset * u
                 rows = [_label_bounds(cx, cy, u, v, w, lo, hi) for lo, hi, w in heights]
+                # The sheet clips at the neat line. Never trade the MEA for
+                # a clean position that the frame would cut away.
+                outside = sum(_outside_frame(r, mp.frame) for r in rows)
                 conflicts = sum(
                     _overlap(r, labels.used) + 3 * _track_overlap(r, tracks, id(leg))
                     for r in rows
                 )
                 pos.append(
-                    (conflicts, abs(offset), abs(t - 0.5), offset, t, cx, cy, rows)
+                    (
+                        outside,
+                        conflicts,
+                        abs(offset),
+                        abs(t - 0.5),
+                        offset,
+                        t,
+                        cx,
+                        cy,
+                        rows,
+                    )
                 )
-            if any(p[0] == 0 for p in pos):
+            if any(p[0] == 0 and p[1] == 0 for p in pos):
                 break
-        _, _, _, offset, t, cx, cy, rows = min(pos)
+        outside, _, _, _, offset, t, cx, cy, rows = min(pos)
+        if outside:
+            raise LabelPlacementError(
+                f"{name} {leg['a']['name']}-{leg['b']['name']}: the MEA data group "
+                "cannot be placed inside the chart frame"
+            )
         if offset:
             # A short elbow runs outside the type column before entering the plate.
             ax, ay = x + dx * t, y + dy * t
@@ -700,6 +737,8 @@ def planning_routes(c, mp, legs, labels):
             line(c, 1.7, 11, 6.3, 15, ink, 0.65)
             line(c, 1.7, 15, 6.3, 11, ink, 0.65)
             c.restoreState()
+        # MCA/MTA notes and transfer restrictions must reach the sheet.
+        restricted = bool(rows) or point in unassessed_turns
         if point in unassessed_turns:
             rows.append(("RESTRICTED TRANSFERS", FIX_SIZE, GRAY, MEDIUM))
         if point in named_points:
@@ -714,14 +753,25 @@ def planning_routes(c, mp, legs, labels):
                     gap=6,
                     align_rows="center",
                     leader=False,
+                    required=restricted,
                 )
             )
         else:
-            labels.items.append(Label(x, y, rows, priority=87, pad=1, gap=7))
+            labels.items.append(
+                Label(x, y, rows, priority=87, pad=1, gap=7, required=restricted)
+            )
 
 
 def longest_runway(site):
     return max(site["runways"], key=lambda rw: rw["length_m"], default=None)
+
+
+def component_position(site, family):
+    """World position of a site's VOR or NDB component, else the airport."""
+    x, z = site.get(family + "_x"), site.get(family + "_z")
+    if x is None or z is None:
+        return site["x"], site["z"]
+    return x, z
 
 
 def ifr_facilities(c, mp, airports, labels):
@@ -730,16 +780,25 @@ def ifr_facilities(c, mp, airports, labels):
             continue
         x, y = mp.point(site["x"], site["z"])
         vor, ndb = site.get("vor"), site.get("ndb")
+        # Routes, the rose reservation and the sectional all use the radio
+        # components. Only the airport symbol and its data stay at the field.
+        vx, vy = mp.point(*component_position(site, "vor"))
+        nx, ny = mp.point(*component_position(site, "ndb"))
         if vor:
-            rose(c, x, y, ROSE_RADIUS, BLACK)
+            rose(c, vx, vy, ROSE_RADIUS, BLACK)
         airport_symbol(c, x, y, site, "ifr")
         if ndb:
-            ndb_symbol(c, x, y, BROWN, 6.3)
+            ndb_symbol(c, nx, ny, BROWN, 6.3)
+            labels.protect(nx, ny, 6.3)
         if vor:
-            vor_symbol(c, x, y, BLACK, 3.3, dme=site.get("dme_available", False))
+            vor_symbol(c, vx, vy, BLACK, 3.3, dme=site.get("dme_available", False))
+            labels.protect(vx, vy, 4.2)
         labels.protect(x, y, 6)
         if vor or ndb:
-            labels.items.append(EnroutePlate(x, y, site))
+            # The plate's leader and rose gap are measured from its station.
+            labels.items.append(
+                EnroutePlate(vx, vy, site) if vor else EnroutePlate(nx, ny, site)
+            )
         elev = round(site["elevation_m"] * FT)
         rw = longest_runway(site)
         detail = str(elev)
@@ -836,7 +895,7 @@ def render_chart(kind, data, elev, basemap, outfile, design, fiction, dpi):
                 reserve_line(labels, mp, t["surface_shape"].exterior.coords, 1.15)
     for site in data["airports"]:
         if site.get("vor"):
-            x, y = mp.point(site.get("vor_x", site["x"]), site.get("vor_z", site["z"]))
+            x, y = mp.point(*component_position(site, "vor"))
             labels.protect_rose(
                 x, y, SECTIONAL_ROSE_RADIUS if kind == "vfr" else ROSE_RADIUS
             )

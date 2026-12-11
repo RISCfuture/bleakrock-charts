@@ -14,12 +14,15 @@ ALLOWANCE_FT = 300  # Scenario cap for unsurveyed above-ground obstacles and veg
 LOW_CEILING = 18000
 VOR_PRIMARY_SPLAY = math.tan(math.radians(4.5))
 VOR_OUTER_SPLAY = math.tan(math.radians(6.7))
+TAN_30 = math.tan(math.radians(30))
+# The straight Victor corridor is never narrower than these half-widths.
+VICTOR_MIN_PRIMARY, VICTOR_MIN_OUTER = 2, 3
 
 
 def victor_widths(distance_nm):
     """Primary and outer half-widths from the tracking VOR or common changeover."""
-    return np.maximum(2, distance_nm * VOR_PRIMARY_SPLAY), np.maximum(
-        3, distance_nm * VOR_OUTER_SPLAY
+    return np.maximum(VICTOR_MIN_PRIMARY, distance_nm * VOR_PRIMARY_SPLAY), np.maximum(
+        VICTOR_MIN_OUTER, distance_nm * VOR_OUTER_SPLAY
     )
 
 
@@ -282,9 +285,24 @@ def _unit(a, b):
 
 
 def _turn_polygon(
-    fix, incoming, outgoing, delta, arc_radius, index_offset, outgoing_width, advance=2
+    fix,
+    incoming,
+    outgoing,
+    delta,
+    arc_radius,
+    index_offset,
+    outgoing_width,
+    advance=2,
+    corridor_width=None,
 ):
-    """Sweep two adverse overhead-index arcs, add both 30-degree reconnects."""
+    """Sweep two adverse overhead-index arcs, add both 30-degree reconnects.
+
+    The reconnect lines converge on the outbound course at 30 degrees. They
+    first reach the full-size ``outgoing_width``. If ``corridor_width`` is
+    narrower (the island-scale Victor corridor), each line continues at the
+    same angle until it meets that width, so the overshoot band between the
+    two boundaries stays inside the assessed turn area.
+    """
     x, z = fix["x"], fix["z"]
     ix, iz = incoming
     ox, oz = outgoing
@@ -309,12 +327,16 @@ def _turn_polygon(
     points_array = np.array(points)
     along = points_array @ outbound
     cross = points_array @ outbound_right
-    for side in (-1, 1):
-        excess = side * cross - outgoing_width
-        protrudes = excess > 0
-        if protrudes.any():
-            reach = np.max((along + excess / math.tan(math.radians(30)))[protrudes])
-            points.append(reach * outbound + side * outgoing_width * outbound_right)
+    widths = [outgoing_width]
+    if corridor_width is not None and corridor_width < outgoing_width:
+        widths.append(corridor_width)
+    for width in widths:
+        for side in (-1, 1):
+            excess = side * cross - width
+            protrudes = excess > 0
+            if protrudes.any():
+                reach = np.max((along + excess / TAN_30)[protrudes])
+                points.append(reach * outbound + side * width * outbound_right)
     coordinates = [(x + point[0] * NM, z + point[1] * NM) for point in points]
     # 2-degree arc chords miss <0.002 NM at 8 NM radius; a 0.01 NM buffer
     # covers that chord sagitta and sub-metre coordinate rounding.
@@ -347,7 +369,7 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
     origins = fix["_corners"]
     origin = np.array([fix["x"], fix["z"]])
 
-    def envelope(radius, width, secondary):
+    def envelope(radius, width, corridor, secondary):
         # Sweep the two extreme inbound courses and the nominal course.
         # Translate their hull over every corner of the fix-displacement area.
         shapes = []
@@ -363,6 +385,7 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
                     0,
                     width,
                     advance=0,
+                    corridor_width=corridor,
                 )
             )
         template = unary_union(shapes).convex_hull
@@ -374,8 +397,8 @@ def _intersection_turn(grid, fix, previous, following, delta, base, envelopes=No
         )
 
     for low in [True, False] if base < 10000 else [False]:
-        inner_shape = envelope(2 if low else 6, 4, False)
-        outer_shape = envelope(4 if low else 8, 6, True)
+        inner_shape = envelope(2 if low else 6, 4, VICTOR_MIN_PRIMARY, False)
+        outer_shape = envelope(4 if low else 8, 6, VICTOR_MIN_OUTER, True)
         inner = grid.shape_altitude(inner_shape, 2000)
         outer = grid.shape_altitude(outer_shape, 1500)
         if inner is None or outer is None:
@@ -420,10 +443,33 @@ def _turn_check(
             value,
             "MTA" if value > base else "NO HIGHER MTA",
         )
-    primary, outer = (4, 6) if outbound_family == "VOR" else (4.34, 8.68)
+    victor = outbound_family == "VOR"
+    primary, outer = (4, 6) if victor else (4.34, 8.68)
+    # Victor turns reconnect at full size, then taper at the same 30 degrees
+    # into the narrower island corridor. NDB turn and leg widths already match.
+    narrow_primary = VICTOR_MIN_PRIMARY if victor else None
+    narrow_outer = VICTOR_MIN_OUTER if victor else None
     for low in [True, False] if base < 10000 else [False]:
-        protected = _turn_polygon(fix, u, v, delta, 2 if low else 6, 2, primary)
-        secondary = _turn_polygon(fix, u, v, delta, 4 if low else 8, 4, outer)
+        protected = _turn_polygon(
+            fix,
+            u,
+            v,
+            delta,
+            2 if low else 6,
+            2,
+            primary,
+            corridor_width=narrow_primary,
+        )
+        secondary = _turn_polygon(
+            fix,
+            u,
+            v,
+            delta,
+            4 if low else 8,
+            4,
+            outer,
+            corridor_width=narrow_outer,
+        )
         inner = grid.shape_altitude(protected, 2000)
         outer_alt = grid.shape_altitude(secondary, 1500)
         if inner is None or outer_alt is None:
@@ -492,10 +538,20 @@ def assess_movements(legs, grid):
                 if reason.startswith("NE"):
                     status = reason
                 else:
-                    # A separately required MTA applies at the turn. Enter the
-                    # outgoing segment with adequate clearance for the climb.
-                    needed = max(outbound["_crossing_" + key], turn_floor or 0)
-                    mca = needed if out_mea > prior_mea and needed > prior_mea else None
+                    # Enter the outgoing segment with adequate clearance for
+                    # the climb. Without a published MTA the crossing also
+                    # carries the turn floor. A published MTA is the turn
+                    # restriction, so the MCA is charted only above it.
+                    needed = outbound["_crossing_" + key]
+                    if mta is None:
+                        needed = max(needed, turn_floor or 0)
+                    mca = (
+                        needed
+                        if out_mea > prior_mea
+                        and needed > prior_mea
+                        and (mta is None or needed > mta)
+                        else None
+                    )
                     status = "MCA" if mca is not None else "NO HIGHER MCA"
                 outbound["mca_evaluations"].append(
                     {**move, "mca_ft": mca, "status": status}
