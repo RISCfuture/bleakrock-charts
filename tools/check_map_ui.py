@@ -77,9 +77,12 @@ def check(base_url, browser_channel):
             )
             close = page.get_by_role("button", name="Close details")
             panel = page.locator(".leaflet-popup")
-            expect(panel.locator(".airport-remarks li")).to_have_text(
-                airport["remarks"]
-            )
+            if airport["remarks"]:
+                expect(panel.locator(".airport-remarks li")).to_have_text(
+                    airport["remarks"]
+                )
+            else:
+                expect(panel.locator(".airport-remarks")).to_have_count(0)
             for reference in airport.get("reference_msas", []):
                 summary = panel.get_by_text(
                     f"{reference['radius_nm']} NM MSA · {reference['facility']}",
