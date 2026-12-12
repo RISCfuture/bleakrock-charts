@@ -67,6 +67,8 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-maps.txt
           python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-ui.txt
           python -m pip install "pytest>=8"
+      - name: Check aircraft tables and flight calculations
+        run: node --test tests/flight.test.cjs
       # Synthetic chart PDFs with the committed feature index; no released edition is needed.
       - name: Test airport, navaid and plate clicks against a fixture site
         env:

@@ -1,7 +1,9 @@
 """Exercise chart switching and terminal plate selection against a running atlas."""
 
 import argparse
-from urllib.parse import urlencode, urljoin, urlsplit
+import base64
+import json
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -64,7 +66,7 @@ def check_planner(page, base_url, features, assets):
     expect(rows).to_have_count(len(airway["fixes"]))
     legs = page.locator("#navlog .navlog-leg")
     for i, leg in enumerate(airway["legs"]):
-        expect(legs.nth(i).locator("td").nth(4)).to_have_text(f"{leg['mea_ft']:,}MEA")
+        expect(legs.nth(i).locator(".navlog-alt")).to_have_text(f"{leg['mea_ft']:,}MEA")
     total = page.evaluate("plan.result.legs.at(-1).total")
     expect(page.locator("#navlog-total")).to_have_text(f"{total:.1f} NM")
     page.get_by_role("button", name="Copy link").first.click()
@@ -164,7 +166,7 @@ def check_planner(page, base_url, features, assets):
     page.goto(base_url + "ifr/?route=BS+V13+OKN&fpl=navlog")
     expect(rows.filter(has_text="TAVRI")).to_contain_text("MCA 9,100")
     page.goto(base_url + "vfr/?route=MTN+SPK&fpl=navlog")
-    expect(legs.locator("td").nth(4)).to_have_text("25,100OROCA")
+    expect(legs.locator(".navlog-alt")).to_have_text("25,100OROCA")
 
 
 def check_reporting_points(page, base_url, features):
@@ -226,6 +228,120 @@ def check_reporting_points(page, base_url, features):
     expect(page).to_have_url(base_url + "airport/cw/")
     panel.get_by_role("button", name="Add to route").click()
     assert page.evaluate("plan.text") == "APT:CW"
+
+
+def check_flight(page, base_url):
+    """Exercise the installed profiles, shared settings and two-line mobile log."""
+    query = "APT:MTN+V11+APT:OKN"
+    url = base_url + f"vfr/?route={query}&fpl=flight"
+    page.goto(url)
+    expect(page.locator("#cruise-kt")).to_have_text("97 kt")
+    expect(page.locator("#cruise-card dt")).to_have_text(["TAS", "Fuel flow"])
+    expect(page.locator("#fpl-route [data-total]")).to_have_count(0)
+    help_button = page.get_by_role("button", name="About cruise power")
+    help_button.press("Enter")
+    help_dialog = page.locator("#power-dialog")
+    expect(help_dialog).to_be_visible()
+    expect(help_dialog.locator("dt")).to_have_text(
+        ["Economy60% throttle", "Normal72% throttle", "Power85% throttle"]
+    )
+    expect(help_dialog).to_contain_text("Adjust mixture to match the fuel flow")
+    page.keyboard.press("Escape")
+    expect(help_dialog).to_be_hidden()
+    expect(help_button).to_be_focused()
+    expect(page.locator("#cruise-lph")).to_have_text("26.0 L/h")
+    page.locator("#tab-flight").press("ArrowLeft")
+    expect(page.locator("#tab-navlog")).to_be_focused()
+    expect(page.locator("#navlog-total")).to_have_text("32.9 NM")
+    expect(page.locator("#fpl-navlog [data-total=fuel]")).to_have_text("60.2 L")
+    expect(page.locator("#fpl-navlog [data-total=seconds]")).to_have_text("21:21")
+    expect(page.locator("#fpl-navlog [data-total=gameSeconds]")).to_have_text("2:08:04")
+    page.locator("#tab-navlog").press("ArrowRight")
+    altitude = page.locator("#flight-altitude")
+    altitude.fill("18001")
+    expect(altitude).to_have_attribute("aria-invalid", "true")
+    expect(page.locator("#cruise-card")).to_be_hidden()
+    altitude.fill("7000")
+    page.locator("#weight-unit").select_option("kg")
+    expect(page.locator("#flight-weight")).to_have_value("290.3")
+    page.locator("#flight-weight").fill("310")
+    page.get_by_role("radio", name="Economy").check()
+    expect(page.get_by_role("radio", name="Economy")).to_be_checked()
+    stock = page.locator("#cruise-kt").inner_text()
+    page.locator("#configure").click()
+    dialog = page.locator("#aircraft-dialog")
+    expect(dialog).to_be_visible()
+    expect(dialog.locator('option[value="E"]')).to_be_disabled()
+    dialog.get_by_label("Propeller").select_option("B")
+    dialog.get_by_label("Main wheels").select_option("26")
+    dialog.get_by_label("Slats").check()
+    dialog.get_by_role("button", name="Apply").click()
+    expect(page.locator("#cruise-kt")).not_to_have_text(stock)
+    expect(page.locator("#cruise-card")).to_be_visible()
+    speed = page.locator("#cruise-kt").inner_text()
+    expect(page).to_have_url(url)
+    page.reload()
+    expect(page.locator("#cruise-kt")).to_have_text(speed)
+    page.locator("#copy-plan").click()
+    full = page.evaluate("window.copied")
+    payload = parse_qs(urlsplit(full).query)["flight"][0]
+    settings = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    assert settings["v"] == 1 and settings["equipment"]["Slats"] is True
+    assert settings["unit"] == "kg" and settings["power"] == "economy"
+    assert full.startswith(url + "&flight=")
+    for tab in ("route", "navlog"):
+        page.locator("#tab-" + tab).click()
+        page.locator("#copy-plan").click()
+        assert (
+            page.evaluate("window.copied")
+            == base_url + f"vfr/?route={query}&fpl=navlog"
+        )
+    # Change the device preferences before following the previously shared plan.
+    page.locator("#tab-flight").click()
+    page.locator("#configure").click()
+    page.locator("#stock-equipment").click()
+    expect(page.locator("#equipment-prop")).to_have_value("A")
+    dialog.get_by_role("button", name="Apply").click()
+    page.get_by_role("radio", name="Power").check()
+    expect(page.get_by_role("radio", name="Power")).to_be_checked()
+    page.goto(full)
+    expect(page).to_have_url(url)
+    expect(page.locator("#cruise-kt")).to_have_text(speed)
+    page.get_by_role("button", name="IFR enroute").click()
+    expect(page).to_have_url(url.replace("/vfr/", "/ifr/"))
+    page.go_back()
+    page.reload()
+    expect(page.locator("#cruise-kt")).to_have_text(speed)
+    page.go_forward()
+    expect(page.locator("#cruise-kt")).to_have_text(speed)
+    page.goto(url + "&flight=bad")
+    expect(page.locator("#flight-import")).to_contain_text("invalid")
+    expect(page.get_by_role("radio", name="Power")).to_be_checked()
+    expect(page).to_have_url(url)
+    page.goto(base_url + "vfr/?route=APT:MTN+VPTCR&fpl=flight")
+    expect(page.locator("#flight-message")).to_contain_text("Maximum achievable")
+    expect(page.locator("#fpl-navlog [data-total=fuel]")).to_have_text("—")
+    expect(page.locator("#navlog-total")).to_have_text("3.0 NM")
+    altitude.fill("2200")
+    expect(page.locator("#flight-message")).to_be_empty()
+    expect(page.locator("#fpl-navlog [data-total=fuel]")).not_to_have_text("—")
+    altitude.fill("5000")
+    page.goto(base_url + "vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog")
+    expect(page.locator(".leg-speed")).to_have_count(3)
+    expect(page.locator("#fpl-navlog [data-total=seconds]")).not_to_have_text("—")
+    for width in (320, 390):
+        page.set_viewport_size({"width": width, "height": 740})
+        for tab in ("flight", "route", "navlog"):
+            page.locator("#tab-" + tab).click()
+            assert page.evaluate("""[...document.querySelectorAll('#fpl-panel, .fpl-body, .navlog-scroll, .navlog-leg, .fpl-head')]
+              .every(el => el.scrollWidth <= el.clientWidth + 1)"""), (tab, width)
+    page.set_viewport_size({"width": 1200, "height": 800})
+    before = page.locator("#fpl-navlog [data-total=fuel]").inner_text()
+    page.locator("#tab-route").click()
+    page.locator("#route-reverse").click()
+    expect(page.locator("#fpl-navlog [data-total=fuel]")).not_to_have_text(before)
+    page.locator("#route-clear").click()
+    expect(page.locator("#navlog-total")).to_have_text("0.0 NM")
 
 
 def check(base_url, browser_channel):
@@ -386,6 +502,7 @@ def check(base_url, browser_channel):
         check_planner(page, base_url, features, assets)
         if features.get("reporting_points"):
             check_reporting_points(page, base_url, features)
+        check_flight(page, base_url)
         page.goto(base_url + "airport/" + code + "/?chart=ifr")
         page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()

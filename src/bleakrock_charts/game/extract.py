@@ -173,7 +173,8 @@ def _translations(data):
     raw = obj.get_raw_data()
     terms = {}
     for match in re.finditer(
-        rb"(?:AIRPORT/AIRPORT_|PLACE_NAMES/(?:REGION|AREA)/)[A-Z0-9_]+", raw
+        rb"(?:AIRPORT/AIRPORT_|PLACE_NAMES/(?:REGION|AREA)/|UPGRADE/ITEM/)[A-Z0-9_]+",
+        raw,
     ):
         key = match.group()
         if match.start() < 4 or struct.unpack_from("<I", raw, match.start() - 4)[

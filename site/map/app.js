@@ -5,13 +5,14 @@ const layerButtons = [...document.querySelectorAll("[data-chart]")];
 // Resolve relative preview downloads before navigation changes the document URL.
 for (const link of document.querySelectorAll('a[href$="vfr.pdf"]')) link.href = atlasRoot + "vfr.pdf";
 const intFormat = new Intl.NumberFormat("en-US");
-let chart, routes, selected, shownPlate, nav;
+let chart, routes, selected, shownPlate, nav, flightPanel;
 let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
 let fixEntries = [];
 // The current flight plan: normalized text, its parse and the FPL tab shown.
 const plan = {text: "", result: null, tab: null, layer: null};
+const planTabs = ["route", "navlog", "flight"];
 
 // VHF frequencies as printed on the charts: 122.8, 114.5, 109.55.
 function mhz(value) {
@@ -48,7 +49,8 @@ function recordRoute(replace = false, view = false) {
           chart === "ifr" ? "IFR low enroute" : "VFR sectional";
   document.title = title + " · Bleakrock";
   if (replace || url.href !== location.href) {
-    const state = selected ? null : {center: map.getCenter(), zoom: map.getZoom()};
+    const state = selected ? {} : {center: map.getCenter(), zoom: map.getZoom()};
+    state.flight = flightPanel.settings;
     history[replace ? "replaceState" : "pushState"](state, "", url);
   }
 }
@@ -60,8 +62,9 @@ function restoreRoute(state) {
   shownPlate = selected = null;
   map.closePopup();
   if (chart !== layer) setChart(layer);
+  flightPanel.restore(linked.flight, state);
   setRoute(linked.route);
-  showPlan(["route", "navlog"].includes(linked.tab) ? linked.tab : null);
+  showPlan(planTabs.includes(linked.tab) ? linked.tab : null);
   if (fix) {
     navigatePoint(fix);
   } else if (point) {
@@ -682,6 +685,7 @@ function setRoute(text) {
     $(id).replaceChildren(...result.warnings.map((w) => element("li", w)));
   }
   renderNavlog(result);
+  flightPanel.refresh();
   drawRoute(result);
   return result;
 }
@@ -742,7 +746,7 @@ function navlogFix(point, index, result) {
   grip.append(handle);
   const cell = element("th", undefined, "navlog-fix");
   cell.scope = "row";
-  cell.colSpan = 4;
+  cell.colSpan = 7;
   const pan = button(point.kind === "PT" ? point.name : point.ident, () => map.panTo(coordinate(point.u, point.v)), "fix-link");
   pan.title = "Show on the chart";
   cell.append(pan, element("small", point.kind === "PT" ? "Point" : point.kind === "FIX" ? "Fix" : point.kind));
@@ -778,8 +782,12 @@ function navlogLeg(leg) {
   distance.append(element("small", leg.total.toFixed(1)));
   const altitude = element("td", leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft));
   altitude.append(element("small", leg.altitude.label));
+  distance.className = "navlog-nm";
+  altitude.className = "navlog-alt";
   row.append(element("td"), element("td", leg.via || "Direct", "navlog-via"),
-    element("td", NavData.pad3(leg.course) + "°"), distance, altitude, element("td"));
+    element("td", NavData.pad3(leg.course) + "°", "navlog-course"), distance,
+    element("td", undefined, "leg-speed"), element("td", undefined, "leg-time"),
+    element("td", undefined, "leg-fuel"), altitude, element("td"));
   return row;
 }
 
@@ -818,13 +826,45 @@ function renderNavlog(result) {
   body.replaceChildren();
   const rows = result.waypoints;
   $("navlog-empty").hidden = rows.length > 0;
+  $("navlog-key").hidden = !result.legs.length;
   $("navlog").hidden = rows.length === 0;
   rows.forEach(({point}, i) => {
     if (i) body.append(navlogLeg(result.legs[i - 1]));
     body.append(navlogFix(point, i, result));
   });
-  const total = result.legs.at(-1)?.total || 0;
-  $("navlog-total").textContent = total.toFixed(1) + " NM";
+}
+
+function duration(seconds) {
+  const n = Math.round(seconds);
+  const two = x => String(x).padStart(2, "0");
+  return (n >= 3600 ? Math.floor(n / 3600) + ":" : "") +
+    two(Math.floor(n / 60) % 60) + ":" + two(n % 60);
+}
+
+function renderPerformance(result, message) {
+  const nm = plan.result?.legs.at(-1)?.total || 0;
+  const total = result.total;
+  $("fpl-navlog").querySelector(".flight-warning").textContent = nm && message ? message : "";
+  const fields = {
+    nm: nm.toFixed(1) + " NM",
+    seconds: total && duration(total.seconds),
+    gameSeconds: total && duration(total.gameSeconds),
+    fuel: total && total.fuel.toFixed(1) + " L"
+  };
+  for (const el of document.querySelectorAll("[data-total]")) {
+    el.textContent = fields[el.dataset.total] ?? "—";
+  }
+  $("navlog").querySelectorAll(".navlog-leg").forEach((row, i) => {
+    const leg = result.rows?.[i];
+    row.querySelector(".leg-speed").textContent = leg?.kt ? Math.round(leg.kt) : "—";
+    const time = row.querySelector(".leg-time"), fuel = row.querySelector(".leg-fuel");
+    time.textContent = leg ? duration(leg.seconds) : "—";
+    fuel.textContent = leg ? leg.fuel.toFixed(1) + " L" : "—";
+    if (leg) {
+      time.append(element("small", duration(leg.totalSeconds)));
+      fuel.append(element("small", leg.totalFuel.toFixed(1) + " L"));
+    }
+  });
 }
 
 const ROUTE = {color: "#c4128c", opacity: .3, interactive: false, lineCap: "round", lineJoin: "round"};
@@ -911,12 +951,13 @@ function showPlan(tab) {
   $("fpl").setAttribute("aria-expanded", String(open));
   plan.tab = tab;
   if (!open) return;
-  for (const name of ["route", "navlog"]) {
+  for (const name of planTabs) {
     const on = name === tab;
     $("tab-" + name).setAttribute("aria-selected", String(on));
     $("tab-" + name).tabIndex = on ? 0 : -1;
     $("fpl-" + name).hidden = !on;
   }
+  flightPanel.refresh();
 }
 
 function enablePlanner() {
@@ -933,16 +974,19 @@ function enablePlanner() {
     recordRoute(true);
     if (plan.tab) $("route-text").focus();
   };
-  for (const name of ["route", "navlog"]) {
+  for (const name of planTabs) {
     $("tab-" + name).onclick = () => {
-        applyEdit();
+      applyEdit();
       showPlan(name);
       recordRoute(true);
     };
   }
   $("fpl-tabs").addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const next = plan.tab === "route" ? "navlog" : "route";
+    const i = planTabs.indexOf(plan.tab);
+    const next = {ArrowLeft: planTabs.at(i - 1), ArrowRight: planTabs[(i + 1) % planTabs.length],
+      Home: planTabs[0], End: planTabs.at(-1)}[e.key];
+    if (!next) return;
+    e.preventDefault();
     $("tab-" + next).click();
     $("tab-" + next).focus();
   });
@@ -969,12 +1013,18 @@ function enablePlanner() {
   $("route-reverse").onclick = () => {
     editRoute(plan.text.split(" ").reverse().join(" "));
   };
-  $("copy-plan").onclick = () => copyLink(routes.withPlan(routes.url(chart), plan.text, "navlog"));
+  $("copy-plan").onclick = () => {
+    const flight = plan.tab === "flight" ? flightPanel.settings : null;
+    copyLink(routes.withPlan(routes.url(chart), plan.text, flight ? "flight" : "navlog", flight));
+  };
 }
 
 async function start() {
   try {
-    const [assetData, features] = await Promise.all([json("map-assets.json"), json(document.documentElement.dataset.features)]);
+    const {features: index, aircraft} = document.documentElement.dataset;
+    const [assetData, features, catalog] = await Promise.all([
+      json("map-assets.json"), json(index), json(aircraft).catch(() => null)
+    ]);
     assets = assetData;
     if (assets.edition !== features.edition || String(assets.gameBuild) !== String(features.game_build)) {
       throw new Error("The map and features belong to different editions.");
@@ -1007,6 +1057,7 @@ async function start() {
     addLocations(features.groups);
     routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
     plan.layer = L.layerGroup().addTo(map);
+    flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true));
     enablePlanner();
     enableRouteDrag();
     restoreRoute(history.state);

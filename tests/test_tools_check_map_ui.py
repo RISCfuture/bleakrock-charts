@@ -137,6 +137,64 @@ def test_airport_navaid_and_plate_clicks(fixture_site):
     check_map_ui.check(url, CHANNEL)
 
 
+def test_table_fetch_failures_and_switching_aircraft(fixture_site):
+    """A delayed table cannot replace another configuration or disable navigation."""
+    url, site = fixture_site
+    root = site / "performance"
+    catalog = json.loads((root / "catalog.json").read_text())
+    steed = catalog["aircraft"][0]
+    stock = steed["tables"]["A-13A-0-0-0"]
+    fine = steed["tables"]["B-13A-0-0-0"]
+    second = dict(
+        steed,
+        id="sample",
+        name="Example",
+        options=[{"id": "option", "label": "Example switch", "default": False}],
+        tables={"0": fine, "1": stock},
+        defaults={"weight": 640, "altitude": 5000, "power": "economy"},
+    )
+    catalog["aircraft"].append(second)
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page()
+        expect = playwright.expect
+        page.route(
+            "**/performance/catalog.json*", lambda req: req.fulfill(json=catalog)
+        )
+        page.route(f"**/{stock}.json", lambda req: req.fulfill(status=503), times=1)
+        page.goto(url + "airport/bc/?route=MTN+V11+OKN&fpl=flight")
+        expect(page.locator("#retry-flight")).to_be_visible()
+        expect(page.locator("#navlog-total")).to_have_text("32.9 NM")
+        expect(page.locator("#fpl-navlog [data-total=fuel]")).to_have_text("—")
+        page.locator("#retry-flight").click()
+        expect(page.locator("#cruise-kt")).to_have_text("97 kt")
+        pending = []
+        page.route(f"**/{fine}.json", lambda req: pending.append(req), times=1)
+        with page.expect_request(f"**/{fine}.json"):
+            page.locator("#flight-aircraft").select_option("sample")
+        expect(page.locator("#flight-message")).to_contain_text("Loading")
+        page.locator("#flight-aircraft").select_option(steed["id"])
+        expect(page.locator("#cruise-kt")).to_have_text("97 kt")
+        with page.expect_response(f"**/{fine}.json"):
+            pending.pop().fulfill(status=500)
+        page.wait_for_load_state("networkidle")
+        expect(page.locator("#flight-message")).to_be_empty()
+        page.locator("#flight-aircraft").select_option("sample")
+        expect(page.get_by_role("radio", name="Economy")).to_be_checked()
+        expect(page.locator("#cruise-card")).to_be_visible()
+        page.locator("#configure").click()
+        page.get_by_label("Example switch").check()
+        page.get_by_role("button", name="Apply").click()
+        expect(page.locator("#cruise-kt")).to_have_text("85 kt")
+        page.route("**/performance/catalog.json*", lambda req: req.fulfill(status=503))
+        page.reload()
+        expect(page.locator("#flight-message")).to_contain_text("unavailable")
+        page.locator("#tab-navlog").click()
+        expect(page.locator("#navlog-total")).to_have_text("32.9 NM")
+        expect(page.locator("#copy-plan")).to_be_enabled()
+        browser.close()
+
+
 @pytest.mark.parametrize("new_edition", [False, True])
 def test_warm_cache_and_open_tab_after_deploy(fixture_site, new_edition):
     url, site = fixture_site
@@ -152,6 +210,9 @@ def test_warm_cache_and_open_tab_after_deploy(fixture_site, new_edition):
         playwright.expect(
             tab.locator(f'.leaflet-tile-loaded[src*="/{previous.name}/vfr/"]').first
         ).to_be_visible()
+        # The first rendered tile can precede other reads of the same directory.
+        # Windows cannot rename it while the fixture server still holds a tile open.
+        tab.wait_for_load_state("networkidle")
 
         # Simulate a second deployment at the same origin.
         previous.rename(previous.with_name("replacement"))

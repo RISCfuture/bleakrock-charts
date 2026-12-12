@@ -22,7 +22,8 @@ These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://risc
 | Intersection | `/fix/tavri/` (add `?chart=ifr` for the enroute sheet) |
 | Map point | `/point/?x=-10000&z=20000` (simulator metres) |
 | Flight plan on any address | `?route=APT:MTN+V11+VOR:BS+V15+APT:ESL` |
-| Flight plan with the FPL panel open | `?route=…&fpl=route` or `&fpl=navlog` |
+| Flight plan with the FPL panel open | `?route=…&fpl=route`, `&fpl=navlog` or `&fpl=flight` |
+| Flight settings included in a copied link | `?route=…&fpl=flight&flight=…` |
 
 **Copy link** in a popup or plate viewer copies a short address that reopens that selection. Airport and radio links accept names as well as identifiers, including `/vor/Morton/` and `/vor/MTN/`. The address bar uses lowercase identifiers and plate numbers. VFR is the default. Browser Back and Forward revisit selections. Old query links such as `?chart=ifr&airport=MTN&plate=23-1`, gallery shortcuts and numbered PDFs still work.
 
@@ -50,6 +51,52 @@ Reporting points appear as magenta flags on the sectional. Select a flag or its 
 Reporting point, airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances, and any MCA or MTA published there. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn as a translucent magenta line on both charts. Hover near a leg and drag the dot that appears to insert a fix on that leg. When you release it, the card for that spot opens with **Insert in route**. Closing the card without inserting puts the route back. The route travels with the address, so **Copy link** in the FPL panel shares it.
 
 The feature index carries the airway legs, intersections, unavailable turns, directional MCA and MTA limits, and OROCA cells the planner uses. The enroute generator writes the OROCA figures to `Bleakrock-airspace.json` with the routes, and `tools/map_features.py` copies them into `features.json`.
+
+### Flight performance
+
+Open **FPL → Flight** to choose an aircraft, cruise altitude in feet MSL, cruise power and total takeoff weight. The **•••** button opens equipment choices. **Reset to stock** resets the equipment in the dialog. Select **Apply** to use it. Flight settings are remembered on this device when browser storage is available.
+
+The Steed STOL starts at 5,000 ft, Normal cruise and 640 lb. Enter the loaded weight from Deadstick’s cargo screen, including installed equipment. Switching to kilograms follows the game’s display conversion (816 lb is about 370 kg). The model uses this weight throughout the flight. The game offers five active propeller upgrades and seven wheel choices. The constant-speed propeller appears disabled in this build.
+
+| Cruise profile | Throttle | Stock TAS at 5,000 ft and 640 lb | Fuel flow at that setting |
+|---|---:|---:|---:|
+| Economy | 60% | 85 kt | 19.2 L/h |
+| Normal | 72% | 97 kt | 26.0 L/h |
+| Power | 85% | 107 kt | 35.8 L/h |
+
+Select **?** beside Cruise power for a brief comparison. In level cruise, set the throttle for your profile and use the fuel flow shown on Flight to set mixture. The model assumes ISA, calm winds, a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
+
+Use **Route** to edit the route. **Navlog** shows each leg’s average horizontal speed, elapsed time and fuel, with running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
+
+Only the first and last waypoints determine climb and descent. Airport endpoints use field elevation. All other endpoints use cruise altitude. Intermediate airports are overflights. If climb and descent overlap, Flight shows the highest reachable altitude. Lower the altitude or extend the route to get estimates. The chart’s MEA, OROCA and crossing restrictions remain independent references. The profile does not check terrain clearance.
+
+These are modeled simulator estimates pending flight-test calibration. They exclude wind, taxi, takeoff roll, reserves, loading limits and runway performance.
+
+### Share a flight
+
+**Copy link** on **Flight** includes both the route and all settings, including defaults. **Copy link** on **Route** and **Navlog** shares only the route. The receiver’s local settings apply to route-only links.
+
+Opening a Flight link imports the settings into that browser history entry, preserving them through refresh and Back/Forward. The address bar keeps only the ordinary route and active tab parameters alongside the map location. Use the Flight copy button to reshare the settings. Importing alone leaves the recipient’s saved preferences unchanged.
+
+The optional `flight` query value is unpadded URL-safe Base64 of UTF-8 JSON. Schema v1 stores `v`, `aircraft`, `equipment`, `altitude` (ft), `power`, `weight` (cargo-screen lb) and `unit` (display unit). An invalid or unsupported value preserves the route and shows a warning.
+
+### Regenerate aircraft performance
+
+The [aircraft definitions](../src/bleakrock_charts/performance/definitions.py) control the supported build, speeds, power presets and grids. With the Python project installed and the corresponding game available, run these commands from the repository root.
+
+```sh
+python -m bleakrock_charts.performance.generate
+python -m pytest -q tests/test_performance.py
+node --test tests/flight.test.cjs
+```
+
+Use `--game` for a custom game path or `--output` to generate into a separate directory. The generator checks the Steam build and the managed assembly digest before reading the engine samples. Recheck the sample locations and equations when the build changes. It follows the active aircraft’s upgrade slots, reads propeller and airfoil curves and combines wheel drag and wing modifications. No game assets or saves are needed to build or serve Pages.
+
+The [catalog](../site/map/performance/catalog.json) describes each aircraft, equipment controls, available profiles, sample axes and configuration-to-table mapping. Add an aircraft definition and register it in `AIRCRAFT`. An aircraft with a different game component layout or engine model will need its corresponding extraction or physics adapter. Browser controls use catalog metadata. A configuration key joins option values in catalog order, using 0 or 1 for switches. Identical configurations share a content-hashed table.
+
+Each table holds phase columns for TAS, RPM, throttle and mixture percentages, L/game hour and vertical ft/min. Columns are constants, altitude-only arrays or altitude-major grids with weight varying fastest. The solver balances engine and propeller torque, approximates wing lift and drag, and solves for cruise speed, climb excess power or descent throttle. Incidence and tail drag are approximations. It omits full trim dynamics, prop wash and transient changes.
+
+Samples include 0–18,000 ft in 1,000 ft steps plus mixture transitions, and 500–816 cargo-screen lb in 20 lb steps plus the upper endpoint. The generator checks interpolation at every cell center against a separate direct solve. Commit the catalog and referenced JSON files together. The site versions the catalog by digest and downloads the selected table on demand. The browser interpolates across altitude and weight and integrates climb and descent in slices no larger than 100 ft. It apportions slices to legs before rounding any totals.
 
 ## Build a local copy
 

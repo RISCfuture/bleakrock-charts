@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-features="features.json?v=__FEATURES_DIGEST__">
+<html lang="en" data-features="features.json?v=__FEATURES_DIGEST__" data-aircraft="performance/catalog.json?v=__AIRCRAFT_DIGEST__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +11,8 @@
   <script defer src="__BASE__vendor/leaflet.js"></script>
   <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
+  <script defer src="__BASE__performance.js"></script>
+  <script defer src="__BASE__flight.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
 <body>
@@ -48,6 +50,7 @@
           <div class="fpl-tabs" id="fpl-tabs" role="tablist" aria-label="Flight plan views">
             <button type="button" role="tab" id="tab-route" aria-controls="fpl-route" aria-selected="true">Route</button>
             <button type="button" role="tab" id="tab-navlog" aria-controls="fpl-navlog" aria-selected="false" tabindex="-1">Navlog</button>
+            <button type="button" role="tab" id="tab-flight" aria-controls="fpl-flight" aria-selected="false" tabindex="-1">Flight</button>
           </div>
           <button type="button" class="text-link copy-link" id="copy-plan"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
           <button class="icon-button" type="button" id="fpl-close" aria-label="Close flight plan"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -76,15 +79,69 @@
         </div>
         <div class="fpl-body" role="tabpanel" id="fpl-navlog" aria-labelledby="tab-navlog" hidden>
           <ul id="navlog-warnings" class="route-warnings" role="status"></ul>
+          <p class="flight-warning" role="status"></p>
           <p id="navlog-empty" class="navlog-empty">Enter a route or use Add to route on the chart.</p>
+          <p id="navlog-key" hidden>Distance, time and fuel show leg / total.</p>
           <div class="navlog-scroll">
             <table id="navlog" class="navlog">
               <caption class="sr-only">Navigation log</caption>
-              <thead><tr><th scope="col"><span class="sr-only">Move</span></th><th scope="col">Fix<small>Via</small></th><th scope="col" title="Grid course">Crs</th><th scope="col">NM<small>Total</small></th><th scope="col" title="MEA on airways, OROCA direct">Min alt</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+              <thead><tr>
+                <th scope="col"><span class="sr-only">Move</span></th>
+                <th scope="col">Fix<small>Via</small></th>
+                <th scope="col" title="Grid course">Crs</th>
+                <th scope="col">NM<small>Total</small></th>
+                <th scope="col" title="Average horizontal speed in knots">KT</th>
+                <th scope="col" title="Elapsed flying time">Time<small>Total</small></th>
+                <th scope="col" title="Fuel burn in litres">Fuel<small>Total</small></th>
+                <th scope="col" title="MEA on airways, OROCA direct">Min alt</th>
+                <th scope="col"><span class="sr-only">Remove</span></th>
+              </tr></thead>
               <tbody></tbody>
             </table>
           </div>
-          <dl class="navlog-total"><dt>Total distance</dt><dd id="navlog-total">0.0 NM</dd></dl>
+          <dl class="trip-total">
+            <div><dt>Total distance</dt><dd data-total="nm" id="navlog-total">0.0 NM</dd></div>
+            <div><dt>Elapsed</dt><dd data-total="seconds"></dd></div>
+            <div><dt>Game time</dt><dd data-total="gameSeconds"></dd></div>
+            <div><dt>Total fuel</dt><dd data-total="fuel"></dd></div>
+          </dl>
+        </div>
+        <div class="fpl-body" role="tabpanel" id="fpl-flight" aria-labelledby="tab-flight" hidden>
+          <p id="flight-import" class="flight-warning" role="status"></p>
+          <div id="flight-controls" hidden>
+            <label class="flight-label" for="flight-aircraft">Aircraft type</label>
+            <div class="flight-line">
+              <select id="flight-aircraft"></select>
+              <button type="button" id="configure" aria-label="Configure aircraft" title="Configure aircraft" aria-haspopup="dialog">•••</button>
+            </div>
+            <div class="flight-pair">
+              <div>
+                <label class="flight-label" for="flight-altitude">Cruise altitude</label>
+                <div class="flight-field"><input id="flight-altitude" inputmode="numeric" autocomplete="off" aria-describedby="flight-message"><span>ft MSL</span></div>
+              </div>
+              <div>
+                <label class="flight-label" for="flight-weight">Takeoff weight</label>
+                <div class="flight-field"><input id="flight-weight" inputmode="decimal" autocomplete="off" aria-describedby="flight-message">
+                  <select id="weight-unit" aria-label="Weight unit"><option>lb</option><option>kg</option></select>
+                </div>
+              </div>
+            </div>
+            <div class="power-label">
+              <span id="power-label">Cruise power</span>
+              <button type="button" id="power-help" aria-label="About cruise power" aria-haspopup="dialog" aria-controls="power-dialog" title="About cruise power">?</button>
+            </div>
+            <div id="power-options" role="radiogroup" aria-labelledby="power-label"></div>
+          </div>
+          <p class="flight-warning" id="flight-message" role="status"></p>
+          <button type="button" id="retry-flight" class="text-link" hidden>Retry performance data</button>
+          <section class="cruise-card" id="cruise-card" hidden aria-live="polite">
+            <h3>Estimated cruise performance</h3>
+            <dl>
+              <div><dt>TAS</dt><dd id="cruise-kt"></dd></div>
+              <div><dt>Fuel flow</dt><dd id="cruise-lph"></dd></div>
+            </dl>
+          </section>
+          <p class="flight-note">Assumes ISA conditions and calm winds. Fuel flow is per game hour. Estimates cover airborne time only.</p>
         </div>
       </section>
     </div>
@@ -116,6 +173,23 @@
     </div>
     <div class="copy-status" role="status"></div>
     <div class="plate-paper" tabindex="0" aria-label="Plate preview"><p id="plate-status" role="status"></p><img id="plate-image" alt=""></div>
+  </dialog>
+  <dialog id="power-dialog" aria-labelledby="power-title">
+    <div class="dialog-head"><h2 id="power-title">Cruise power</h2>
+      <button class="icon-button" type="button" aria-label="Close cruise power help" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <dl id="power-profiles"></dl>
+    <p>In level cruise, set the throttle for your profile. Adjust mixture to match the fuel flow shown on Flight for your altitude.</p>
+  </dialog>
+  <dialog id="aircraft-dialog" aria-labelledby="aircraft-title">
+    <div class="dialog-head"><h2 id="aircraft-title">Configure aircraft</h2>
+      <button class="icon-button" type="button" aria-label="Cancel changes" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <form id="equipment-form">
+      <div id="equipment-options"></div>
+      <p class="flight-note">Include installed equipment in the takeoff weight.</p>
+      <div class="flight-line"><button class="text-link" type="button" id="stock-equipment">Reset to stock</button><button class="action" type="submit">Apply</button></div>
+    </form>
   </dialog>
   <dialog id="copy-dialog" aria-labelledby="copy-title">
     <div class="dialog-head"><h2 id="copy-title">Copy this link</h2><button class="icon-button" type="button" aria-label="Close link" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>

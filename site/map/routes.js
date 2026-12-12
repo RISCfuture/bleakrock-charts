@@ -36,11 +36,26 @@ class AtlasRoutes {
   }
 
   // The route rides along on every map address. Colons stay readable: ?route=APT:MTN+V11+APT:OKN
-  withPlan(url, plan, tab) {
+  withPlan(url, plan, tab, flight = null) {
     if (plan) url.searchParams.set("route", plan);
-    if (plan && tab) url.searchParams.set("fpl", tab);
+    if ((plan && tab) || tab === "flight") url.searchParams.set("fpl", tab);
+    if (flight && tab === "flight") {
+      const bytes = new TextEncoder().encode(JSON.stringify(flight));
+      const encoded = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      url.searchParams.set("flight", encoded);
+    }
     url.search = url.search.replace(/%3A/gi, ":");
     return url;
+  }
+
+  static decodeFlight(payload) {
+    if (!payload || payload.length > 8192 || !/^[a-zA-Z0-9_-]+$/.test(payload)) return null;
+    try {
+      const bytes = Uint8Array.from(atob(payload.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+    } catch {
+      return null;
+    }
   }
 
   plateURL(plate, chart) {
@@ -92,7 +107,8 @@ class AtlasRoutes {
     const params = url.searchParams;
     const chart = path === "ifr" || params.get("chart")?.toLowerCase() === "ifr" ? "ifr" : "vfr";
     let target = path.startsWith("plate/") ? this.plates.get(path.slice(6)) : this.locations.get(path);
-    const plan = {route: params.get("route") || "", tab: params.get("fpl")?.toLowerCase()};
+    const plan = {route: params.get("route") || "", tab: params.get("fpl")?.toLowerCase(), flight: params.get("flight")};
+    if (plan.flight !== null) plan.tab = "flight";
     if (path === "point") {
       const x = Number(params.get("x")), z = Number(params.get("z"));
       if (params.get("x")?.trim() && params.get("z")?.trim() && this.nav.inside(x, z)) {

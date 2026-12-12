@@ -137,7 +137,7 @@ dialog::backdrop { background: #0b23376b; }
 .fpl-button { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .95rem; font-weight: 720; letter-spacing: .04em; }
 .fpl-button[aria-expanded=true] { background: var(--ink); color: white; border-color: var(--ink); }
 .fpl-button:hover:enabled:not([aria-expanded=true]) { background: var(--pale); }
-.fpl-panel { width: min(400px, calc(100vw - 32px)); min-height: 0; display: flex; flex-direction: column; font-size: .91rem; }
+.fpl-panel { width: min(532px, calc(100vw - 32px)); min-height: 0; display: flex; flex-direction: column; font-size: .91rem; }
 .fpl-head { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .7rem; border-bottom: 1px solid var(--faint); }
 .fpl-head .copy-link { margin-left: auto; }
 .fpl-head .icon-button { width: 34px; min-height: 34px; }
@@ -161,6 +161,7 @@ dialog::backdrop { background: #0b23376b; }
 .route-help li + li { margin-top: .25rem; }
 code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background: var(--pale); padding: 0 .2em; border-radius: 2px; }
 .navlog-scroll { overflow-x: auto; }
+#navlog-key { display: none; }
 .navlog { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .navlog th, .navlog td { padding: .3rem .3rem; text-align: right; white-space: nowrap; vertical-align: middle; }
 .navlog thead th { font-size: .74rem; color: var(--body); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; vertical-align: bottom; border-bottom: 1px solid var(--rule); }
@@ -183,9 +184,55 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .navlog-fix-row.dragging { opacity: .45; }
 .navlog-fix-row.drop-above th, .navlog-fix-row.drop-above td { box-shadow: inset 0 3px 0 #c4128c; }
 .navlog-fix-row.drop-below th, .navlog-fix-row.drop-below td { box-shadow: inset 0 -3px 0 #c4128c; }
-.navlog-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: .7rem; padding: .55rem .65rem; background: var(--pale); border-radius: 4px; }
-.navlog-total dt { font-weight: 650; }
-.navlog-total dd { font-weight: 760; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.navlog-leg .leg-time, .navlog-leg .leg-fuel { color: var(--ink); }
+.trip-total { display: flex; flex-wrap: wrap; gap: .55rem .65rem; justify-content: space-between; background: var(--pale); border-radius: 4px; padding: .65rem .8rem; margin-top: .7rem; }
+.trip-total dt { font-size: .73rem; color: var(--body); font-weight: 550; }
+.trip-total dd, .cruise-card dd { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.flight-warning:not(:empty) { color: #5a3500; background: #fff4e0; padding: .45rem .6rem; border-left: 3px solid #b86a00; margin: .55rem 0; font-size: .84rem; }
+.flight-label { display: block; margin-bottom: .3rem; font-weight: 650; padding: 0; }
+.flight-line, .flight-field { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+.flight-line select { flex: 1; }
+#configure { border: 1px solid var(--rule); border-radius: 4px; width: 44px; min-height: 38px; letter-spacing: .12em; }
+#configure:hover { background: var(--pale); }
+.flight-pair, .cruise-card dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem 1rem; }
+.flight-pair { margin: .9rem 0 0; }
+.flight-field { border-radius: 4px; border: 1px solid var(--rule); gap: 0; }
+.flight-field:focus-within { outline: 2px solid var(--teal); }
+.flight-field:has([aria-invalid=true]) { border-color: #b86a00; }
+.flight-field input, .flight-field select { border: none; outline: none; padding: .46rem .55rem; }
+.flight-field input { min-width: 0; width: 100%; font-variant-numeric: tabular-nums; }
+.flight-field span, .flight-field select { color: var(--body); font-size: .8rem; white-space: nowrap; padding-right: .6rem; }
+.flight-field select { flex: none; border-radius: 0; border-left: 1px solid var(--faint); }
+.power-label { display: flex; align-items: center; gap: .15rem; margin: .55rem 0 .1rem; font-weight: 650; }
+#power-help { display: grid; place-items: center; width: 32px; height: 32px; position: relative; color: var(--link); font-size: .76rem; }
+#power-help::before { content: ""; border: 1.5px solid currentColor; border-radius: 50%; width: 16px; height: 16px; position: absolute; }
+#power-help:hover { color: var(--teal); background: var(--pale); border-radius: 4px; }
+#power-dialog { width: min(390px, calc(100vw - 24px)); font-size: .92rem; }
+#power-profiles { padding: 0 1rem; }
+#power-profiles dt { display: flex; justify-content: space-between; font-weight: 700; margin: .85rem 0 .18rem; }
+#power-profiles dt span { color: var(--teal); font-weight: 600; }
+#power-profiles dd { color: var(--body); padding-bottom: .75rem; }
+#power-profiles dd:not(:last-child) { border-bottom: 1px solid var(--faint); }
+#power-dialog p { background: var(--pale); padding: .8rem 1rem; font-size: .86rem; }
+#power-options { display: flex; border: 1px solid var(--rule); padding: 3px; border-radius: 5px; gap: 3px; }
+#power-options label { flex: 1; text-align: center; position: relative; cursor: pointer; }
+#power-options span { display: block; padding: .4rem 0; border-radius: 4px; font-weight: 650; }
+#power-options input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+#power-options input:focus-visible + span { outline: 3px solid #a25110; }
+#power-options input:hover + span { background: var(--pale); }
+#power-options input:checked + span { color: white; background: var(--ink); }
+.cruise-card { margin-top: 1rem; border-top: 1px solid var(--faint); padding-top: .75rem; }
+.cruise-card h3 { font-size: .93rem; margin-bottom: .55rem; }
+.cruise-card dl { background: var(--pale); border-radius: 4px; padding: .6rem .8rem; column-gap: 1.7rem; }
+.cruise-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
+.cruise-card dt { color: var(--body); font-size: .84rem; }
+.flight-note { font-size: .8rem; color: var(--body); margin-top: .75rem; }
+#aircraft-dialog { width: min(380px, calc(100vw - 24px)); font-size: .91rem; }
+#equipment-form { padding: 0 1rem 1rem; }
+#equipment-options label { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; }
+#equipment-options select { width: 100%; }
+#equipment-options input { margin: 0; width: 17px; height: 17px; accent-color: var(--ink); }
+#equipment-form .flight-line { margin-top: .8rem; padding-top: .5rem; border-top: 1px solid var(--faint); }
 .navlog-empty { display: block; color: var(--body); margin-top: .55rem; font-size: .8rem; }
 .route-action { flex: none; margin-top: .55rem; padding-top: .5rem; border-top: 1px solid var(--faint); }
 .route-action .action { margin-top: 0; padding: .22rem .6rem; font-size: .78rem; font-weight: 620; border-radius: 3px; }
@@ -217,6 +264,48 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .plate-toolbar .copy-link { justify-self: start; }
   .zoom-tools .icon-button { min-height: 37px; width: 38px; }
   .feature { --limit: calc(100dvh - 190px); }
+}
+@media (max-width: 550px) {
+  .fpl-head { padding: .35rem; gap: .25rem; }
+  .fpl-tabs button { padding-inline: .55rem; }
+  .fpl-body { padding-inline: .65rem; }
+  .trip-total { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .trip-total dd, .cruise-card dd { font-size: .9rem; }
+  .flight-pair, .cruise-card dl { column-gap: .7rem; }
+  .cruise-card dl { padding-inline: .5rem; }
+  .cruise-card dt { font-size: .78rem; }
+  #navlog-key { display: block; color: var(--body); font-size: .74rem; margin-bottom: .35rem; }
+  .navlog, .navlog tbody { display: block; }
+  .navlog thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .navlog-fix-row { display: grid; grid-template-columns: 30px 1fr 30px; }
+  .navlog-fix-row .navlog-fix { white-space: normal; }
+  .navlog-leg { display: grid; grid-template-columns: auto auto 1fr auto; column-gap: .5rem; background: #f5f8f9; padding: .12rem .3rem; }
+  .navlog-leg td { padding: .18rem .15rem; align-self: center; }
+  .navlog-leg td:first-child, .navlog-leg td:last-child { display: none; }
+  .navlog-leg .navlog-via { padding-left: .75rem; }
+  .navlog-leg .navlog-via::before { left: .12rem; }
+  .navlog-leg .navlog-alt { grid-area: 1/4; }
+  .navlog-leg .leg-speed { grid-column: 1; padding-left: .75rem; text-align: left; }
+  .navlog-leg .leg-time { grid-column: 2 / 4; justify-self: center; }
+  .navlog-leg .leg-fuel small { text-transform: none; }
+  .leg-speed::after { content: " kt"; }
+  .navlog-nm::after { content: " NM"; }
+  .navlog-leg small { display: inline; letter-spacing: normal; font-size: .74rem; }
+  .navlog-leg td:not(.navlog-alt) small::before { content: " / "; }
+  .navlog-alt small::before { content: " "; }
+  .navlog-leg .leg-time, .navlog-leg .leg-fuel { font-variant-numeric: tabular-nums; }
+}
+@media (max-width: 380px) {
+  .navlog-leg { column-gap: .12rem; padding-inline: .1rem; }
+  .navlog-leg td { font-size: .75rem; }
+  .navlog-leg small { font-size: .68rem; }
+  .fpl-tabs button { font-size: .84rem; padding-inline: .35rem; }
+  .fpl-head .copy-link { font-size: .8rem; }
+  .fpl-head .icon-button { width: 26px; }
+  .flight-pair, .cruise-card dl { column-gap: .5rem; }
+  .cruise-card dl div { flex-direction: column; gap: 0; }
+  .flight-field input, .flight-field select, .flight-field span { padding-inline: .25rem; }
+  .flight-label, .power-label, #power-options { font-size: .83rem; }
 }
 @media (max-width: 360px) {
   .layer-switch button { padding-inline: .28rem; font-size: .81rem; }
