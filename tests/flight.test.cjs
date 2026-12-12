@@ -8,7 +8,7 @@ const path = require("node:path");
 const read = name => fs.readFileSync(path.join(__dirname, "../site/map", name), "utf8");
 const FlightPerformance = vm.runInNewContext(read("performance.js") + "\nFlightPerformance;");
 const ac = {
-  id: "test-aircraft", profiles: [{id: "fast"}],
+  id: "test-aircraft", profiles: [{id: "fast"}], usableFuelLitres: 20,
   options: [{id: "skis", default: false}], tables: {"0": "clean", "1": "skis"},
   altitudes: [0, 1000, 3000], weights: [100, 300],
   defaults: {altitude: 1000, weight: 200, power: "fast"}
@@ -54,6 +54,17 @@ test("level flight, zero-length legs and sixfold fuel draw", () => {
 // Hand-computed horizontal distances for exactly one minute of climb and two of descent.
 const up = Math.sqrt(60 ** 2 - (1000 * .3048 * 60 / 1852) ** 2) / 60;
 const down = Math.sqrt(90 ** 2 - (500 * .3048 * 60 / 1852) ** 2) / 30;
+
+test("fuel warning uses aircraft capacity before rounding and only above the limit", () => {
+  const legs = [leg(fix, fix, 20), leg(fix, fix, .01, 20.01)];
+  assert.equal(model.calculate(legs.slice(0, 1), flight).total.overCapacity, false);
+  const trip = model.calculate(legs, flight);
+  assert.equal(trip.rows[0].overCapacity, false);
+  assert.equal(trip.rows[1].overCapacity, true);
+  assert.equal(trip.total.overCapacity, true);
+  const larger = new FlightPerformance({...ac, usableFuelLitres: 21}, {v: 1, phases}, 6);
+  assert.equal(larger.calculate(legs, flight).total.overCapacity, false);
+});
 
 test("climb-only and descent-only profiles at non-airport endpoints", () => {
   const ascent = model.calculate([leg(airport(), fix, up)], flight);

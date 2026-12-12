@@ -40,6 +40,9 @@ def lookup(ac, key, mode, altitude=5000, weight=640):
 
 def test_catalog_and_assets(steed):
     assert steed["build"] == str(read_index()["game_build"])
+    assert steed["usableFuelLitres"] == pytest.approx(2 * 78.192749)
+    targets = {p["id"]: p["rpm"] for p in steed["profiles"]}
+    assert targets == {"economy": 2000, "normal": 2300, "power": 2550}
     a, w = axes(STEED)
     assert steed["weights"] == w.tolist() and steed["altitudes"] == a.tolist()
     assert [o["default"] for o in steed["options"]] == ["A", "13A", False, False, False]
@@ -68,6 +71,8 @@ def test_catalog_and_assets(steed):
             "power",
         }
         for mode, fields in table["phases"].items():
+            if mode in targets:
+                assert fields["rpm"] == targets[mode]
             assert set(fields) == {"kt", "rpm", "lph", "fpm", "throttle", "mixture"}
             for col in fields.values():
                 assert np.size(col) in (1, len(a), len(a) * len(w))
@@ -102,12 +107,12 @@ def test_equipment_effects(steed):
     "ft,lb,phase,kt,rpm,fpm,lph",
     [
         (0, 500, "climb", 62, 2496, 1727, 45.75),
-        (5000, 640, "economy", 85.40, 2023, 0, 19.24),
-        (5000, 640, "normal", 96.98, 2295, 0, 25.97),
-        (5000, 640, "power", 107.49, 2542, 0, 35.82),
+        (5000, 640, "economy", 84.41, 2000, 0, 19.02),
+        (5000, 640, "normal", 97.19, 2300, 0, 26.10),
+        (5000, 640, "power", 107.81, 2550, 0, 36.12),
         (5000, 640, "climb", 62, 2510, 1425, 41.61),
         (5000, 640, "descent", 75, 1291, -500, 13.19),
-        (18000, 816, "normal", 107.78, 2329, 0, 15.37),
+        (18000, 816, "normal", 106.40, 2300, 0, 14.94),
         (18000, 816, "descent", 75, 1194, -500, 7.11),
     ],
 )

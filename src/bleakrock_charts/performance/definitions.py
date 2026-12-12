@@ -7,7 +7,7 @@ from dataclasses import dataclass
 class Cruise:
     id: str
     label: str
-    throttle: float
+    rpm: int
     target_afr: float
     description: str
 
@@ -50,21 +50,21 @@ STEED = Aircraft(
         Cruise(
             "economy",
             "Economy",
-            0.60,
+            2000,
             14.5,
-            "Uses the least fuel per mile. Choose it for longer trips.",
+            "Uses the least fuel per mile.",
         ),
         Cruise(
             "normal",
             "Normal",
-            0.72,
+            2300,
             13.5,
             "Balances cruise speed and fuel use for everyday flying.",
         ),
         Cruise(
             "power",
             "Power",
-            0.85,
+            2550,
             12.8,
             "Gives the fastest cruise and the highest fuel burn.",
         ),
@@ -72,7 +72,8 @@ STEED = Aircraft(
     default_power="normal",
     default_weight=640,
     default_altitude=5000,
-    altitudes=tuple(range(0, 18001, 1000)),
+    # Extra sample for the fine propeller's economy curve near 18,000 ft.
+    altitudes=(*range(0, 18000, 1000), 17500, 18000),
     weights=tuple(range(500, 816, 20)) + (816,),
     incidence_deg=1.85,
     tail_drag_area=4.0 * 0.006,

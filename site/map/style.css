@@ -188,6 +188,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .trip-total { display: flex; flex-wrap: wrap; gap: .55rem .65rem; justify-content: space-between; background: var(--pale); border-radius: 4px; padding: .65rem .8rem; margin-top: .7rem; }
 .trip-total dt { font-size: .73rem; color: var(--body); font-weight: 550; }
 .trip-total dd, .cruise-card dd { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.trip-total .over-capacity, .leg-fuel small.over-capacity, #fuel-warning { color: #b42318; font-weight: 700; }
+#fuel-warning:not(:empty) { margin-top: .5rem; font-size: .82rem; }
 .flight-warning:not(:empty) { color: #5a3500; background: #fff4e0; padding: .45rem .6rem; border-left: 3px solid #b86a00; margin: .55rem 0; font-size: .84rem; }
 .flight-label { display: block; margin-bottom: .3rem; font-weight: 650; padding: 0; }
 .flight-line, .flight-field { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
@@ -209,11 +211,10 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 #power-help:hover { color: var(--teal); background: var(--pale); border-radius: 4px; }
 #power-dialog { width: min(390px, calc(100vw - 24px)); font-size: .92rem; }
 #power-profiles { padding: 0 1rem; }
-#power-profiles dt { display: flex; justify-content: space-between; font-weight: 700; margin: .85rem 0 .18rem; }
-#power-profiles dt span { color: var(--teal); font-weight: 600; }
+#power-profiles dt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .45rem; font-weight: 700; margin: .85rem 0 .18rem; }
+#power-profiles dt span { color: var(--teal); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #power-profiles dd { color: var(--body); padding-bottom: .75rem; }
 #power-profiles dd:not(:last-child) { border-bottom: 1px solid var(--faint); }
-#power-dialog p { background: var(--pale); padding: .8rem 1rem; font-size: .86rem; }
 #power-options { display: flex; border: 1px solid var(--rule); padding: 3px; border-radius: 5px; gap: 3px; }
 #power-options label { flex: 1; text-align: center; position: relative; cursor: pointer; }
 #power-options span { display: block; padding: .4rem 0; border-radius: 4px; font-weight: 650; }
@@ -323,4 +324,12 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .chart-tools { top: 6px; left: 6px; }
   .fpl-tools { top: 6px; right: 6px; }
   .zoom-tools { right: 6px; bottom: 6px; }
+}
+/* Native select arrows sit flush against the border in Chromium. */
+@media (forced-colors: none) {
+  select:not([multiple]) {
+    appearance: none;
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1.5 1.75 4.5 4.5 4.5-4.5' fill='none' stroke='%23102546' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right .65rem center / 12px 8px no-repeat;
+    padding-right: 2rem;
+  }
 }

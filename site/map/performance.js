@@ -124,6 +124,7 @@ class FlightPerformance {
     if (level > 0) segments.push({mode: "cruise", nm: level, seconds: level / cruise.kt * 3600, lph: cruise.lph});
     segments.push(...down);
 
+    const capacity = this.aircraft.usableFuelLitres;
     let index = 0, used = 0, totalSeconds = 0, totalFuel = 0;
     const rows = legs.map(leg => {
       let remaining = leg.nm, seconds = 0, fuel = 0;
@@ -142,9 +143,10 @@ class FlightPerformance {
       }
       totalSeconds += seconds;
       totalFuel += fuel;
-      return {seconds, fuel, totalSeconds, totalFuel, kt: seconds ? leg.nm * 3600 / seconds : null};
+      return {seconds, fuel, totalSeconds, totalFuel, overCapacity: totalFuel > capacity,
+        kt: seconds ? leg.nm * 3600 / seconds : null};
     });
     return {cruise, rows, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
-      fuel: totalFuel, kt: nm * 3600 / totalSeconds}};
+      fuel: totalFuel, capacity, overCapacity: totalFuel > capacity, kt: nm * 3600 / totalSeconds}};
   }
 }

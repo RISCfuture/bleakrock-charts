@@ -129,10 +129,13 @@ class Model:
                 * self.d**4
             )
 
-        def propel(v, thr, eff):
+        def excess_thrust(v, rpm):
             axial, drag = airframe(v)
-            rpm = _root(lambda n: load(n, axial) - engine(n, thr, eff), 1000, 3200)
-            return thrust(rpm, axial) - drag, rpm
+            return thrust(rpm, axial) - drag
+
+        def throttle_for(rpm, axial, eff):
+            torque = load(rpm, axial)
+            return _root(lambda t: engine(rpm, t, eff) - torque, 0, 1)
 
         def sample(v, n, t, m, rate):
             if np.any(force / (0.5 * rho * v * v * frame.area) > self.cl[-1]):
@@ -153,7 +156,9 @@ class Model:
         result = {}
         v = spec.climb_kt * KNOT
         m, eff = mixture(rich, 12.8)
-        excess, n = propel(v, 1, eff)
+        axial, drag = airframe(v)
+        n = _root(lambda rpm: load(rpm, axial) - engine(rpm, 1, eff), 1000, 3200)
+        excess = thrust(n, axial) - drag
         if np.any(excess <= 0):
             raise ValueError("Climb unavailable")
         result["climb"] = sample(v, n, 1, m, excess * v / force * FPM)
@@ -165,14 +170,16 @@ class Model:
         axial, drag = airframe(v)
         required = drag - spec.sink_fpm / FPM * force / v
         n = _root(lambda rpm: thrust(rpm, axial) - required, 1050, 2400)
-        torque = load(n, axial)
-        thr = _root(lambda t: engine(n, t, eff) - torque, 0, 1)
+        thr = throttle_for(n, axial, eff)
         result["descent"] = sample(v, n, thr, m, -spec.sink_fpm)
 
+        # Each cruise target fixes the propeller speed. Solve level flight
+        # first, then the throttle required to sustain that RPM and fuel flow.
         for profile in spec.cruise:
             m, eff = mixture(rich, profile.target_afr)
-            thr = profile.throttle
-            v = _root(lambda speed: -propel(speed, thr, eff)[0], 30, 85)
-            _, n = propel(v, thr, eff)
+            n = profile.rpm
+            v = _root(lambda speed: -excess_thrust(speed, n), 30, 85)
+            axial, _ = airframe(v)
+            thr = throttle_for(n, axial, eff)
             result[profile.id] = sample(v, n, thr, m, 0)
         return result

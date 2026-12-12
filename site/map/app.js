@@ -854,6 +854,9 @@ function renderPerformance(result, message) {
   for (const el of document.querySelectorAll("[data-total]")) {
     el.textContent = fields[el.dataset.total] ?? "—";
   }
+  $("fpl-navlog").querySelector('[data-total="fuel"]').classList.toggle("over-capacity", Boolean(total?.overCapacity));
+  $("fuel-warning").textContent = total?.overCapacity ?
+    "Trip fuel exceeds the aircraft’s usable capacity of " + total.capacity.toFixed(1) + " L." : "";
   $("navlog").querySelectorAll(".navlog-leg").forEach((row, i) => {
     const leg = result.rows?.[i];
     row.querySelector(".leg-speed").textContent = leg?.kt ? Math.round(leg.kt) : "—";
@@ -862,7 +865,7 @@ function renderPerformance(result, message) {
     fuel.textContent = leg ? leg.fuel.toFixed(1) + " L" : "—";
     if (leg) {
       time.append(element("small", duration(leg.totalSeconds)));
-      fuel.append(element("small", leg.totalFuel.toFixed(1) + " L"));
+      fuel.append(element("small", leg.totalFuel.toFixed(1) + " L", leg.overCapacity ? "over-capacity" : ""));
     }
   });
 }

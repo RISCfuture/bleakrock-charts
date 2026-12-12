@@ -58,17 +58,19 @@ Open **FPL → Flight** to choose an aircraft, cruise altitude in feet MSL, crui
 
 The Steed STOL starts at 5,000 ft, Normal cruise and 640 lb. Enter the loaded weight from Deadstick’s cargo screen, including installed equipment. Switching to kilograms follows the game’s display conversion (816 lb is about 370 kg). The model uses this weight throughout the flight. The game offers five active propeller upgrades and seven wheel choices. The constant-speed propeller appears disabled in this build.
 
-| Cruise profile | Throttle | Stock TAS at 5,000 ft and 640 lb | Fuel flow at that setting |
+| Cruise profile | Target RPM | Stock TAS at 5,000 ft and 640 lb | Target fuel flow at that setting |
 |---|---:|---:|---:|
-| Economy | 60% | 85 kt | 19.2 L/h |
-| Normal | 72% | 97 kt | 26.0 L/h |
-| Power | 85% | 107 kt | 35.8 L/h |
+| Economy | 2,000 | 84 kt | 19.0 L/h |
+| Normal | 2,300 | 97 kt | 26.1 L/h |
+| Power | 2,550 | 108 kt | 36.1 L/h |
 
-Select **?** beside Cruise power for a brief comparison. In level cruise, set the throttle for your profile and use the fuel flow shown on Flight to set mixture. The model assumes ISA, calm winds, a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
+Select **?** beside Cruise power to compare RPM and fuel flow targets at the current altitude, weight and equipment configuration. The model assumes ISA, calm winds, a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
 
 Use **Route** to edit the route. **Navlog** shows each leg’s average horizontal speed, elapsed time and fuel, with running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
 
 Only the first and last waypoints determine climb and descent. Airport endpoints use field elevation. All other endpoints use cruise altitude. Intermediate airports are overflights. If climb and descent overlap, Flight shows the highest reachable altitude. Lower the altitude or extend the route to get estimates. The chart’s MEA, OROCA and crossing restrictions remain independent references. The profile does not check terrain clearance.
+
+Fuel totals turn red when predicted burn exceeds usable tank capacity (156.4 L for the Steed). This comparison uses full usable tanks and the unrounded estimate. Intermediate airports are overflights and do not reset the cumulative burn.
 
 These are modeled simulator estimates pending flight-test calibration. They exclude wind, taxi, takeoff roll, reserves, loading limits and runway performance.
 
@@ -96,7 +98,7 @@ The [catalog](../site/map/performance/catalog.json) describes each aircraft, equ
 
 Each table holds phase columns for TAS, RPM, throttle and mixture percentages, L/game hour and vertical ft/min. Columns are constants, altitude-only arrays or altitude-major grids with weight varying fastest. The solver balances engine and propeller torque, approximates wing lift and drag, and solves for cruise speed, climb excess power or descent throttle. Incidence and tail drag are approximations. It omits full trim dynamics, prop wash and transient changes.
 
-Samples include 0–18,000 ft in 1,000 ft steps plus mixture transitions, and 500–816 cargo-screen lb in 20 lb steps plus the upper endpoint. The generator checks interpolation at every cell center against a separate direct solve. Commit the catalog and referenced JSON files together. The site versions the catalog by digest and downloads the selected table on demand. The browser interpolates across altitude and weight and integrates climb and descent in slices no larger than 100 ft. It apportions slices to legs before rounding any totals.
+Samples include 0–18,000 ft in 1,000 ft steps plus mixture transitions and 17,500 ft, and 500–816 cargo-screen lb in 20 lb steps plus the upper endpoint. For each cruise RPM the generator solves for level speed, then finds the throttle required to sustain that RPM and calculates fuel flow. It checks interpolation at every cell center against a separate direct solve. Commit the catalog and referenced JSON files together. The site versions the catalog by digest and downloads the selected table on demand. The browser interpolates across altitude and weight and integrates climb and descent in slices no larger than 100 ft. It apportions slices to legs before rounding any totals.
 
 ## Build a local copy
 

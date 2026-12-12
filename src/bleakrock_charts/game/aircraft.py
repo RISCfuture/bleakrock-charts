@@ -20,6 +20,7 @@ class Airframe:
     wheels: dict
     wings: dict
     options: list
+    usable_fuel_litres: float
 
 
 def _components(scene, prefab, *fields):
@@ -76,6 +77,11 @@ def extract_airframe(data, spec):
     wing_curves = by_object("CLDelta", "CDDelta")
     wheel_drag = by_object("WheelFrontalArea", "LocalParasiticDrag")
     (body,) = components("DragCoefficient", "FrontalArea")
+    tanks = list(components("capacityLitres", "maxUsableLitres"))
+    if not tanks or any(
+        not 0 < t["maxUsableLitres"] <= t["capacityLitres"] for t in tanks
+    ):
+        raise ValueError("Invalid aircraft fuel capacity")
     (wing,) = [
         w
         for w in components("Aerofoil", "WingArea")
@@ -148,4 +154,5 @@ def extract_airframe(data, spec):
         wheels,
         wings,
         [*selects.values(), *switches],
+        sum(t["maxUsableLitres"] for t in tanks),
     )

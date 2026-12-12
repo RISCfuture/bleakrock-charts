@@ -95,6 +95,7 @@ def generate_aircraft(spec, frame, files):
         id=spec.id,
         name=spec.label,
         build=spec.build,
+        usableFuelLitres=frame.usable_fuel_litres,
         options=frame.options,
         profiles=[asdict(c) for c in spec.cruise],
         altitudes=a.tolist(),

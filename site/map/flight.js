@@ -41,14 +41,7 @@ class FlightPanel {
       this.edit({equipment});
     };
     $("power-options").onchange = event => this.edit({power: event.target.value});
-    $("power-help").onclick = () => {
-      $("power-profiles").replaceChildren(...this.aircraft.profiles.flatMap(profile => {
-        const title = element("dt", profile.label);
-        title.append(element("span", Math.round(profile.throttle * 100) + "% throttle"));
-        return [title, element("dd", profile.description)];
-      }));
-      $("power-dialog").showModal();
-    };
+    $("power-help").onclick = () => $("power-dialog").showModal();
     $("flight-altitude").oninput = () => this.edit();
     $("flight-altitude").onblur = () => {
       if (!this.invalid) $("flight-altitude").value = intFormat.format(this.settings.altitude);
@@ -102,6 +95,16 @@ class FlightPanel {
     const weight = this.settings.weight * ($("weight-unit").value === "kg" ? .45359236 : 1);
     this.shownWeight = String(Number(weight.toFixed(1)));
     $("flight-weight").value = this.shownWeight;
+  }
+
+  renderTargets(model) {
+    const {altitude, weight} = this.settings;
+    $("power-profiles").replaceChildren(...this.aircraft.profiles.flatMap(profile => {
+      const {rpm, lph} = model.sample(profile.id, altitude, weight);
+      const title = element("dt", profile.label);
+      title.append(element("span", intFormat.format(Math.round(rpm)) + " RPM · " + lph.toFixed(1) + " L/h"));
+      return [title, element("dd", profile.description)];
+    }));
   }
 
   renderEquipment(equipment) {
@@ -195,6 +198,7 @@ class FlightPanel {
         this.loading = null;
         try {
           results = model.calculate(plan.result?.legs || [], this.settings);
+          if (plan.tab === "flight") this.renderTargets(model);
           message = results.warning;
         } catch {
           message = "Flight is outside the available performance data.";
@@ -207,6 +211,7 @@ class FlightPanel {
     $("retry-flight").hidden = Boolean(this.catalog && !this.error);
     $("copy-plan").disabled = plan.tab === "flight" && (!this.catalog || Boolean(this.invalid));
     $("flight-message").textContent = message || "";
+    $("power-help").disabled = !results.cruise;
     $("cruise-card").hidden = !results.cruise;
     if (results.cruise) {
       const {kt, lph} = results.cruise;

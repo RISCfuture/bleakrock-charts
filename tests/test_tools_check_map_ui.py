@@ -185,7 +185,7 @@ def test_table_fetch_failures_and_switching_aircraft(fixture_site):
         page.locator("#configure").click()
         page.get_by_label("Example switch").check()
         page.get_by_role("button", name="Apply").click()
-        expect(page.locator("#cruise-kt")).to_have_text("85 kt")
+        expect(page.locator("#cruise-kt")).to_have_text("84 kt")
         page.route("**/performance/catalog.json*", lambda req: req.fulfill(status=503))
         page.reload()
         expect(page.locator("#flight-message")).to_contain_text("unavailable")
