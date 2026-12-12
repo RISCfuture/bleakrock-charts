@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-features="features.json?v=__FEATURES_DIGEST__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="__BASE__vendor/leaflet.css">
   <link rel="stylesheet" href="__BASE__style.css">
   <script defer src="__BASE__vendor/leaflet.js"></script>
+  <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
@@ -21,6 +22,8 @@
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
   </svg>
   <header class="masthead">
@@ -30,13 +33,59 @@
     </a>
   </header>
   <main aria-label="Interactive chart">
-    <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports and navaids.</p>
+    <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports and navaids. Use FPL to plan a route.</p>
     <div class="chart-tools" aria-label="Chart controls">
       <div class="layer-switch surface" role="group" aria-label="Chart layer">
         <button type="button" data-chart="vfr" aria-pressed="true" disabled>VFR sectional</button>
         <button type="button" data-chart="ifr" aria-pressed="false" disabled>IFR enroute</button>
       </div>
       <button class="icon-button surface" type="button" id="find" aria-label="Find an airport or navaid" title="Find an airport or navaid" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+    </div>
+    <div class="fpl-tools">
+      <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL</button>
+      <section id="fpl-panel" class="fpl-panel surface" aria-label="Flight plan" hidden>
+        <div class="fpl-head">
+          <div class="fpl-tabs" id="fpl-tabs" role="tablist" aria-label="Flight plan views">
+            <button type="button" role="tab" id="tab-route" aria-controls="fpl-route" aria-selected="true">Route</button>
+            <button type="button" role="tab" id="tab-navlog" aria-controls="fpl-navlog" aria-selected="false" tabindex="-1">Navlog</button>
+          </div>
+          <button type="button" class="text-link copy-link" id="copy-plan"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
+          <button class="icon-button" type="button" id="fpl-close" aria-label="Close flight plan"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="fpl-body" role="tabpanel" id="fpl-route" aria-labelledby="tab-route">
+          <form id="route-form">
+            <label for="route-text">Route</label>
+            <textarea id="route-text" rows="3" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="APT:MTN V11 VOR:BS V15 APT:ESL" aria-describedby="route-help"></textarea>
+            <div class="route-buttons">
+              <button type="submit" class="action">Update route</button>
+              <button type="button" class="text-link" id="route-reverse"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>Reverse</button>
+              <button type="button" class="text-link" id="route-clear">Clear</button>
+            </div>
+          </form>
+          <ul id="route-warnings" class="route-warnings" role="status"></ul>
+          <details class="route-help" id="route-help">
+            <summary>Route syntax</summary>
+            <ul>
+              <li>Separate fixes and airways with spaces. Fixes with no airway between them are flown direct.</li>
+              <li>Airports, VORs and NDBs that share an identifier take a type: <code>APT:MTN</code>, <code>VOR:MTN</code>, <code>NDB:MTN</code>. A bare <code>MTN</code> is read as the airport at either end of the route and as the airway's station type next to an airway.</li>
+              <li>Intersections by name: <code>TAVRI</code>. Airways between two of their fixes: <code>BS V13 OKN</code>.</li>
+              <li>Points: grid position as printed on the plates, <code>N2.41W11.07</code> (kilometres), or a VOR radial and distance, <code>OKN163027</code> (OKN R-163, 27 NM).</li>
+            </ul>
+          </details>
+        </div>
+        <div class="fpl-body" role="tabpanel" id="fpl-navlog" aria-labelledby="tab-navlog" hidden>
+          <ul id="navlog-warnings" class="route-warnings" role="status"></ul>
+          <p id="navlog-empty" class="navlog-empty">Enter a route or use Add to route on the chart.</p>
+          <div class="navlog-scroll">
+            <table id="navlog" class="navlog">
+              <caption class="sr-only">Navigation log</caption>
+              <thead><tr><th scope="col"><span class="sr-only">Move</span></th><th scope="col">Fix<small>Via</small></th><th scope="col" title="Grid course">Crs</th><th scope="col">NM<small>Total</small></th><th scope="col" title="MEA on airways, OROCA direct">Min alt</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <dl class="navlog-total"><dt>Total distance</dt><dd id="navlog-total">0.0 NM</dd></dl>
+        </div>
+      </section>
     </div>
     <div id="map" aria-label="Bleakrock chart map" aria-describedby="chart-help"></div>
     <div class="zoom-tools surface" role="group" aria-label="Map view">

@@ -80,6 +80,7 @@ def run(args):
     kinds = ["vfr", "ifr"] if args.chart == "both" else [args.chart]
     with tempfile.TemporaryDirectory(prefix=".chart-build-", dir=out) as tmp:
         tmp = Path(tmp)
+        published = {}
         for kind in kinds:
             file = tmp / (
                 stem + ("VFR-Sectional" if kind == "vfr" else "IFR-Enroute") + ".pdf"
@@ -95,6 +96,7 @@ def run(args):
                 not args.source_only,
                 args.dpi,
                 maxima=maxima,
+                published=published,
             )
             if kind == "vfr":
                 with (tmp / (stem + "geographic-names.csv")).open(
@@ -120,6 +122,8 @@ def run(args):
             stamp_register(register, edition)
             features = design_features(design[0], design[1], design[3])
             features["game_build"] = data["build"]
+            # The atlas navlog reports the highest OROCA along direct legs.
+            features["oroca"] = published.get("oroca", [])
             features["edition"] = edition.as_json()
             features["vor_stations"] = [
                 dict(

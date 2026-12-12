@@ -72,9 +72,11 @@ def write_frontend(output, repository, index):
         SITE, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.html")
     )
     page = (SITE / "index.html").read_text(encoding="utf-8")
+    feature_digest = hashlib.sha256((output / "features.json").read_bytes()).hexdigest()
+    page = page.replace("__FEATURES_DIGEST__", feature_digest[:12])
     # Pages caches files independently. Bind each HTML build to its own UI
     # assets even when the chart edition stays the same between deploys.
-    for name in ("style.css", "routes.js", "app.js"):
+    for name in ("style.css", "navdata.js", "routes.js", "app.js"):
         digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:12]
         page = page.replace(f"__BASE__{name}", f"__BASE__{name}?v={digest}")
     page = page.replace("__REPOSITORY_URL__", f"https://github.com/{repository}")

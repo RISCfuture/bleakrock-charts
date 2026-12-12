@@ -4,7 +4,7 @@ Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute 
 
 **[Download the latest pilot chart pack](https://github.com/RISCfuture/bleakrock-charts/releases/latest/download/Bleakrock-Pilot-Chart-Pack.zip)** · [Open the interactive chart map](https://riscfuture.github.io/bleakrock-charts/) · [Browse editions](https://github.com/RISCfuture/bleakrock-charts/releases)
 
-Switch between VFR and IFR at the same position on the map. Select any of the 33 airports to see runway information and available plates. Fourteen airports also have operational remarks. Select a radio aid for its tuning information.
+Switch between VFR and IFR at the same position on the map. Select any of the 33 airports to see runway information and available plates. Fourteen airports also have operational remarks. Select a radio aid for its tuning information. Use **FPL** to enter a route over airways, navaids, intersections and chart points, read its navlog with grid courses, distances and MEA or OROCA, and see it drawn on the chart. See [Plan a flight](docs/site.md#plan-a-flight) for the route syntax.
 
 Use **Copy link** to share an airport, navaid or plate, or **Copy map view** to share the current center and zoom. Try [Morton](https://riscfuture.github.io/bleakrock-charts/airport/mtn/), its [VOR/DME on IFR](https://riscfuture.github.io/bleakrock-charts/vor/mtn/?chart=ifr) or [plate 23-1](https://riscfuture.github.io/bleakrock-charts/plate/23-1/). See the [link guide](docs/site.md#sharing-links) for direct PDFs and other addresses.
 

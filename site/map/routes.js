@@ -4,9 +4,10 @@
 const atlasRoot = new URL(".", document.currentScript.src).href;
 
 class AtlasRoutes {
-  constructor(entries, worldBounds, atlas) {
+  constructor(entries, worldBounds, atlas, nav) {
     this.bounds = worldBounds;
     this.atlas = atlas;
+    this.nav = nav;
     this.locations = new Map();
     this.plates = new Map();
     for (const entry of entries) {
@@ -22,11 +23,22 @@ class AtlasRoutes {
         this.plates.set(plate.index.toLowerCase(), {entry, facility: airport, plate});
       }
     }
+    for (const fix of nav.fixes) this.locations.set("fix/" + fix.ident.toLowerCase(), {fix});
   }
 
   facilityPath(facility) {
+    if (facility.kind === "FIX") return "fix/" + facility.ident.toLowerCase();
+    if (facility.kind === "PT") return "point";
     const type = !facility.type ? "airport" : facility.type === "NDB" ? "ndb" : "vor";
     return type + "/" + facility.ident.toLowerCase();
+  }
+
+  // The route rides along on every map address. Colons stay readable: ?route=APT:MTN+V11+APT:OKN
+  withPlan(url, plan, tab) {
+    if (plan) url.searchParams.set("route", plan);
+    if (plan && tab) url.searchParams.set("fpl", tab);
+    url.search = url.search.replace(/%3A/gi, ":");
+    return url;
   }
 
   plateURL(plate, chart) {
@@ -41,6 +53,10 @@ class AtlasRoutes {
     if (!facility) return new URL(chart + "/", atlasRoot);
     const url = new URL(this.facilityPath(facility) + "/", atlasRoot);
     if (chart === "ifr") url.searchParams.set("chart", "ifr");
+    if (facility.kind === "PT") {
+      url.searchParams.set("x", Math.round(facility.x));
+      url.searchParams.set("z", Math.round(facility.z));
+    }
     return url;
   }
 
@@ -74,6 +90,13 @@ class AtlasRoutes {
     const params = url.searchParams;
     const chart = path === "ifr" || params.get("chart")?.toLowerCase() === "ifr" ? "ifr" : "vfr";
     let target = path.startsWith("plate/") ? this.plates.get(path.slice(6)) : this.locations.get(path);
+    const plan = {route: params.get("route") || "", tab: params.get("fpl")?.toLowerCase()};
+    if (path === "point") {
+      const x = Number(params.get("x")), z = Number(params.get("z"));
+      if (params.get("x")?.trim() && params.get("z")?.trim() && this.nav.inside(x, z)) {
+        target = {point: this.nav.pointAt(x, z)};
+      }
+    }
     if (!path || path === "ifr" || path === "vfr") {
       const airport = params.get("airport")?.toLowerCase();
       const plate = this.plates.get(params.get("plate")?.toLowerCase());
@@ -84,6 +107,6 @@ class AtlasRoutes {
         if (ident) target = this.locations.get(type + "/" + ident) || target;
       }
     }
-    return {chart, ...target, view: target ? null : this.readView(params)};
+    return {chart, ...target, plan, view: target ? null : this.readView(params)};
   }
 }

@@ -123,7 +123,72 @@ dialog::backdrop { background: #0b23376b; }
 .plate-paper { overflow: auto; background: #e9edef; flex: 1; padding: clamp(.3rem, 1.5vw, 1rem); border-top: 1px solid var(--faint); }
 .plate-paper img { display: block; width: 100%; max-width: 800px; height: auto; margin: auto; box-shadow: 0 1px 5px #10254635; }
 .plate-paper p:not(:empty) { padding: .7rem; text-align: center; }
+.fpl-tools { position: absolute; z-index: 2; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; max-height: calc(100% - 32px); pointer-events: none; }
+.fpl-tools > * { pointer-events: auto; }
+.fpl-button { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .95rem; font-weight: 720; letter-spacing: .04em; }
+.fpl-button[aria-expanded=true] { background: var(--ink); color: white; border-color: var(--ink); }
+.fpl-button:hover:enabled:not([aria-expanded=true]) { background: var(--pale); }
+.fpl-panel { width: min(400px, calc(100vw - 32px)); min-height: 0; display: flex; flex-direction: column; font-size: .91rem; }
+.fpl-head { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .7rem; border-bottom: 1px solid var(--faint); }
+.fpl-head .copy-link { margin-left: auto; }
+.fpl-head .icon-button { width: 34px; min-height: 34px; }
+.fpl-head .icon-button .icon { width: 18px; height: 18px; }
+.fpl-tabs { display: flex; gap: 2px; }
+.fpl-tabs button { padding: .38rem .75rem; border-radius: 4px; font-weight: 650; }
+.fpl-tabs button[aria-selected=true] { background: var(--ink); color: white; }
+.fpl-tabs button:hover:not([aria-selected=true]) { background: var(--pale); }
+.fpl-body { padding: .75rem .9rem .85rem; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+#route-form label { display: block; font-weight: 680; margin-bottom: .3rem; }
+#route-text { display: block; width: 100%; resize: vertical; min-height: 4.2em; font: 600 .95rem/1.45 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .02em; text-transform: uppercase; padding: .45rem .55rem; }
+.route-buttons { display: flex; align-items: center; gap: 1rem; margin-top: .2rem; }
+.route-buttons .text-link .icon { width: 1em; height: 1em; }
+.route-warnings { margin: .6rem 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.route-warnings:empty { display: none; }
+#navlog-warnings { margin: 0 0 .6rem; }
+.route-warnings li { padding: .4rem .55rem; margin-top: .3rem; background: #fff4e0; border-left: 3px solid #b86a00; border-radius: 3px; color: #5a3500; font-size: .84rem; }
+.route-help { margin-top: .7rem; border-top: 1px solid var(--faint); padding-top: .45rem; color: var(--body); font-size: .84rem; }
+.route-help summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.route-help ul { margin: .4rem 0 0; padding-left: 1.05rem; }
+.route-help li + li { margin-top: .25rem; }
+code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background: var(--pale); padding: 0 .2em; border-radius: 2px; }
+.navlog-scroll { overflow-x: auto; }
+.navlog { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.navlog th, .navlog td { padding: .3rem .3rem; text-align: right; white-space: nowrap; vertical-align: middle; }
+.navlog thead th { font-size: .74rem; color: var(--body); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; vertical-align: bottom; border-bottom: 1px solid var(--rule); }
+.navlog thead th:nth-child(2) { text-align: left; }
+.navlog small { display: block; font-size: .66rem; color: var(--body); text-transform: uppercase; letter-spacing: .04em; line-height: 1.15; font-weight: 520; }
+.navlog-fix-row th, .navlog-fix-row td { border-top: 1px solid var(--faint); }
+.navlog-fix { text-align: left !important; }
+.navlog-fix small { display: inline; margin-left: .45rem; }
+.navlog-fix .fix-link { font: 700 .9rem/1.2 ui-monospace, "SF Mono", Consolas, monospace; color: var(--link); text-decoration: underline; text-underline-offset: .15em; padding: 0; text-align: left; }
+.navlog-limit { margin-left: .5rem; padding: .05rem .35rem; border: 1px solid var(--rule); border-radius: 3px; font-size: .7rem; font-weight: 650; color: var(--body); }
+.navlog-leg td { background: #f5f8f9; font-size: .82rem; color: var(--body); padding-block: .22rem; }
+.navlog-leg .navlog-via { text-align: left; padding-left: 1.1rem; font-weight: 650; color: var(--ink); position: relative; }
+.navlog-leg .navlog-via::before { content: ""; position: absolute; left: .45rem; top: 0; bottom: 0; border-left: 2px solid #c4128c55; }
+.navlog-grip, .navlog-remove { width: 30px; padding: 0 !important; }
+.navlog .grip, .navlog .navlog-remove .icon-button { display: inline-grid; place-items: center; width: 28px; min-height: 30px; color: var(--body); border-radius: 4px; }
+.navlog .grip { cursor: grab; touch-action: none; }
+.navlog .grip:hover, .navlog .navlog-remove .icon-button:hover { background: var(--pale); color: var(--ink); }
+.navlog .icon { width: 16px; height: 16px; }
+.navlog .grip .icon { fill: currentColor; stroke: none; }
+.navlog-fix-row.dragging { opacity: .45; }
+.navlog-fix-row.drop-above th, .navlog-fix-row.drop-above td { box-shadow: inset 0 3px 0 #c4128c; }
+.navlog-fix-row.drop-below th, .navlog-fix-row.drop-below td { box-shadow: inset 0 -3px 0 #c4128c; }
+.navlog-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: .7rem; padding: .55rem .65rem; background: var(--pale); border-radius: 4px; }
+.navlog-total dt { font-weight: 650; }
+.navlog-total dd { font-weight: 760; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.navlog-empty { display: block; color: var(--body); margin-top: .55rem; font-size: .8rem; }
+.route-action { flex: none; margin-top: .55rem; padding-top: .5rem; border-top: 1px solid var(--faint); }
+.route-action .action { margin-top: 0; padding: .22rem .6rem; font-size: .78rem; font-weight: 620; border-radius: 3px; }
+.route-handle { width: 20px; height: 20px; border-radius: 50%; background: #c4128c; border: 3px solid white; box-shadow: 0 1px 4px #0005; cursor: grab; }
+.route-handle:active { cursor: grabbing; }
+.point-syntax { border-top: 1px solid var(--faint); padding-top: .45rem; }
+.point-syntax dd { font: 650 .84rem/1.3 ui-monospace, "SF Mono", Consolas, monospace; }
+.leaflet-overlay-pane .route-line, .leaflet-overlay-pane .route-casing { pointer-events: none; }
 @media (max-width: 620px) {
+  .fpl-tools { top: 10px; right: 10px; max-height: calc(100% - 20px); }
+  .fpl-button { min-height: 42px; padding: 0 .7rem; }
+  .fpl-panel { width: calc(100vw - 20px); }
   .masthead { min-height: 51px; }
   .brand-mark { width: 26px; height: 26px; }
   h1 { gap: .44rem; }
@@ -145,6 +210,7 @@ dialog::backdrop { background: #0b23376b; }
   .feature { --limit: calc(100dvh - 190px); }
 }
 @media (max-width: 360px) {
+  .layer-switch button { padding-inline: .28rem; font-size: .81rem; }
   .feature { padding-inline: .65rem; }
   .feature-head { gap: .25rem; }
   .feature-head h2 { font-size: 1.03rem; }
@@ -157,5 +223,6 @@ dialog::backdrop { background: #0b23376b; }
   .facility-options { margin: .4rem 0; }
   .masthead { min-height: 45px; }
   .chart-tools { top: 6px; left: 6px; }
+  .fpl-tools { top: 6px; right: 6px; }
   .zoom-tools { right: 6px; bottom: 6px; }
 }

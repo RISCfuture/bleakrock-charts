@@ -192,3 +192,144 @@ def test_feature_index_takes_the_effective_date_from_both_generators():
             map_features.source_edition("v1.4.0", "27120041", airspace, other)
     with pytest.raises(ValueError, match="one chart edition"):
         map_features.source_edition("v1.4.1", "27120041", airspace, procedures)
+
+
+def test_release_index_publishes_the_airway_network_for_the_planner():
+    index = map_features.read_json(map_features.DEFAULT_OUTPUT)
+    idents = {
+        f["ident"] for g in index["groups"] for f in [g["airport"], *g["navaids"]] if f
+    }
+    fixes = {f["ident"]: f for f in index["fixes"]}
+    assert set(fixes) == {"TAVRI", "NORVA", "LUMIR", "KELVO"}
+    for fix in fixes.values():
+        assert 0 <= fix["x"] <= 1 and 0 <= fix["y"] <= 1
+        assert [r["ident"] in idents for r in fix["radials"]] == [True, True]
+    assert {a["id"] for a in index["airways"]} == {
+        "V11",
+        "V12",
+        "V13",
+        "V15",
+        "V16",
+        "V17",
+        "A7",
+        "B9",
+        "G16",
+        "R18",
+    }
+    for airway in index["airways"]:
+        assert len(airway["legs"]) == len(airway["fixes"]) - 1
+        assert set(airway["fixes"]) <= idents | set(fixes)
+        assert all(1000 < leg["mea_ft"] < 18000 for leg in airway["legs"])
+    for turn in index["unavailable_turns"]:
+        assert turn["via"] != turn["onto"]
+    limits = {(t["at"], t["from"], t["to"]): t for t in index["crossing_limits"]}
+    assert limits[("TAVRI", "BS", "OKN")]["mca_ft"] == 9100
+    assert all(t["mca_ft"] or t["mta_ft"] for t in limits.values())
+    cells = index["oroca"]
+    assert len(cells) == 48
+    for cell in cells:
+        x0, y0, x1, y1 = cell["bounds"]
+        assert x0 < x1 and y0 < y1 and cell["ft"] % 100 == 0
+
+
+def test_navigation_export_follows_the_generator_airspace():
+    projection = Map((0, 0, 20000, 10000), 250000)
+    groups = [
+        {"airport": {"name": "Alpha", "ident": "AA"}, "navaids": []},
+        {"airport": {"name": "Bravo", "ident": "BB"}, "navaids": []},
+    ]
+    fix = {
+        "name": "FIXXA",
+        "ident": "FIXXA",
+        "x": 5000.0,
+        "z": 5000.0,
+        "intersection": True,
+        "makeups": [
+            {"ident": "AA", "radial": 45, "nm": 3.8142},
+            {"ident": "BB", "radial": 270, "nm": 8.1},
+        ],
+    }
+    turn = {
+        "from": "Alpha",
+        "from_route": "V1",
+        "at": "FIXXA",
+        "to_route": "V2",
+        "to": "Bravo",
+        "available_below_18000": False,
+    }
+    airspace = {
+        "routes": [
+            {
+                "id": "V1",
+                "route_title": "One",
+                "family": "VOR",
+                "from_ident": "AA",
+                "to_ident": "FIXXA",
+                "mea_ft": 9000,
+                "moca_ft": 8000,
+                # The first leg references an intersection defined on a later leg.
+                "fixes": [],
+                "turns": [
+                    turn,
+                    turn
+                    | {"to_route": "V1", "available_below_18000": True, "mta_ft": None},
+                ],
+                "mca_evaluations": [{"mca_ft": None}, {"mca_ft": 9900}],
+            },
+            {
+                "id": "V1",
+                "route_title": "One",
+                "family": "VOR",
+                "from_ident": "FIXXA",
+                "to_ident": "BB",
+                "mea_ft": 9500,
+                "moca_ft": 8000,
+                "fixes": [fix],
+                "turns": [],
+            },
+        ],
+        "oroca": [{"bounds_m": [0, 0, 10000, 10000], "ft": 12300}],
+    }
+    result = map_features.navigation(airspace, groups, projection)
+    assert result["airways"] == [
+        {
+            "id": "V1",
+            "title": "One",
+            "family": "VOR",
+            "fixes": ["AA", "FIXXA", "BB"],
+            "legs": [
+                {"mea_ft": 9000, "moca_ft": 8000},
+                {"mea_ft": 9500, "moca_ft": 8000},
+            ],
+        }
+    ]
+    assert result["fixes"] == [
+        {
+            "name": "FIXXA",
+            "ident": "FIXXA",
+            "x": 0.25,
+            "y": 0.5,
+            "radials": [
+                {"ident": "AA", "radial": 45, "nm": 3.8},
+                {"ident": "BB", "radial": 270, "nm": 8.1},
+            ],
+        }
+    ]
+    assert result["unavailable_turns"] == [
+        {"at": "FIXXA", "from": "AA", "via": "V1", "to": "BB", "onto": "V2"}
+    ]
+    assert result["crossing_limits"] == [
+        {
+            "at": "FIXXA",
+            "from": "AA",
+            "via": "V1",
+            "to": "BB",
+            "onto": "V1",
+            "mca_ft": 9900,
+            "mta_ft": None,
+        }
+    ]
+    assert result["oroca"] == [{"bounds": [0.0, 0.0, 0.5, 1.0], "ft": 12300}]
+    airspace["routes"][1]["from_ident"] = "BB"
+    with pytest.raises(ValueError, match="not contiguous"):
+        map_features.navigation(airspace, groups, projection)

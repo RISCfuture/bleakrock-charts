@@ -42,6 +42,8 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
             digest = hashlib.sha256((out / path.path).read_bytes()).hexdigest()
             assert path.query == f"v={digest[:12]}"
     assert json.loads((out / "features.json").read_text(encoding="utf-8")) == index
+    digest = hashlib.sha256((out / "features.json").read_bytes()).hexdigest()
+    assert f'data-features="features.json?v={digest[:12]}"' in markup
     assert (out / ".nojekyll").is_file()
     for name, query in build_site.OLD_LINKS.items():
         redirect = (out / name).read_text(encoding="utf-8")
@@ -67,7 +69,8 @@ def test_edition_check_rejects_chart_drift(tmp_path):
 def test_every_destination_and_alias_has_share_metadata(tmp_path):
     index = build_site.read_index()
     routes = build_site.write_frontend(tmp_path, "Example/my-charts", index)
-    assert len(routes) == 87
+    # 87 chart destinations, 4 intersections and the map-point address.
+    assert len(routes) == 92
     assert len({r.image for r in routes}) == len(routes)
     for route in routes:
         for path in (route.path, *route.aliases):
@@ -96,6 +99,9 @@ def test_every_destination_and_alias_has_share_metadata(tmp_path):
         "vor/morton",
         "ndb/mtn",
         "plate/20-9A",
+        "fix/tavri",
+        "fix/TAVRI",
+        "point",
     ):
         assert (tmp_path / path / "index.html").exists()
     missing = (tmp_path / "404.html").read_text(encoding="utf-8")

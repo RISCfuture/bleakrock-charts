@@ -33,6 +33,140 @@ def click_on_chart(page, assets, layer, x, y):
     )
 
 
+def check_planner(page, base_url, features, assets):
+    """Enter, normalize and share a route; add an intersection and a chart point."""
+    airway = next(
+        a
+        for a in features["airways"]
+        if any(f in {x["ident"] for x in features["fixes"]} for f in a["fixes"])
+    )
+    start, end = airway["fixes"][0], airway["fixes"][-1]
+    fix = next(f for f in features["fixes"] if f["ident"] in airway["fixes"])
+    page.goto(base_url + "ifr/")
+    page.get_by_role("button", name="Flight plan").click()
+    text = page.locator("#route-text")
+    text.fill(f"{start.lower()} dct {airway['id'].lower()} {end.lower()} zzzzz")
+    text.press("Enter")
+    normalized = f"APT:{start} {airway['id']} APT:{end}"
+    expect(text).to_have_value(normalized)
+    warnings = page.locator("#route-warnings li")
+    expect(warnings).to_have_count(2)
+    expect(warnings.nth(1)).to_contain_text("ZZZZZ")
+    text.fill(normalized + " zzzzz")
+    page.get_by_role("button", name="Update route").click()
+    expect(warnings).to_have_count(1)
+    expect(warnings).to_contain_text("ZZZZZ")
+    query = normalized.replace(" ", "+")
+    expect(page).to_have_url(base_url + f"ifr/?route={query}&fpl=route")
+    page.get_by_role("tab", name="Navlog").click()
+    expect(page.locator("#navlog-warnings")).to_contain_text("ZZZZZ")
+    rows = page.locator("#navlog .navlog-fix-row")
+    expect(rows).to_have_count(len(airway["fixes"]))
+    legs = page.locator("#navlog .navlog-leg")
+    for i, leg in enumerate(airway["legs"]):
+        expect(legs.nth(i).locator("td").nth(4)).to_have_text(f"{leg['mea_ft']:,}MEA")
+    total = page.evaluate("plan.result.legs.at(-1).total")
+    expect(page.locator("#navlog-total")).to_have_text(f"{total:.1f} NM")
+    page.get_by_role("button", name="Copy link").first.click()
+    copied = page.evaluate("window.copied")
+    assert copied == base_url + f"ifr/?route={query}&fpl=navlog", copied
+    page.goto(copied)
+    expect(rows).to_have_count(len(airway["fixes"]))
+    expect(page.locator(".route-line")).to_have_count(1)
+
+    # Drag a dot off the first leg: dismissing its card restores the route,
+    # and Insert in route places the point between that leg's fixes.
+    def drag_first_leg():
+        middle = page.evaluate("""() => {
+          const fixes = plan.result.waypoints.map(w => coordinate(w.point.u, w.point.v));
+          map.fitBounds(L.latLngBounds(fixes), {padding: [120, 120], animate: false});
+          const [a, b] = plan.result.waypoints.map(w => map.latLngToContainerPoint(coordinate(w.point.u, w.point.v)));
+          const r = document.getElementById("map").getBoundingClientRect();
+          return [r.left + (a.x + b.x) / 2, r.top + (a.y + b.y) / 2];
+        }""")
+        page.mouse.move(middle[0] + 2, middle[1] + 2)
+        dot = page.locator(".route-handle")
+        expect(dot).to_be_visible()
+        box = dot.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] - 60, box["y"] + 60, steps=8)
+        page.mouse.up()
+        expect(page.locator(".leaflet-popup .add-route")).to_have_text(
+            "Insert in route"
+        )
+
+    page.get_by_role("button", name="Close flight plan").click()
+    drag_first_leg()
+    page.get_by_role("button", name="Close details").click()
+    expect(page.locator(".leaflet-popup")).to_have_count(0)
+    assert page.evaluate("plan.text") == normalized
+    expect(page.locator(".route-fix.pending")).to_have_count(0)
+    drag_first_leg()
+    page.locator(".leaflet-popup .add-route").click()
+    inserted = page.evaluate("plan.text").split(" ")
+    assert inserted[0] == f"APT:{start}" and len(inserted) > 3, inserted
+    expect(page.locator(".leaflet-popup")).to_have_count(0)
+    page.get_by_role("button", name="Flight plan").click()
+    page.get_by_role("tab", name="Navlog").click()
+    page.get_by_role("button", name=f"Remove {inserted[1]} from route").click()
+    assert page.evaluate("plan.text") == normalized
+    page.get_by_role("button", name=f"Move APT:{start} (arrow keys)").press("ArrowDown")
+    assert page.evaluate("plan.text").split(" ")[1] == f"APT:{start}"
+    page.locator("#tab-route").click()
+    page.locator("#route-text").fill(normalized)
+    page.locator("#route-text").press("Enter")
+    page.get_by_role("button", name="Close flight plan").click()
+
+    # Intersections are clickable on the chart and can be appended to the route.
+    page.evaluate(
+        "([x, y]) => map.setView(coordinate(x, y), map.getZoom(), {animate: false})",
+        [fix["x"], fix["y"]],
+    )
+    click_on_chart(page, assets, "ifr", fix["x"], fix["y"])
+    panel = page.locator(".leaflet-popup")
+    expect(panel.locator("h2")).to_contain_text(fix["name"])
+    for radial in fix["radials"]:
+        expect(
+            panel.get_by_text(f"{radial['ident']} R-{radial['radial']:03d}")
+        ).to_be_visible()
+    expect(page).to_have_url(
+        base_url + f"fix/{fix['ident'].lower()}/?chart=ifr&route={query}"
+    )
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == f"{normalized} {fix['ident']}"
+    panel.get_by_role("button", name="Close details").click()
+
+    # An empty chart area describes its grid position and can be added too.
+    page.goto(base_url + "point/?x=-10000&z=20000")
+    expect(panel.locator("h2")).to_have_text("Map point")
+    expect(panel.get_by_text("N20.00 W10.00", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == "N20.00W10.00"
+    parsed = page.evaluate(
+        """[
+          nav.parse("OKN163027").waypoints.length,
+          nav.parse("APT:MTN DCT VOR:MTN").text,
+          nav.parse("MORTON V11 OAKDEN").text,
+        ]"""
+    )
+    assert parsed == [1, "APT:MTN VOR:MTN", "APT:MTN V11 APT:OKN"], parsed
+
+    # The same two airways at Beggs have different restrictions by direction.
+    page.goto(base_url + "ifr/?route=ESL+V15+BS+V17+SPK&fpl=navlog")
+    warning = page.locator("#navlog-warnings")
+    expect(warning).to_contain_text("turn at BS from V15 onto V17")
+    page.locator("#tab-route").click()
+    page.locator("#route-reverse").click()
+    page.locator("#tab-navlog").click()
+    expect(warning).to_be_empty()
+    expect(rows.filter(has_text="BS")).to_contain_text("MTA 12,700")
+    page.goto(base_url + "ifr/?route=BS+V13+OKN&fpl=navlog")
+    expect(rows.filter(has_text="TAVRI")).to_contain_text("MCA 9,100")
+    page.goto(base_url + "vfr/?route=MTN+SPK&fpl=navlog")
+    expect(legs.locator("td").nth(4)).to_have_text("25,100OROCA")
+
+
 def check(base_url, browser_channel):
     base_url = base_url.rstrip("/") + "/"
     with sync_playwright() as playwright:
@@ -188,6 +322,9 @@ def check(base_url, browser_channel):
         dialog.get_by_role("button", name="Close plate").click()
         expect(dialog).not_to_be_visible()
         expect(page).to_have_url(base_url + f"airport/{code}/?chart=ifr")
+        check_planner(page, base_url, features, assets)
+        page.goto(base_url + "airport/" + code + "/?chart=ifr")
+        page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()
         view = page.evaluate("window.copied")
         assert view.startswith(base_url + "ifr/?x=")
@@ -215,4 +352,4 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     check(args.url, args.browser_channel)
-    print("Verified chart switching and terminal plate links.")
+    print("Verified chart switching, terminal plate links and flight planning.")

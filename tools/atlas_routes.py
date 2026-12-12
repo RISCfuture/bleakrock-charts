@@ -69,7 +69,25 @@ def destinations(index):
         Destination(
             "ifr", "IFR", "Low enroute", "Airways, radio aids and minimum altitudes"
         ),
+        Destination(
+            "point", "Map point", "Chart position", "Grid position and nearby navaids"
+        ),
     ]
+    for fix in index.get("fixes", []):
+        ident = fix["ident"]
+        radials = " / ".join(
+            f"{r['ident']} R-{r['radial']:03d}" for r in fix["radials"]
+        )
+        routes.append(
+            Destination(
+                "fix/" + ident.lower(),
+                "Intersection",
+                ident,
+                radials,
+                ("fix/" + ident.upper(),),
+                (fix["x"], fix["y"]),
+            )
+        )
     for group in index["groups"]:
         airport = group["airport"]
         for item in [airport, *group["navaids"]]:
@@ -129,7 +147,7 @@ def destinations(index):
             pages.add(route.page)
         for path in (route.path, *route.aliases):
             if path and not re.fullmatch(
-                r"(?:vfr|ifr|(?:airport|vor|ndb|plate)/[A-Za-z0-9-]+)", path
+                r"(?:vfr|ifr|point|(?:airport|vor|ndb|plate|fix)/[A-Za-z0-9-]+)", path
             ):
                 raise ValueError(f"Invalid chart address {path!r}")
             # Multiple spellings may identify one route (including Ede/EDE).
@@ -257,7 +275,9 @@ def publish_media(charts, output, index, routes):
                 with Image.open(output / f"plates/{route.page}.webp") as image:
                     make_card(route, image.convert("RGB"), output / route.image)
                 continue
-            display = displays["ifr" if route.path == "ifr" else "vfr"]
+            # Intersections are charted only on the low enroute sheet.
+            on_ifr = route.path == "ifr" or route.path.startswith("fix/")
+            display = displays["ifr" if on_ifr else "vfr"]
             rect = frame
             if route.point:
                 x, y = route.point
