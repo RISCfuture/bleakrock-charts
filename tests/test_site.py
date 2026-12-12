@@ -69,8 +69,14 @@ def test_edition_check_rejects_chart_drift(tmp_path):
 def test_every_destination_and_alias_has_share_metadata(tmp_path):
     index = build_site.read_index()
     routes = build_site.write_frontend(tmp_path, "Example/my-charts", index)
-    # 87 chart destinations, 4 intersections and the map-point address.
-    assert len(routes) == 92
+    # 87 chart destinations, 4 intersections, 18 VPs and the map-point address.
+    # Crowe retains its existing airport URL when used as a checkpoint.
+    assert len(routes) == 110
+    assert {r.path for r in routes if r.path.startswith("vp/")} == {
+        "vp/" + p["ident"].lower()
+        for p in index["reporting_points"]
+        if p["kind"] != "Airport"
+    }
     assert len({r.image for r in routes}) == len(routes)
     for route in routes:
         for path in (route.path, *route.aliases):
@@ -101,6 +107,8 @@ def test_every_destination_and_alias_has_share_metadata(tmp_path):
         "plate/20-9A",
         "fix/tavri",
         "fix/TAVRI",
+        "vp/vptcr",
+        "vp/VPLNF",
         "point",
     ):
         assert (tmp_path / path / "index.html").exists()

@@ -18,6 +18,7 @@ These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://risc
 | One-page PDF | `/plate/23-1.pdf` |
 | Full chart PDFs | `/vfr.pdf`, `/ifr.pdf`, `/terminal.pdf` |
 | Map center and zoom | `/ifr/?x=-50110&z=-50960&zoom=4.5` |
+| VFR reporting point | `/vp/vptcr/` or `/vp/vplnf/?chart=ifr` |
 | Intersection | `/fix/tavri/` (add `?chart=ifr` for the enroute sheet) |
 | Map point | `/point/?x=-10000&z=20000` (simulator metres) |
 | Flight plan on any address | `?route=APT:MTN+V11+VOR:BS+V15+APT:ESL` |
@@ -38,12 +39,15 @@ Separate route elements with spaces. Fixes with no airway between them are flown
 | Element | Example | Notes |
 |---|---|---|
 | Airport, VOR or NDB | `APT:MTN`, `VOR:MTN`, `NDB:MTN` | Every Bleakrock airport shares its identifier with its NDB and sometimes a VOR. A bare `MTN` or `MORTON` is read as the airport at either end of the route and otherwise as the station type of the adjoining airway (VOR first when direct). The normalized route always shows the type. |
+| VFR reporting point | `VPTCR`, `VPLNF` | Search by name or code. Use the airport identifier for an airport checkpoint, such as `APT:CW`. |
 | Intersection | `TAVRI` | The four named airway fixes. |
 | Airway | `BS V13 OKN` | Expands to every fix on the airway between its neighbours. Two consecutive airways join at their shared fix. A turn the airway register marks N/E stays in the route with a warning. |
 | Grid position | `N2.41W11.07` | Kilometres north or south and east or west of the simulator origin, as printed on the plates. |
 | VOR radial and distance | `OKN163027` | The FAA fix-radial-distance form: OKN R-163 at 27 NM. |
 
-Airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances, and any MCA or MTA published there. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn as a translucent magenta line on both charts. Hover near a leg and drag the dot that appears to insert a fix on that leg. When you release it, the card for that spot opens with **Insert in route**. Closing the card without inserting puts the route back. The route travels with the address, so **Copy link** in the FPL panel shares it.
+Reporting points appear as magenta flags on the sectional. Select a flag or its label to see bearings and distances from the airports it serves. Airport cards list their assigned checkpoints. A route can use these points on either chart. Try [Morton to Littleneck Fishery via Three Corners and Boyce](https://riscfuture.github.io/bleakrock-charts/vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog).
+
+Reporting point, airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances, and any MCA or MTA published there. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn as a translucent magenta line on both charts. Hover near a leg and drag the dot that appears to insert a fix on that leg. When you release it, the card for that spot opens with **Insert in route**. Closing the card without inserting puts the route back. The route travels with the address, so **Copy link** in the FPL panel shares it.
 
 The feature index carries the airway legs, intersections, unavailable turns, directional MCA and MTA limits, and OROCA cells the planner uses. The enroute generator writes the OROCA figures to `Bleakrock-airspace.json` with the routes, and `tools/map_features.py` copies them into `features.json`.
 
