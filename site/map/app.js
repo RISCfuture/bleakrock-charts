@@ -3,10 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const layerButtons = [...document.querySelectorAll("[data-chart]")];
 const intFormat = new Intl.NumberFormat("en-US");
-const chartUrl = new URL(window.location.href);
-const initialAirport = chartUrl.searchParams.get("airport");
-const initialPlate = chartUrl.searchParams.get("plate");
-let chart = chartUrl.searchParams.get("chart") === "ifr" ? "ifr" : "vfr";
+let chart, routes, selected, shownPlate;
+let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
 
@@ -34,12 +32,54 @@ function button(label, action, className) {
   return control;
 }
 
-function updateUrl(values) {
-  for (const [name, value] of Object.entries(values)) {
-    if (value) chartUrl.searchParams.set(name, value);
-    else chartUrl.searchParams.delete(name);
+function recordRoute(replace = false, view = false) {
+  if (restoring) return;
+  const url = view ? routes.viewURL(chart, map) : routes.url(chart, selected, shownPlate);
+  const title = shownPlate ? selected.name + " · " + shownPlate.index + " · " + shownPlate.title :
+    selected ? selected.name + " · " + (selected.type || "Airport") + " " + selected.ident :
+      chart === "ifr" ? "IFR low enroute" : "VFR sectional";
+  document.title = title + " · Bleakrock";
+  if (replace || url.href !== location.href) {
+    const state = selected ? null : {center: map.getCenter(), zoom: map.getZoom()};
+    history[replace ? "replaceState" : "pushState"](state, "", url);
   }
-  history.replaceState(null, "", chartUrl);
+}
+
+function restoreRoute(state) {
+  const {chart: layer, entry, facility, plate, view} = routes.read();
+  restoring = true;
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  shownPlate = selected = null;
+  map.closePopup();
+  if (chart !== layer) setChart(layer);
+  if (entry) {
+    navigate(entry, facility);
+    if (plate) openPlate(facility, plate.index);
+  } else if (view) {
+    map.setView(coordinate(view.u, view.v), view.zoom, {animate: false});
+  } else if (state?.center) {
+    map.setView(state.center, state.zoom, {animate: false});
+  } else {
+    map.setView(coordinate(.45, .47), Math.max(assets.maxZoom - 1.5, map.getBoundsZoom(bounds, true)), {animate: false});
+  }
+  restoring = false;
+  recordRoute(true, Boolean(view));
+}
+
+async function copyLink(url) {
+  const status = document.querySelector($("plate-dialog").open ? "#plate-dialog .copy-status" : "main .copy-status");
+  try {
+    await navigator.clipboard.writeText(url.href);
+    clearTimeout(status.timer);
+    status.textContent = "Link copied";
+    status.timer = setTimeout(() => status.textContent = "", 2200);
+  } catch {
+    const field = $("copy-url");
+    field.value = url.href;
+    $("copy-dialog").showModal();
+    field.focus();
+    field.select();
+  }
 }
 
 function showNotice(message) {
@@ -50,7 +90,7 @@ function showNotice(message) {
 }
 
 async function json(path) {
-  const response = await fetch(path);
+  const response = await fetch(atlasRoot + path);
   if (!response.ok) throw new Error(path + " " + response.status);
   return response.json();
 }
@@ -62,7 +102,7 @@ function coordinate(x, y) {
 function setChart(selected) {
   chart = selected;
   if (tiles) tiles.remove();
-  const layer = L.tileLayer(assets.layers[chart].tiles, {
+  const layer = L.tileLayer(atlasRoot + assets.layers[chart].tiles, {
     bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 1,
     minNativeZoom: 0, maxNativeZoom: assets.maxZoom, noWrap: true, keepBuffer: 1
   });
@@ -76,7 +116,7 @@ function setChart(selected) {
     control.disabled = false;
     control.setAttribute("aria-pressed", String(control.dataset.chart === chart));
   }
-  updateUrl({chart});
+  recordRoute();
 }
 
 function front(group) {
@@ -131,17 +171,18 @@ function showPlate(index) {
   const image = $("plate-image");
   image.hidden = true;
   $("plate-status").textContent = "Loading plate…";
-  $("plate-pdf").href = files.pdf;
+  $("plate-pdf").href = routes.pdf(plate);
   image.alt = plateAirport.name + " " + plate.index + " " + plate.title;
   image.onload = () => {
     $("plate-status").textContent = "";
     image.hidden = false;
   };
   image.onerror = () => { $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate."; };
-  image.src = files.image;
+  image.src = atlasRoot + files.image;
   image.parentElement.scrollTop = 0;
   if (!dialog.open) dialog.showModal();
-  updateUrl({airport: plateAirport.ident, plate: index});
+  shownPlate = plate;
+  recordRoute();
 }
 
 function openPlate(airport, index) {
@@ -215,7 +256,12 @@ function openFacility(entry, facility, at = entry.position, focusOption = false)
     ["Station type", facility.type], ["Identifier", facility.ident],
     ["Frequency", facility.type === "NDB" ? facility.frequency + " kHz" : mhz(facility.frequency) + " MHz"]
   ]));
-  updateUrl({airport: group.airport?.ident, plate: null});
+  const copy = button("Copy link", () => copyLink(routes.url(chart, facility)), "copy-link");
+  copy.title = "Copy link";
+  copy.prepend($("copy-plate").querySelector("svg").cloneNode(true));
+  panel.querySelector(".feature-head .icon-button").before(copy);
+  selected = facility;
+  recordRoute();
   showPopup(panel, at, focusOption ? "[aria-pressed=true]" : "h2");
 }
 
@@ -226,7 +272,8 @@ function choose(matches, at) {
   }
   if (active) active.marker.getElement().classList.remove("active");
   active = null;
-  updateUrl({airport: null, plate: null});
+  selected = null;
+  recordRoute();
   const panel = panelShell("Select a facility");
   const list = element("ul", undefined, "choice-list");
   for (const {entry, facility} of matches) {
@@ -263,7 +310,9 @@ function hitsAt(event) {
 }
 
 function navigate(entry, facility) {
-  map.setView(entry.position, Math.max(map.getZoom(), assets.maxZoom - 1), {animate: false});
+  const zoom = restoring ? assets.maxZoom - 1 : Math.max(map.getZoom(), assets.maxZoom - 1);
+  selected = facility;
+  map.setView(entry.position, zoom, {animate: false});
   openFacility(entry, facility);
 }
 
@@ -330,6 +379,9 @@ function renderSearch() {
 }
 
 function enableControls() {
+  $("copy-view").onclick = () => copyLink(routes.viewURL(chart, map));
+  $("copy-view").disabled = false;
+  $("copy-plate").onclick = () => copyLink(routes.url(chart, selected, shownPlate));
   for (const control of layerButtons) control.onclick = () => {
     if (chart !== control.dataset.chart) setChart(control.dataset.chart);
   };
@@ -361,7 +413,12 @@ function enableControls() {
     });
   }
   $("viewer-select").onchange = (e) => showPlate(e.target.value);
-  $("plate-dialog").addEventListener("close", () => updateUrl({plate: null}));
+  $("plate-dialog").addEventListener("close", () => {
+    // close events can arrive after a Back/Forward traversal has reopened the viewer.
+    if ($("plate-dialog").open || !shownPlate) return;
+    shownPlate = null;
+    recordRoute();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && popup.isOpen() && !document.querySelector("dialog[open]")) {
       setReturnFocus();
@@ -384,9 +441,8 @@ async function start() {
     });
     bounds = L.latLngBounds(coordinate(0, 0), coordinate(1, 1));
     map.setMaxBounds(bounds.pad(.08));
-    // Start at a readable regional scale. Fit island remains available at every zoom.
-    map.setView(coordinate(.45, .47), Math.max(assets.maxZoom - 1.5, map.getBoundsZoom(bounds, true)));
-    setChart(chart);
+    // Leaflet creates keyboard-accessible marker elements only after the first view.
+    map.setView(coordinate(.45, .47), assets.maxZoom - 1.5);
     popup = L.popup({
       closeButton: false, closeOnEscapeKey: false, minWidth: 0, maxWidth: 310,
       autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [10, 8]
@@ -394,16 +450,17 @@ async function start() {
     map.on("popupclose", () => {
       if (active) active.marker.getElement().classList.remove("active");
       active = null;
-      updateUrl({airport: null, plate: null});
+      selected = null;
+      recordRoute();
     });
     addLocations(features.groups);
+    routes = new AtlasRoutes(entries, features.world_bounds_m, assets);
+    restoreRoute(history.state);
     enableControls();
-    const entry = entries.find(({group}) => initialAirport && group.airport?.ident.toLowerCase() === initialAirport.toLowerCase());
-    if (entry) {
-      navigate(entry, entry.group.airport);
-      const plate = entry.group.airport.plates.find((p) => p.index === initialPlate);
-      if (plate) openPlate(entry.group.airport, plate.index);
-    }
+    window.addEventListener("popstate", event => restoreRoute(event.state));
+    map.on("moveend", () => {
+      if (!restoring && !selected) recordRoute(true);
+    });
   } catch (error) {
     console.error("Chart atlas could not start.", error);
     showNotice("The interactive chart could not load. You can still download the chart pack.");

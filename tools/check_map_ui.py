@@ -38,6 +38,10 @@ def check(base_url, browser_channel):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=browser_channel)
         page = browser.new_page(viewport={"width": 1200, "height": 800})
+        # Capture the copied address without changing the machine's clipboard.
+        page.add_init_script("""Object.defineProperty(navigator, 'clipboard', {
+          configurable: true, value: {writeText: async link => { window.copied = link; }}
+        });""")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on(
@@ -57,12 +61,14 @@ def check(base_url, browser_channel):
             and len(group["navaids"]) > 1
         )
         airport = station["airport"]
+        code = airport["ident"].lower()
         assets = page.request.get(urljoin(base_url, "map-assets.json")).json()
         page.goto(base_url)
         expect(
             page.locator('img.leaflet-tile-loaded[src*="/vfr/"]').first
         ).to_be_visible()
         page.get_by_role("button", name="IFR enroute").click()
+        expect(page).to_have_url(base_url + "ifr/")
         expect(
             page.locator('img.leaflet-tile-loaded[src*="/ifr/"]').first
         ).to_be_visible()
@@ -70,6 +76,7 @@ def check(base_url, browser_channel):
         page.get_by_role("button", name="Fit island", exact=True).click()
 
         for layer in ("vfr", "ifr"):
+            suffix = "?chart=ifr" if layer == "ifr" else ""
             page.goto(
                 base_url
                 + "?"
@@ -77,6 +84,7 @@ def check(base_url, browser_channel):
             )
             close = page.get_by_role("button", name="Close details")
             panel = page.locator(".leaflet-popup")
+            expect(page).to_have_url(base_url + f"airport/{code}/" + suffix)
             if airport["remarks"]:
                 expect(panel.locator(".airport-remarks li")).to_have_text(
                     airport["remarks"]
@@ -111,6 +119,10 @@ def check(base_url, browser_channel):
                 freq = radio["frequency"]
                 tuning = f"{freq} kHz" if radio["type"] == "NDB" else f"{mhz(freq)} MHz"
                 expect(panel.get_by_text(tuning, exact=True)).to_be_visible()
+                family = "ndb" if radio["type"] == "NDB" else "vor"
+                expect(page).to_have_url(base_url + f"{family}/{code}/" + suffix)
+                panel.get_by_role("button", name="Copy link").click()
+                assert page.evaluate("window.copied") == page.url
                 expect(panel.locator(".airport-remarks")).to_have_count(0)
                 close.click()
                 expect(panel).to_have_count(0)
@@ -129,12 +141,37 @@ def check(base_url, browser_channel):
         href = dialog.locator("#plate-pdf").get_attribute("href")
         pdf = page.request.get(urljoin(base_url, href))
         assert pdf.ok and pdf.body().startswith(b"%PDF")
-        assert f"/{second['page']}.pdf" in href
+        assert href == base_url + f"plate/{second['index'].lower()}.pdf"
+        expect(page).to_have_url(
+            base_url + f"plate/{second['index'].lower()}/?chart=ifr"
+        )
+        dialog.get_by_role("button", name="Copy link").click()
+        assert page.evaluate("window.copied") == page.url
+        page.go_back()
+        expect(picker).to_have_value(first["index"])
+        page.go_forward()
+        expect(picker).to_have_value(second["index"])
+        page.reload()
+        expect(picker).to_have_value(second["index"])
         page.wait_for_function(
             "document.querySelector('#plate-image').naturalWidth > 0"
         )
         dialog.get_by_role("button", name="Close plate").click()
         expect(dialog).not_to_be_visible()
+        expect(page).to_have_url(base_url + f"airport/{code}/?chart=ifr")
+        page.get_by_role("button", name="Copy map view").click()
+        view = page.evaluate("window.copied")
+        assert view.startswith(base_url + "ifr/?x=")
+        page.goto(view)
+        expect(page.locator("#copy-view")).to_be_enabled()
+        expect(page.locator(".leaflet-popup")).to_have_count(0)
+        page.get_by_role("button", name="Copy map view").click()
+        assert page.evaluate("window.copied") == view
+        page.evaluate(
+            "delete navigator.clipboard; Object.defineProperty(navigator,'clipboard',{value:null})"
+        )
+        page.get_by_role("button", name="Copy map view").click()
+        expect(page.locator("#copy-url")).to_have_value(view)
         browser.close()
         if errors:
             raise RuntimeError("\n".join(errors))

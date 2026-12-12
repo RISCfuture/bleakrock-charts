@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from tools import build_site
+from tools import atlas_routes, build_site
 
 
 class AssetLinks(HTMLParser):
@@ -59,6 +59,57 @@ def test_edition_check_rejects_chart_drift(tmp_path):
     (tmp_path / "Bleakrock-Terminal-Charts.pdf").write_bytes(b"changed")
     with pytest.raises(ValueError, match="differs from the chart"):
         build_site.verify_edition(index, tmp_path)
+
+
+def test_every_destination_and_alias_has_share_metadata(tmp_path):
+    index = build_site.read_index()
+    routes = build_site.write_frontend(tmp_path, "Example/my-charts", index)
+    assert len(routes) == 87
+    assert len({r.image for r in routes}) == len(routes)
+    for route in routes:
+        for path in (route.path, *route.aliases):
+            directory = tmp_path / path
+            html_page = (directory / "index.html").read_text(encoding="utf-8")
+            assert "__" not in html_page
+            assert f'https://example.github.io/my-charts/{route.path}/"' in html_page
+            assert 'property="og:title"' in html_page
+            assert 'name="twitter:card" content="summary_large_image"' in html_page
+            assert (
+                html_page.count("https://example.github.io/my-charts/" + route.image)
+                == 2
+            )
+            assert (
+                html.escape(route.detail) in html_page
+                and "simulation only" in html_page
+            )
+            assets = AssetLinks()
+            assets.feed(html_page)
+            assert all((directory / name).is_file() for name in assets.paths)
+    for path in (
+        "airport/Morton",
+        "airport/MTN",
+        "vor/morton",
+        "ndb/mtn",
+        "plate/20-9A",
+    ):
+        assert (tmp_path / path / "index.html").exists()
+    missing = (tmp_path / "404.html").read_text(encoding="utf-8")
+    assert 'type="search"' in missing
+    assert "https://example.github.io/my-charts/airport/mtn/" in missing
+
+
+@pytest.mark.parametrize("field", ["ident", "name", "plate", "page"])
+def test_ambiguous_chart_routes_stop_the_build(field):
+    index = build_site.read_index()
+    a, b = [g["airport"] for g in index["groups"] if g["airport"]["plates"]][:2]
+    if field in ("ident", "name"):
+        a[field] = b["ident"].lower()
+    elif field == "plate":
+        a["plates"][0]["index"] = b["plates"][0]["index"].lower()
+    else:
+        a["plates"][0]["page"] = b["plates"][0]["page"]
+    with pytest.raises(ValueError, match="(?i)duplicate"):
+        atlas_routes.destinations(index)
 
 
 def test_reviewed_sources_have_sha256_digests():

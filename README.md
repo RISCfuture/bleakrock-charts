@@ -6,6 +6,8 @@ Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute 
 
 Switch between VFR and IFR at the same position on the map. Select any of the 33 airports to see runway information and available plates. Fourteen airports also have operational remarks. Select a radio aid for its tuning information.
 
+Use **Copy link** to share an airport, navaid or plate, or **Copy map view** to share the current center and zoom. Try [Morton](https://riscfuture.github.io/bleakrock-charts/airport/mtn/), its [VOR/DME on IFR](https://riscfuture.github.io/bleakrock-charts/vor/mtn/?chart=ifr) or [plate 23-1](https://riscfuture.github.io/bleakrock-charts/plate/23-1/). See the [link guide](docs/site.md#sharing-links) for direct PDFs and other addresses.
+
 The ZIP includes all three PDFs, a pilot guide and the airway and runway decision registers. The current edition covers game build **27120041**. The 15-page terminal book has six daylight Category A circling approaches across Oakden, Morton, Beggs and Jones. The pilot guide in the ZIP links directly to each chart and register.
 
 ## Generate the charts

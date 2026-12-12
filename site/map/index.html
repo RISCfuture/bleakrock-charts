@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Explore the Bleakrock VFR sectional and IFR low enroute charts for Deadstick. Select an airport or radio station to see field information and terminal plates.">
-  <title>Bleakrock · Chart atlas</title>
+  __METADATA__
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23102546' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='10.5'/%3E%3Cpath d='M16 1v10m0 10v10M1 16h10m10 0h10'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="vendor/leaflet.js"></script>
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="__BASE__vendor/leaflet.css">
+  <link rel="stylesheet" href="__BASE__style.css">
+  <script defer src="__BASE__vendor/leaflet.js"></script>
+  <script defer src="__BASE__routes.js"></script>
+  <script defer src="__BASE__app.js"></script>
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -21,6 +21,7 @@
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
   </svg>
   <header class="masthead">
     <h1><svg class="brand-mark" aria-hidden="true"><use href="#i-target"/></svg><strong>Bleakrock</strong><span>Chart atlas</span></h1>
@@ -39,11 +40,13 @@
     </div>
     <div id="map" aria-label="Bleakrock chart map" aria-describedby="chart-help"></div>
     <div class="zoom-tools surface" role="group" aria-label="Map view">
+      <button class="icon-button" type="button" id="copy-view" aria-label="Copy map view" title="Copy map view" disabled><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg></button>
       <button class="icon-button" type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <button class="icon-button" type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out" disabled><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
       <button class="icon-button" type="button" id="fit" aria-label="Fit island" title="Fit island" disabled><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
     </div>
     <div id="notice" class="notice surface" role="status">Loading chart…</div>
+    <div class="copy-status" role="status"></div>
     <noscript><div class="notice surface">Enable JavaScript to explore the map, or use Download chart pack for the PDFs.</div></noscript>
   </main>
   <footer><span>For simulation only</span><div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div></footer>
@@ -58,9 +61,15 @@
     <div class="dialog-head"><h2 id="plate-heading">Terminal plates</h2><button class="icon-button" type="button" aria-label="Close plate" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="plate-toolbar">
       <label class="sr-only" for="viewer-select">Terminal plate</label><select id="viewer-select"></select>
+      <button type="button" class="copy-link" id="copy-plate"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Copy link</button>
       <a class="text-link" id="plate-pdf" target="_blank" rel="noopener">Open PDF<span class="sr-only"> in a new tab</span></a>
     </div>
+    <div class="copy-status" role="status"></div>
     <div class="plate-paper" tabindex="0" aria-label="Plate preview"><p id="plate-status" role="status"></p><img id="plate-image" alt=""></div>
+  </dialog>
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <div class="dialog-head"><h2 id="copy-title">Copy this link</h2><button class="icon-button" type="button" aria-label="Close link" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <input id="copy-url" aria-label="Link to copy" readonly>
   </dialog>
 </body>
 </html>

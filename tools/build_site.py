@@ -10,6 +10,11 @@ import sys
 from html import escape
 from pathlib import Path
 
+if __package__:
+    from . import atlas_routes
+else:
+    import atlas_routes
+
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site" / "map"
 FEATURES = SITE / "features.json"
@@ -71,7 +76,13 @@ def write_frontend(output, repository, index):
     page = page.replace("__EDITION__", index["edition"])
     page = page.replace("__GAME_BUILD__", str(index["game_build"]))
     page = page.replace("__EFFECTIVE__", index.get("effective", ""))
-    (output / "index.html").write_text(page, encoding="utf-8")
+    routes = atlas_routes.write_routes(
+        output,
+        repository,
+        index,
+        page,
+        (SITE / "404.html").read_text(encoding="utf-8"),
+    )
     for filename, query in OLD_LINKS.items():
         target = escape(f"index.html{query}", quote=True)
         (output / filename).write_text(
@@ -81,6 +92,7 @@ def write_frontend(output, repository, index):
             encoding="utf-8",
         )
     (output / ".nojekyll").touch()
+    return routes
 
 
 def main():
@@ -135,7 +147,8 @@ def main():
             ],
             check=True,
         )
-        write_frontend(out, args.repository, index)
+        routes = write_frontend(out, args.repository, index)
+        atlas_routes.publish_media(charts, out, index, routes)
         print(f"Built interactive chart map in {out}")
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"build_site: {exc}\n")

@@ -18,7 +18,7 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from tools import build_site, map_assets
+from tools import atlas_routes, build_site, map_assets
 
 playwright = pytest.importorskip("playwright.sync_api")
 check_map_ui = pytest.importorskip("tools.check_map_ui")
@@ -48,7 +48,15 @@ def fixture_charts(directory, index):
             book.new_page(width=396, height=612).insert_text(
                 (20, 40), f"Fixture page {number}"
             )
-        book.set_toc([[1, "Airport index", 1]])
+        book.set_toc(
+            [[1, "Airport index", 1]]
+            + [
+                [2, p["index"] + " " + p["title"], p["page"]]
+                for g in index["groups"]
+                if g["airport"]
+                for p in g["airport"]["plates"]
+            ]
+        )
         book.save(directory / map_assets.TERMINAL)
     return {
         name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
@@ -71,22 +79,31 @@ def fixture_site(tmp_path_factory):
     features.write_text(
         json.dumps(index | {"pdfs": fixture_charts(charts, index)}), encoding="utf-8"
     )
-    site = root / "site"
+    site = root / "site" / "bleakrock-charts"
     # Four zoom levels keep every label hit box several pixels wide.
     with (
         patch.object(map_assets, "MAX_ZOOM", 4),
         patch.object(map_assets, "PLATE_WIDTH", 396),
     ):
         map_assets.build(charts, site, features)
-    build_site.write_frontend(site, "example/bleakrock-charts", index)
+    routes = build_site.write_frontend(site, "example/bleakrock-charts", index)
+    atlas_routes.publish_media(charts, site, index, routes)
+    for route in routes:
+        with Image.open(site / route.image) as card:
+            assert card.size == (1200, 630)
+        if route.page:
+            pdf = site / (route.path + ".pdf")
+            assert pdf.read_bytes() == (site / f"plates/{route.page}.pdf").read_bytes()
+    for path, name in {**map_assets.LAYERS, "terminal": map_assets.TERMINAL}.items():
+        assert (site / (path + ".pdf")).read_bytes() == (charts / name).read_bytes()
 
     server = ThreadingHTTPServer(
-        ("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site))
+        ("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site.parent))
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}/"
+        yield f"http://127.0.0.1:{server.server_address[1]}/bleakrock-charts/"
     finally:
         server.shutdown()
         server.server_close()

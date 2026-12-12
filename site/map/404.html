@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Chart not found · Bleakrock</title>
+  <style>
+    body { margin: 8vh auto; padding: 0 1rem; max-width: 34rem; color: #102546; font: 1rem/1.5 system-ui,sans-serif; }
+    a { color: #105973; text-underline-offset: 3px; }
+    nav { display:flex; gap:1rem; margin-bottom:2rem; }
+    strong { color:#177b77; letter-spacing:.08em; }
+    h1 { margin:.4rem 0; }
+    input { display:block; width:100%; margin-top:.35rem; padding:.7rem; border:1px solid #92a5b1; border-radius:6px; font:inherit; }
+    ul { list-style:none; padding:0; }
+    li a { display:block; padding:.55rem 0; border-bottom:1px solid #d8e0e4; }
+  </style>
+</head>
+<body>
+  <strong>BLEAKROCK</strong>
+  <h1>Chart not found</h1>
+  <p>This address doesn’t match a chart or facility in the current edition.</p>
+  <nav><a href="__SITE__vfr/">VFR sectional</a><a href="__SITE__ifr/">IFR enroute</a></nav>
+  <label>Find an airport<input type="search" placeholder="Name or identifier"></label>
+  <ul>__AIRPORTS__</ul>
+  <p role="status" hidden>No matching airports.</p>
+  <script>
+    document.querySelector("input").addEventListener("input", event => {
+      const query = event.target.value.trim().toLowerCase();
+      for (const li of document.querySelectorAll("li")) li.hidden = !li.textContent.toLowerCase().includes(query);
+      document.querySelector("[role=status]").hidden = Boolean(document.querySelector("li:not([hidden])"));
+    });
+  </script>
+</body>
+</html>

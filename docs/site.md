@@ -2,6 +2,29 @@
 
 The [Bleakrock map](https://riscfuture.github.io/bleakrock-charts/) displays the VFR sectional and IFR low enroute sheet in the same game-grid coordinate system. Pan or zoom, then switch charts to compare the same location. Select a plotted airfield to read its runway data and choose an airport diagram, approach or departure. At a shared symbol you can also select the NDB or VOR/DME to see its identifier and tuning frequency. Only airports with published procedures offer plates.
 
+## Sharing links
+
+These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://riscfuture.github.io/bleakrock-charts/). They always open the current atlas edition. Use a [tagged release](https://github.com/RISCfuture/bleakrock-charts/releases) to refer to a particular edition.
+
+| Destination | Path |
+|---|---|
+| Default map or VFR sectional | `/` or `/vfr/` |
+| IFR low enroute | `/ifr/` |
+| Airport | `/airport/mtn/` |
+| VOR or VOR/DME | `/vor/mtn/` |
+| NDB | `/ndb/mtn/` |
+| Facility or plate on the IFR chart | `/airport/mtn/?chart=ifr` or `/plate/23-1/?chart=ifr` |
+| Plate viewer | `/plate/23-1/` or `/plate/20-9a/` |
+| One-page PDF | `/plate/23-1.pdf` |
+| Full chart PDFs | `/vfr.pdf`, `/ifr.pdf`, `/terminal.pdf` |
+| Map center and zoom | `/ifr/?x=-50110&z=-50960&zoom=4.5` |
+
+**Copy link** in a popup or plate viewer copies a short address that reopens that selection. Airport and radio links accept names as well as identifiers, including `/vor/Morton/` and `/vor/MTN/`. The address bar uses lowercase identifiers and plate numbers. VFR is the default. Browser Back and Forward revisit selections. Old query links such as `?chart=ifr&airport=MTN&plate=23-1`, gallery shortcuts and numbered PDFs still work.
+
+**Copy map view** above the zoom buttons captures simulator X (east) and Z (north) in metres and the current zoom. It opens the map without a popup. Panning and zooming leave the address short. If the browser blocks copying, select the URL in the dialog to copy it manually.
+
+The site builder generates static HTML, Open Graph and Twitter Card metadata, 1200 × 630 previews and PDF links from the reviewed index and PDF bookmarks. A destination shares one preview across layer and viewport variations. Set `--repository OWNER/REPOSITORY` for a fork's public GitHub Pages URLs. GitHub Pages serves the searchable `404.html` for unknown addresses. With Python’s local server, open `404.html` directly to preview it.
+
 ## Build a local copy
 
 You can build the map from an existing chart edition without installing the game. Unzip the pilot pack. Point `--charts` at the directory containing its three PDFs. Use Python 3.12 for the same environment as Pages.
