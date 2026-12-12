@@ -1242,13 +1242,21 @@ def render_chart(
         features = [x for x in features if x["source"] != "fictional"]
     if kind == "vfr":
         vfr_points(c, mp, data, elev, labels, features, maxima)
-        footprint_clip = draw_vfr_facilities(c, mp, data["airports"], labels, base)
+        points = data.get("checkpoints", [])
+        flagged = {p["ident"]: p for p in points if p["kind"] == "Airport"}
+        footprint_clip = draw_vfr_facilities(
+            c, mp, data["airports"], labels, base, flagged
+        )
         # After the airports and their tint restoration: IAC 2 §3.9.1.
         draw_obstructions(c, mp, data.get("towers", []), labels)
         if fiction:
             draw_class_g_notes(c, mp, low, high, labels)
         c.saveState()
         c.clipPath(footprint_clip, stroke=0, fillMode=0)
+        if points:
+            from bleakrock_charts.cartography.checkpoints import checkpoints
+
+            checkpoints(c, mp, points, labels)
     else:
         ifr_facilities(c, mp, data["airports"], labels, station_notes)
     labels.place(c)

@@ -3,7 +3,7 @@
 // Flight-plan parsing and navlog geometry. Positions use the game grid:
 // X metres east and Z metres north. Courses and radials are grid bearings.
 const NM_M = 1852;
-const KIND_LABEL = {APT: "Airport", VOR: "VOR/DME", NDB: "NDB", FIX: "Intersection", PT: "Point"};
+const KIND_LABEL = {APT: "Airport", VOR: "VOR/DME", NDB: "NDB", FIX: "Intersection", PT: "Point", VP: "VFR reporting point"};
 
 function pad3(value) {
   return String(Math.round(value) % 360 || 360).padStart(3, "0");
@@ -25,6 +25,14 @@ class NavData {
       }
     }
     this.fixes = (features.fixes || []).map(fix => this.place({kind: "FIX", ident: fix.ident, name: fix.name, fix}, fix.x, fix.y));
+    this.checkpoints = (features.reporting_points || []).map(record => {
+      const {ident, name, x, y} = record;
+      const point = record.kind === "Airport" ? this.resolve("APT:" + ident) :
+        this.place({kind: "VP", ident, name}, x, y);
+      point.checkpoint = record;
+      return point;
+    });
+    this.visual = this.checkpoints.filter(p => p.kind === "VP");
     this.airways = new Map((features.airways || []).map(airway => [airway.id, airway]));
     this.limits = features.crossing_limits || [];
     this.unavailable = new Set((features.unavailable_turns || []).map(t => [t.from, t.via, t.at, t.onto, t.to].join(" ")));
@@ -95,6 +103,7 @@ class NavData {
     const choices = this.byIdent.get(ident);
     if (choices) {
       if (typed) return choices.find(c => c.kind === typed[1]) || null;
+      if (choices.length === 1) return choices[0];
       const order = role === "first" || role === "last" ? ["APT", "VOR", "NDB", "FIX"] :
         role === "NDB" ? ["NDB", "VOR", "APT", "FIX"] : ["VOR", "NDB", "FIX", "APT"];
       return order.map(kind => choices.find(c => c.kind === kind)).find(Boolean);
@@ -155,7 +164,7 @@ class NavData {
     for (const item of items) {
       if (item.airway || this.resolve(item.text, "enroute")) continue;
       item.unknown = true;
-      warnings.push("Removed " + item.text + ": not a known airport, navaid, intersection, airway or point.");
+      warnings.push("Removed " + item.text + ": unknown airport, navaid, intersection, airway or waypoint.");
     }
     const kept = items.filter(item => !item.unknown);
     const fixIndexes = kept.map((item, i) => item.airway ? -1 : i).filter(i => i >= 0);

@@ -70,6 +70,10 @@ def run(args):
     if args.source_only:
         design = ([], [], GeometryCollection(), GeometryCollection())
     else:
+        if args.chart in ("vfr", "both"):
+            from bleakrock_charts.reporting import resolve
+
+            data["checkpoints"] = resolve(data, maxima)
         design = design_airspace(
             data["airports"], route_heights, data, native_peaks=native_peaks
         )
@@ -124,6 +128,8 @@ def run(args):
             features["game_build"] = data["build"]
             # The atlas navlog reports the highest OROCA along direct legs.
             features["oroca"] = published.get("oroca", [])
+            if "checkpoints" in data:
+                features["reporting_points"] = data["checkpoints"]
             features["edition"] = edition.as_json()
             features["vor_stations"] = [
                 dict(

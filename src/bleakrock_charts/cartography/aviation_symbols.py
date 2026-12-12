@@ -540,7 +540,10 @@ class _NavLabel(Label):
 class _AirportLabel(Label):
     facility = True
 
-    def __init__(self, x, y, site):
+    def __init__(self, x, y, site, checkpoint=None, projection=None):
+        self.checkpoint = checkpoint
+        self.projection = projection
+        self.name_width = stringWidth(site["name"].upper(), "Helvetica", 6.5)
         self.title = site["name"].upper()
         if site.get("ident"):
             self.title += f" ({site['ident']})"
@@ -589,6 +592,25 @@ class _AirportLabel(Label):
             0.65,
             weight_stroke=0.11,
         )
+        if self.checkpoint:
+            from bleakrock_charts.cartography.checkpoints import hit
+
+            start = x + (w - stringWidth(self.title, "Helvetica", 6.5)) / 2
+            line(
+                c,
+                start,
+                y + h - 8.6,
+                start + self.name_width,
+                y + h - 8.6,
+                MAGENTA,
+                0.72,
+            )
+            hit(
+                self.checkpoint,
+                self.projection,
+                *c.absolutePosition(x, y + h - 9.2),
+                *c.absolutePosition(x + w, y + h),
+            )
         xx = x + (w - self.row_width) / 2
         for s, n, f in self.parts:
             # The sectional's elevation and UNICOM figures are wide, sloped numerals.
@@ -623,7 +645,7 @@ def draw_vfr_field_and_radios(c, x, y, site, scale):
     return radius
 
 
-def draw_vfr_facilities(c, mp, airports, labels, base):
+def draw_vfr_facilities(c, mp, airports, labels, base, flagged=None):
     fields = [site for site in airports if site.get("kind") != "Isolated"]
     footprints = []
     for site in fields:
@@ -648,7 +670,9 @@ def draw_vfr_facilities(c, mp, airports, labels, base):
         radius = draw_vfr_field_and_radios(c, x, y, site, mp.scale)
         labels.facilities.append((x, y, radius))
         labels.protect(x, y, radius + 0.5)
-        labels.items.append(_AirportLabel(x, y, site))
+        labels.items.append(
+            _AirportLabel(x, y, site, (flagged or {}).get(site.get("ident")), mp)
+        )
         if site.get("vor") or site.get("ndb"):
             labels.items.append(_NavLabel(x, y, site))
     return clip

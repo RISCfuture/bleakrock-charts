@@ -24,9 +24,11 @@ class AtlasRoutes {
       }
     }
     for (const fix of nav.fixes) this.locations.set("fix/" + fix.ident.toLowerCase(), {fix});
+    for (const fix of nav.visual) this.locations.set(this.facilityPath(fix), {fix});
   }
 
   facilityPath(facility) {
+    if (facility.kind === "VP") return "vp/" + facility.ident.toLowerCase();
     if (facility.kind === "FIX") return "fix/" + facility.ident.toLowerCase();
     if (facility.kind === "PT") return "point";
     const type = !facility.type ? "airport" : facility.type === "NDB" ? "ndb" : "vor";

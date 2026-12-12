@@ -6,7 +6,9 @@ Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute 
 
 Switch between VFR and IFR at the same position on the map. Select any of the 33 airports to see runway information and available plates. Fourteen airports also have operational remarks. Select a radio aid for its tuning information. Use **FPL** to enter a route over airways, navaids, intersections and chart points, read its navlog with grid courses, distances and MEA or OROCA, and see it drawn on the chart. See [Plan a flight](docs/site.md#plan-a-flight) for the route syntax.
 
-Use **Copy link** to share an airport, navaid or plate, or **Copy map view** to share the current center and zoom. Try [Morton](https://riscfuture.github.io/bleakrock-charts/airport/mtn/), its [VOR/DME on IFR](https://riscfuture.github.io/bleakrock-charts/vor/mtn/?chart=ifr) or [plate 23-1](https://riscfuture.github.io/bleakrock-charts/plate/23-1/). See the [link guide](docs/site.md#sharing-links) for direct PDFs and other addresses.
+The sectional marks 19 visual reporting points with magenta flags. Select [Three Corners](https://riscfuture.github.io/bleakrock-charts/vp/vptcr/) to see its bearing and distance from Morton and Boyce, or [open an example flight plan](https://riscfuture.github.io/bleakrock-charts/vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog). The [pilot guide](pilot/README.md#vfr-reporting-points) lists every assignment.
+
+Use **Copy link** to share an airport, navaid, reporting point or plate, or **Copy map view** to share the current center and zoom. Try [Morton](https://riscfuture.github.io/bleakrock-charts/airport/mtn/), its [VOR/DME on IFR](https://riscfuture.github.io/bleakrock-charts/vor/mtn/?chart=ifr) or [plate 23-1](https://riscfuture.github.io/bleakrock-charts/plate/23-1/). See the [link guide](docs/site.md#sharing-links) for direct PDFs and other addresses.
 
 The ZIP includes all three PDFs, a pilot guide and the airway and runway decision registers. The current edition covers game build **27120041**. The 15-page terminal book has six daylight Category A circling approaches across Oakden, Morton, Beggs and Jones. The pilot guide in the ZIP links directly to each chart and register.
 
@@ -22,8 +24,8 @@ Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/b
 
 ```sh
 python -m pip install -e .
-bleakrock-charts terminal --out charts --edition v1.5.1 --effective 2026-12-11
-bleakrock-charts enroute --out charts --dpi 200 --edition v1.5.1 --effective 2026-12-11
+bleakrock-charts terminal --out charts --edition v1.6.0 --effective 2026-12-12
+bleakrock-charts enroute --out charts --dpi 200 --edition v1.6.0 --effective 2026-12-12
 ```
 
 Windows Steam library discovery includes secondary drives. Supply `--game "path/to/Deadstick"` to either command for a custom location. The first run builds a local extraction cache and needs several GB of memory and temporary storage. Running terminal first lets the IFR sheet use the published approach list for its airport colors. Every sheet and plate prints its edition line (revision, effective date and game build). `--edition` takes the release tag and `--effective` the UTC date the release will be published. Omit both for a draft marked `PREVIEW  NOT FOR RELEASE`. Use `bleakrock-charts survey --help` to save a reusable ground survey and `--help` on either generator for cache and rendering options.

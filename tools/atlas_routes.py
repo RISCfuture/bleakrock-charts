@@ -88,6 +88,22 @@ def destinations(index):
                 (fix["x"], fix["y"]),
             )
         )
+    for point in index.get("reporting_points", []):
+        if point["kind"] == "Airport":
+            continue
+        code = point["ident"]
+        routes.append(
+            Destination(
+                "vp/" + code.lower(),
+                "VFR checkpoint · " + code,
+                point["name"],
+                point["kind"]
+                + " · "
+                + ", ".join(a["ident"] for a in point["airports"]),
+                ("vp/" + code,),
+                (point["x"], point["y"]),
+            )
+        )
     for group in index["groups"]:
         airport = group["airport"]
         for item in [airport, *group["navaids"]]:
@@ -147,7 +163,8 @@ def destinations(index):
             pages.add(route.page)
         for path in (route.path, *route.aliases):
             if path and not re.fullmatch(
-                r"(?:vfr|ifr|point|(?:airport|vor|ndb|plate|fix)/[A-Za-z0-9-]+)", path
+                r"(?:vfr|ifr|point|(?:airport|vor|ndb|plate|fix|vp)/[A-Za-z0-9-]+)",
+                path,
             ):
                 raise ValueError(f"Invalid chart address {path!r}")
             # Multiple spellings may identify one route (including Ede/EDE).

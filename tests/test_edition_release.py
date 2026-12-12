@@ -109,6 +109,7 @@ def test_enroute_sets_the_edition_for_renderers_and_outputs(tmp_path, monkeypatc
         )
 
     monkeypatch.setattr(enroute, "render_chart", render)
+    monkeypatch.setattr("bleakrock_charts.reporting.resolve", lambda *args: [])
     monkeypatch.setattr(enroute, "design_airspace", lambda *a, **k: ([], [], 0, 0))
     monkeypatch.setattr(enroute, "design_features", lambda *a: {})
     monkeypatch.setattr(enroute, "write_register", register)

@@ -2,6 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const layerButtons = [...document.querySelectorAll("[data-chart]")];
+// Resolve relative preview downloads before navigation changes the document URL.
+for (const link of document.querySelectorAll('a[href$="vfr.pdf"]')) link.href = atlasRoot + "vfr.pdf";
 const intFormat = new Intl.NumberFormat("en-US");
 let chart, routes, selected, shownPlate, nav;
 let restoring = false;
@@ -39,6 +41,7 @@ function recordRoute(replace = false, view = false) {
   if (restoring) return;
   const url = routes.withPlan(view ? routes.viewURL(chart, map) : routes.url(chart, selected, shownPlate), plan.text, plan.tab);
   const title = shownPlate ? selected.name + " · " + shownPlate.index + " · " + shownPlate.title :
+    selected?.kind === "VP" ? selected.name + " · " + selected.ident :
     selected?.kind === "FIX" ? selected.ident + " · Intersection" :
       selected?.kind === "PT" ? selected.name + " · Map point" :
         selected ? selected.name + " · " + (selected.type || "Airport") + " " + selected.ident :
@@ -119,6 +122,9 @@ function coordinate(x, y) {
 
 function setChart(selected) {
   chart = selected;
+  for (const item of fixEntries) {
+    if (item.fix.kind === "VP") item.marker.getElement().hidden = chart !== "vfr";
+  }
   if (tiles) tiles.remove();
   const layer = L.tileLayer(atlasRoot + assets.layers[chart].tiles, {
     bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 1,
@@ -231,6 +237,29 @@ function openPlate(airport, index) {
   showPlate(index);
 }
 
+function checkpointList(panel, title, rows) {
+  if (!rows.length) return;
+  panel.append(element("h3", title));
+  for (const {point, link} of rows) {
+    const control = button("", () => {
+      if (point.kind === "VP") navigatePoint(point);
+      else navigate(entries.find(item => item.group === point.group), point.facility);
+    }, "checkpoint-row");
+    const name = element("span", point.name);
+    name.append(" ", element("small", point.ident));
+    const bearing = String(link.bearing).padStart(3, "0");
+    control.append(name, element("span", bearing + "° · " + link.nm.toFixed(1) + " NM"));
+    panel.append(control);
+  }
+}
+
+function serves(panel, point) {
+  if (!point.checkpoint) return;
+  checkpointList(panel, "Reporting point for", point.checkpoint.airports.map(link =>
+    ({point: nav.resolve("APT:" + link.ident), link})));
+  panel.append(element("small", "Grid bearings from each airport."));
+}
+
 function renderAirport(panel, airport) {
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
@@ -249,6 +278,11 @@ function renderAirport(panel, airport) {
     for (const remark of airport.remarks) remarks.append(element("li", remark));
     panel.append(element("h3", "Airport remarks"), remarks);
   }
+  const nearby = nav.checkpoints.map(point => ({
+    point, link: point.checkpoint.airports.find(link => link.ident === airport.ident)
+  })).filter(row => row.link).sort((a,b) => a.link.bearing - b.link.bearing);
+  checkpointList(panel, "VFR reporting points · from field", nearby);
+  serves(panel, navPoint(airport));
   if (airport.plates.length) {
     const picker = element("div", undefined, "plate-picker");
     const select = element("select");
@@ -307,22 +341,27 @@ function grid(point) {
 function openPoint(point, at) {
   deactivate();
   const isFix = point.kind === "FIX";
-  if (isFix) {
+  const isVisual = point.kind === "VP";
+  if (isFix || isVisual) {
     active = fixEntries.find((item) => item.fix === point);
     active?.marker.getElement().classList.add("active");
   }
   selected = point;
   recordRoute();
-  const panel = panelShell(isFix ? point.name : "Map point", isFix ? "Intersection" : undefined);
+  const panel = panelShell(isFix || isVisual ? point.name : "Map point",
+    isVisual ? point.ident : isFix ? "Intersection" : undefined);
   panel.classList.add(isFix ? "fix-card" : "point-card");
   const body = element("div", undefined, "feature-body");
   const rows = [["Grid position", grid(point)]];
+  if (isVisual) rows.unshift(["Landmark", point.checkpoint.kind]);
   if (isFix) {
     const airways = [...nav.airways.values()].filter((a) => a.fixes.includes(point.ident)).map((a) => a.id);
     if (airways.length) rows.push(["Airways", airways.join(", ")]);
   }
   body.append(facts(rows));
-  if (isFix) {
+  if (isVisual) {
+    serves(body, point);
+  } else if (isFix) {
     body.append(element("h3", "Defining radials"), facts(point.fix.radials.map((r) =>
       [r.ident + " R-" + NavData.pad3(r.radial), r.nm.toFixed(1) + " NM"])));
     const limits = nav.limitsAt(point.ident);
@@ -410,7 +449,7 @@ function choose(matches, at) {
   for (const {entry, facility, fix} of matches) {
     const li = element("li");
     const control = fix ? button(fix.name, () => openPoint(fix)) : button(facility.name, () => openFacility(entry, facility));
-    control.append(element("small", fix ? "Intersection" : facility.ident + " · " + (facility.type || "Airport")));
+    control.append(element("small", fix ? KIND_LABEL[fix.kind] : facility.ident + " · " + (facility.type || "Airport")));
     li.append(control);
     list.append(li);
   }
@@ -424,9 +463,12 @@ function hitsAt(event) {
   const y = world.y / assets.height;
   const symbols = [];
   const labels = [];
+  const printed = point => chart === "vfr" && point?.hits.some(([l,t,r,b]) =>
+    x >= l && x <= r && y >= t && y <= b);
   for (const entry of entries) {
     const distance = map.latLngToContainerPoint(entry.position).distanceTo(event.containerPoint);
     if (distance <= 22) symbols.push({entry, facility: front(entry.group), distance});
+    if (printed(entry.checkpoint)) labels.push({entry, facility: entry.group.airport});
     for (const facility of entry.group.navaids) {
       const rect = facility.hits?.[chart];
       if (rect && x >= rect[0] && y >= rect[1] && x <= rect[2] && y <= rect[3]) {
@@ -435,6 +477,8 @@ function hitsAt(event) {
     }
   }
   for (const item of fixEntries) {
+    if (item.fix.kind === "VP" && chart !== "vfr") continue;
+    if (printed(item.fix.checkpoint)) labels.push({entry: item, fix: item.fix});
     const distance = map.latLngToContainerPoint(item.position).distanceTo(event.containerPoint);
     if (distance <= 22) symbols.push({entry: item, fix: item.fix, distance});
   }
@@ -457,7 +501,7 @@ function addLocations(groups) {
     const position = coordinate(group.x, group.y);
     const label = front(group).name + " (" + front(group).ident + ")";
     const marker = L.marker(position, {icon, title: label, keyboard: false, interactive: false}).addTo(map);
-    const entry = {group, marker, position};
+    const entry = {group, marker, position, checkpoint: group.airport && navPoint(group.airport).checkpoint};
     const target = marker.getElement();
     target.tabIndex = 0;
     target.setAttribute("role", "button");
@@ -481,14 +525,15 @@ function addLocations(groups) {
     });
     return entry;
   });
-  fixEntries = nav.fixes.map((fix) => {
+  fixEntries = [...nav.fixes, ...nav.visual].map((fix) => {
     const position = coordinate(fix.u, fix.v);
-    const marker = L.marker(position, {icon, title: fix.name + " intersection", keyboard: false, interactive: false}).addTo(map);
+    const title = fix.name + " " + KIND_LABEL[fix.kind];
+    const marker = L.marker(position, {icon, title, keyboard: false, interactive: false}).addTo(map);
     const item = {fix, marker, position};
     const target = marker.getElement();
     target.tabIndex = 0;
     target.setAttribute("role", "button");
-    target.setAttribute("aria-label", fix.name + " intersection");
+    target.setAttribute("aria-label", title);
     const open = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -535,17 +580,18 @@ function renderSearch() {
       results.push(control);
     }
   }
-  for (const fix of nav.fixes) {
-    if (!(fix.name + " intersection fix").toLowerCase().includes(term)) continue;
+  for (const fix of [...nav.fixes, ...nav.visual]) {
+    const type = fix.kind === "VP" ? fix.ident + " · VFR reporting point" : "Intersection";
+    if (!(fix.name + " " + type + " fix").toLowerCase().includes(term)) continue;
     const control = button(fix.name, () => {
       $("search-dialog").close();
       navigatePoint(fix);
     }, "result-row");
-    control.append(element("small", "Intersection"));
+    control.append(element("small", type));
     results.push(control);
   }
   $("search-results").replaceChildren(...results);
-  if (!results.length) $("search-results").append(element("p", "No matching airports or navaids."));
+  if (!results.length) $("search-results").append(element("p", "No matching locations."));
   $("result-count").textContent = results.length + (results.length === 1 ? " match" : " matches");
   $("search-results").scrollTop = 0;
 }
