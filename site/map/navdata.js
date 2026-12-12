@@ -26,6 +26,7 @@ class NavData {
     }
     this.fixes = (features.fixes || []).map(fix => this.place({kind: "FIX", ident: fix.ident, name: fix.name, fix}, fix.x, fix.y));
     this.airways = new Map((features.airways || []).map(airway => [airway.id, airway]));
+    this.limits = features.crossing_limits || [];
     this.unavailable = new Set((features.unavailable_turns || []).map(t => [t.from, t.via, t.at, t.onto, t.to].join(" ")));
     this.oroca = (features.oroca || []).map(cell => {
       const [u0, v0, u1, v1] = cell.bounds;
@@ -217,6 +218,55 @@ class NavData {
       }
     }
     return {text: tokens.join(" "), waypoints, legs: this.legs(waypoints), warnings};
+  }
+
+  // Directional MCA/MTA rows published for a fix, optionally for one transition.
+  limitsAt(ident, from, via, to, onto) {
+    return this.limits.filter(l => l.at === ident && (from === undefined ||
+      l.from === from && l.via === via && l.to === to && l.onto === onto));
+  }
+
+  // Rebuild route text from an edited waypoint list. Each entry keeps its airway
+  // only while its predecessor is the one it had before the edit; otherwise
+  // the pair is flown direct.
+  rebuild(list) {
+    const waypoints = list.map((w, k) => ({point: w.point,
+      via: k > 0 && w.via && w.prev && w.prev === list[k - 1].point ? w.via : null}));
+    // A direct pair that is one hop along a neighbouring leg's airway rejoins it.
+    const hop = (via, a, b) => {
+      const fixes = via && this.airways.get(via).fixes;
+      return fixes && Math.abs(fixes.indexOf(a.ident) - fixes.indexOf(b.ident)) === 1 &&
+        fixes.includes(a.ident) && fixes.includes(b.ident);
+    };
+    for (let k = 1; k < waypoints.length; k++) {
+      if (waypoints[k].via) continue;
+      const [a, b] = [waypoints[k - 1].point, waypoints[k].point];
+      const near = [waypoints[k + 1]?.via, waypoints[k - 1].via].find(via => hop(via, a, b));
+      if (near) waypoints[k].via = near;
+    }
+    return this.serialize(waypoints);
+  }
+
+  serialize(waypoints) {
+    if (!waypoints.length) return "";
+    const tokens = [this.token(waypoints[0].point)];
+    let i = 1;
+    while (i < waypoints.length) {
+      const via = waypoints[i].via;
+      if (!via) {
+        tokens.push(this.token(waypoints[i].point));
+        i++;
+        continue;
+      }
+      const fixes = this.airways.get(via).fixes;
+      const index = (k) => fixes.indexOf(waypoints[k].point.ident);
+      const step = index(i) - index(i - 1);
+      let j = i;
+      while (j + 1 < waypoints.length && waypoints[j + 1].via === via && index(j + 1) - index(j) === step) j++;
+      tokens.push(via, this.token(waypoints[j].point));
+      i = j + 1;
+    }
+    return tokens.join(" ");
   }
 
   legs(waypoints) {

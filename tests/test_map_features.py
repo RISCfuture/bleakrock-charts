@@ -222,6 +222,9 @@ def test_release_index_publishes_the_airway_network_for_the_planner():
         assert all(1000 < leg["mea_ft"] < 18000 for leg in airway["legs"])
     for turn in index["unavailable_turns"]:
         assert turn["via"] != turn["onto"]
+    limits = {(t["at"], t["from"], t["to"]): t for t in index["crossing_limits"]}
+    assert limits[("TAVRI", "BS", "OKN")]["mca_ft"] == 9100
+    assert all(t["mca_ft"] or t["mta_ft"] for t in limits.values())
     cells = index["oroca"]
     assert len(cells) == 48
     for cell in cells:
@@ -265,7 +268,12 @@ def test_navigation_export_follows_the_generator_airspace():
                 "mea_ft": 9000,
                 "moca_ft": 8000,
                 "fixes": [fix],
-                "turns": [turn],
+                "turns": [
+                    turn,
+                    turn
+                    | {"to_route": "V1", "available_below_18000": True, "mta_ft": None},
+                ],
+                "mca_evaluations": [{"mca_ft": None}, {"mca_ft": 9900}],
             },
             {
                 "id": "V1",
@@ -308,6 +316,17 @@ def test_navigation_export_follows_the_generator_airspace():
     ]
     assert result["unavailable_turns"] == [
         {"at": "FIXXA", "from": "AA", "via": "V1", "to": "BB", "onto": "V2"}
+    ]
+    assert result["crossing_limits"] == [
+        {
+            "at": "FIXXA",
+            "from": "AA",
+            "via": "V1",
+            "to": "BB",
+            "onto": "V1",
+            "mca_ft": 9900,
+            "mta_ft": None,
+        }
     ]
     assert result["oroca"] == [{"bounds": [0.0, 0.0, 0.5, 1.0], "ft": 12300}]
     airspace["routes"][1]["from_ident"] = "BB"

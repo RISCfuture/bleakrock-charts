@@ -23,6 +23,7 @@
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
   </svg>
   <header class="masthead">
@@ -41,7 +42,7 @@
       <button class="icon-button surface" type="button" id="find" aria-label="Find an airport or navaid" title="Find an airport or navaid" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
     </div>
     <div class="fpl-tools">
-      <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL<span id="fpl-count" class="fpl-count"></span></button>
+      <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL</button>
       <section id="fpl-panel" class="fpl-panel surface" aria-label="Flight plan" hidden>
         <div class="fpl-head">
           <div class="fpl-tabs" id="fpl-tabs" role="tablist" aria-label="Flight plan views">
@@ -77,12 +78,11 @@
           <div class="navlog-scroll">
             <table id="navlog" class="navlog">
               <caption class="sr-only">Navigation log</caption>
-              <thead><tr><th scope="col">Fix</th><th scope="col">Via</th><th scope="col" title="Grid course">Crs</th><th scope="col">NM</th><th scope="col" title="MEA on airways, OROCA direct">Alt</th><th scope="col" title="Cumulative distance">Tot</th></tr></thead>
+              <thead><tr><th scope="col"><span class="sr-only">Move</span></th><th scope="col">Fix<small>Via</small></th><th scope="col" title="Grid course">Crs</th><th scope="col">NM<small>Total</small></th><th scope="col" title="MEA on airways, OROCA direct">Min alt</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
           <dl class="navlog-total"><dt>Total distance</dt><dd id="navlog-total">0.0 NM</dd></dl>
-          <small class="navlog-note">Grid courses with no wind. MEA on airway legs. Direct legs show the highest OROCA they cross.</small>
         </div>
       </section>
     </div>

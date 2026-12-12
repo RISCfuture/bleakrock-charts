@@ -283,7 +283,7 @@ function navPoint(facility) {
 
 function routeAction(target) {
   const row = element("div", undefined, "route-action");
-  row.append(button("Add to route", () => addToRoute(target()), "action add-route"));
+  row.append(button(plan.pending ? "Insert in route" : "Add to route", () => addToRoute(target()), "action add-route"));
   return row;
 }
 
@@ -325,6 +325,16 @@ function openPoint(point, at) {
   if (isFix) {
     body.append(element("h3", "Defining radials"), facts(point.fix.radials.map((r) =>
       [r.ident + " R-" + NavData.pad3(r.radial), r.nm.toFixed(1) + " NM"])));
+    const limits = nav.limitsAt(point.ident);
+    body.append(element("h3", "Crossing and turn limits"));
+    if (limits.length) {
+      body.append(facts(limits.flatMap((l) => [
+        l.mca_ft && [l.from + " " + l.via + " → " + l.to, "MCA " + intFormat.format(l.mca_ft)],
+        l.mta_ft && [l.from + " " + l.via + " → " + l.to + " " + l.onto, "MTA " + intFormat.format(l.mta_ft)]
+      ].filter(Boolean))));
+    } else {
+      body.append(element("small", "No MCA or MTA. The airway MEAs cover every crossing."));
+    }
   } else {
     const near = nav.nearby(point);
     body.append(element("h3", "Nearby navaids"), facts(near.map(({aid, radial, nm}) =>
@@ -335,7 +345,7 @@ function openPoint(point, at) {
     body.append(facts([["Route text", point.ident + frd]]));
     body.lastChild.classList.add("point-syntax");
   }
-  panel.append(routeAction(() => point), body);
+  panel.append(body, routeAction(() => point));
   headCopy(panel);
   showPopup(panel, at || coordinate(point.u, point.v));
 }
@@ -379,7 +389,7 @@ function openFacility(entry, facility, at = entry.position) {
       }
     }));
   }
-  panel.append(choices, routeAction(() => navPoint(selected)), body);
+  panel.append(choices, body, routeAction(() => navPoint(selected)));
   headCopy(panel);
   selectFacility(facility);
   showPopup(panel, at);
@@ -598,9 +608,6 @@ function setRoute(text, warn = false) {
   list.replaceChildren(...(warn ? result.warnings : []).map((w) => element("li", w)));
   renderNavlog(result);
   drawRoute(result);
-  const count = result.waypoints.length;
-  $("fpl-count").textContent = count ? String(count) : "";
-  $("fpl").setAttribute("aria-label", "Flight plan" + (count ? ", " + count + " fixes" : ""));
   return result;
 }
 
@@ -610,19 +617,125 @@ function editRoute(text) {
   if (plan.text !== before) recordRoute(true);
 }
 
-function addToRoute(point) {
-  const text = (plan.text ? plan.text + " " : "") + nav.token(point);
-  editRoute(text);
-  announce("Added " + nav.token(point) + " to route");
+function editable() {
+  const list = plan.result.waypoints;
+  return list.map((w, k) => ({point: w.point, via: w.via, prev: k ? list[k - 1].point : null}));
 }
 
-function navlogFix(point) {
+function addToRoute(point) {
+  const pending = plan.pending;
+  plan.pending = null;
+  if (pending) {
+    const list = editable();
+    list.splice(pending.index, 0, {point, via: null, prev: null});
+    editRoute(nav.rebuild(list));
+  } else {
+    editRoute((plan.text ? plan.text + " " : "") + nav.token(point));
+  }
+  for (const control of document.querySelectorAll(".leaflet-popup .add-route")) control.textContent = "Add to route";
+  announce((pending ? "Inserted " : "Added ") + nav.token(point) + " in route");
+}
+
+function moveWaypoint(from, to) {
+  const list = editable();
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
+  editRoute(nav.rebuild(list));
+}
+
+function deleteWaypoint(index) {
+  const list = editable();
+  const [item] = list.splice(index, 1);
+  editRoute(nav.rebuild(list));
+  announce("Removed " + nav.token(item.point) + " from route");
+}
+
+function navlogFix(point, index, result) {
+  const row = element("tr", undefined, "navlog-fix-row");
+  const grip = element("td", undefined, "navlog-grip");
+  const handle = button("", () => {}, "grip");
+  handle.setAttribute("aria-label", "Move " + nav.token(point) + " (arrow keys)");
+  handle.append(icon("i-grip"));
+  handle.addEventListener("pointerdown", (e) => dragRow(e, index));
+  handle.addEventListener("keydown", (e) => {
+    const to = e.key === "ArrowUp" ? index - 1 : e.key === "ArrowDown" ? index + 1 : null;
+    if (to === null || to < 0 || to >= result.waypoints.length) return;
+    e.preventDefault();
+    moveWaypoint(index, to);
+    $("navlog").querySelectorAll(".grip")[to]?.focus();
+  });
+  grip.append(handle);
   const cell = element("th", undefined, "navlog-fix");
   cell.scope = "row";
+  cell.colSpan = 4;
   const pan = button(point.kind === "PT" ? point.name : point.ident, () => map.panTo(coordinate(point.u, point.v)), "fix-link");
   pan.title = "Show on the chart";
   cell.append(pan, element("small", point.kind === "PT" ? "Point" : point.kind === "FIX" ? "Fix" : point.kind));
-  return cell;
+  const [before, after] = [result.waypoints[index - 1], result.waypoints[index + 1]];
+  if (before && after?.via) {
+    for (const l of nav.limitsAt(point.ident, before.point.ident, result.waypoints[index].via, after.point.ident, after.via)) {
+      if (l.mca_ft) cell.append(element("span", "MCA " + intFormat.format(l.mca_ft), "navlog-limit"));
+      if (l.mta_ft) cell.append(element("span", "MTA " + intFormat.format(l.mta_ft), "navlog-limit"));
+    }
+  }
+  const remove = element("td", undefined, "navlog-remove");
+  const x = button("", () => deleteWaypoint(index), "icon-button");
+  x.setAttribute("aria-label", "Remove " + nav.token(point) + " from route");
+  x.append(icon("i-close"));
+  remove.append(x);
+  row.append(grip, cell, remove);
+  return row;
+}
+
+function icon(id) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#" + id);
+  svg.append(use);
+  return svg;
+}
+
+function navlogLeg(leg) {
+  const row = element("tr", undefined, "navlog-leg");
+  const distance = element("td", leg.nm.toFixed(1));
+  distance.append(element("small", leg.total.toFixed(1)));
+  const altitude = element("td", leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft));
+  altitude.append(element("small", leg.altitude.label));
+  row.append(element("td"), element("td", leg.via || "Direct", "navlog-via"),
+    element("td", NavData.pad3(leg.course) + "°"), distance, altitude, element("td"));
+  return row;
+}
+
+// Pointer drag on a row's handle; rows reorder at the nearest fix boundary.
+function dragRow(event, from) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  handle.setPointerCapture(event.pointerId);
+  const rows = [...$("navlog").querySelectorAll(".navlog-fix-row")];
+  rows[from].classList.add("dragging");
+  let to = from;
+  const move = (e) => {
+    to = rows.filter((row) => {
+      const r = row.getBoundingClientRect();
+      return e.clientY > r.top + r.height / 2;
+    }).length;
+    if (to > from) to--;
+    rows.forEach((row, k) => {
+      row.classList.toggle("drop-above", k === to && to < from);
+      row.classList.toggle("drop-below", k === to && to > from);
+    });
+  };
+  const done = () => {
+    handle.removeEventListener("pointermove", move);
+    rows.forEach((row) => row.classList.remove("dragging", "drop-above", "drop-below"));
+    if (to !== from) moveWaypoint(from, to);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", done, {once: true});
+  handle.addEventListener("pointercancel", () => { to = from; done(); }, {once: true});
 }
 
 function renderNavlog(result) {
@@ -632,37 +745,89 @@ function renderNavlog(result) {
   $("navlog-empty").hidden = rows.length > 0;
   $("navlog").hidden = rows.length === 0;
   rows.forEach(({point}, i) => {
-    const row = element("tr");
-    row.append(navlogFix(point));
-    const leg = result.legs[i - 1];
-    if (!leg) {
-      row.append(element("td", "Departure", "navlog-start"));
-      row.lastChild.colSpan = 5;
-    } else {
-      const altitude = element("td");
-      altitude.append(leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft),
-        element("small", leg.altitude.label));
-      row.append(element("td", leg.via || "Direct"), element("td", NavData.pad3(leg.course) + "°"),
-        element("td", leg.nm.toFixed(1)), altitude, element("td", leg.total.toFixed(1)));
-    }
-    body.append(row);
+    if (i) body.append(navlogLeg(result.legs[i - 1]));
+    body.append(navlogFix(point, i, result));
   });
   const total = result.legs.at(-1)?.total || 0;
   $("navlog-total").textContent = total.toFixed(1) + " NM";
 }
 
-function drawRoute(result) {
+const ROUTE = {color: "#c4128c", opacity: .3, interactive: false, lineCap: "round", lineJoin: "round"};
+
+function drawRoute(result, insert = plan.pending) {
   plan.layer.clearLayers();
   const points = result.waypoints.map(({point}) => coordinate(point.u, point.v));
-  if (points.length < 1) return;
-  const options = {interactive: false, lineCap: "round", lineJoin: "round"};
+  if (insert) points.splice(insert.index, 0, insert.latlng);
   if (points.length > 1) {
-    L.polyline(points, {...options, color: "#ffffff", weight: 11, opacity: .9, className: "route-casing"}).addTo(plan.layer);
-    L.polyline(points, {...options, color: "#c4128c", weight: 6, opacity: .92, className: "route-line"}).addTo(plan.layer);
+    L.polyline(points, {...ROUTE, weight: 12, className: "route-line"}).addTo(plan.layer);
   }
-  for (const at of points) {
-    L.circleMarker(at, {...options, radius: 6, color: "#ffffff", weight: 3, fillColor: "#c4128c", fillOpacity: 1, className: "route-fix"}).addTo(plan.layer);
+  points.forEach((at, k) => {
+    const pending = insert && k === insert.index;
+    L.circleMarker(at, {...ROUTE, radius: 12, weight: pending ? 3 : 0, fillOpacity: .3,
+      dashArray: pending ? "4 4" : null, className: pending ? "route-fix pending" : "route-fix"}).addTo(plan.layer);
+  });
+}
+
+// A dot follows the pointer along the route. Drag it to insert a fix on that leg.
+function nearestLeg(containerPoint) {
+  const waypoints = plan.result?.waypoints || [];
+  let best = null;
+  for (let i = 1; i < waypoints.length; i++) {
+    const a = map.latLngToContainerPoint(coordinate(waypoints[i - 1].point.u, waypoints[i - 1].point.v));
+    const b = map.latLngToContainerPoint(coordinate(waypoints[i].point.u, waypoints[i].point.v));
+    const closest = L.LineUtil.closestPointOnSegment(containerPoint, a, b);
+    const distance = closest.distanceTo(containerPoint);
+    if (closest.distanceTo(a) < 14 || closest.distanceTo(b) < 14) continue;
+    if (!best || distance < best.distance) best = {index: i, distance, point: closest};
   }
+  return best && best.distance <= 10 ? best : null;
+}
+
+function enableRouteDrag() {
+  // One marker stays on the map; it is hidden rather than removed so that
+  // Leaflet's drag handler survives between drags.
+  const handle = L.marker([0, 0], {
+    draggable: true, keyboard: false, zIndexOffset: 1000, title: "Drag to add a fix to this leg",
+    icon: L.divIcon({className: "route-handle", iconSize: [20, 20], iconAnchor: [10, 10]})
+  }).addTo(map);
+  const dot = handle.getElement();
+  dot.hidden = true;
+  // Hold the dot in place from the press until Leaflet's drag threshold is passed.
+  dot.addEventListener("pointerdown", () => {
+    plan.dragging = true;
+    document.addEventListener("pointerup", () => {
+      if (!plan.moved) plan.dragging = false;
+    }, {once: true});
+  });
+  map.on("mousemove", (event) => {
+    if (plan.dragging) return;
+    const hit = !plan.pending && nearestLeg(event.containerPoint);
+    dot.hidden = !hit;
+    if (!hit) return;
+    plan.leg = hit.index;
+    handle.setLatLng(map.containerPointToLatLng(hit.point));
+  });
+  map.on("mouseout", () => { if (!plan.dragging) dot.hidden = true; });
+  handle.on("dragstart", () => {
+    plan.moved = true;
+    map.closePopup();
+  });
+  handle.on("drag", () => drawRoute(plan.result, {index: plan.leg, latlng: handle.getLatLng()}));
+  handle.on("dragend", () => {
+    const latlng = handle.getLatLng();
+    dot.hidden = true;
+    plan.dragging = plan.moved = false;
+    plan.pending = {index: plan.leg, latlng};
+    drawRoute(plan.result);
+    const matches = hitsAt({latlng, containerPoint: map.latLngToContainerPoint(latlng)});
+    if (matches.length) {
+      choose(matches, latlng);
+    } else {
+      const world = map.project(latlng, assets.maxZoom);
+      const {x, z} = nav.world(world.x / assets.width, world.y / assets.height);
+      openPoint(nav.pointAt(Math.round(x / 10) * 10, Math.round(z / 10) * 10), latlng);
+    }
+  });
 }
 
 function showPlan(tab) {
@@ -750,6 +915,11 @@ async function start() {
       autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [10, 8]
     });
     map.on("popupclose", () => {
+      // Dismissing the card for a dragged fix puts the route back.
+      if (plan.pending && !plan.dragging) {
+        plan.pending = null;
+        drawRoute(plan.result);
+      }
       deactivate();
       selected = null;
       recordRoute();
@@ -759,6 +929,7 @@ async function start() {
     routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
     plan.layer = L.layerGroup().addTo(map);
     enablePlanner();
+    enableRouteDrag();
     restoreRoute(history.state);
     enableControls();
     window.addEventListener("popstate", event => restoreRoute(event.state));

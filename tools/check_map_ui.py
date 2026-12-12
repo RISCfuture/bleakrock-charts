@@ -55,10 +55,11 @@ def check_planner(page, base_url, features, assets):
     query = normalized.replace(" ", "+")
     expect(page).to_have_url(base_url + f"ifr/?route={query}&fpl=route")
     page.get_by_role("tab", name="Navlog").click()
-    rows = page.locator("#navlog tbody tr")
+    rows = page.locator("#navlog .navlog-fix-row")
     expect(rows).to_have_count(len(airway["fixes"]))
-    for i, leg in enumerate(airway["legs"], start=1):
-        expect(rows.nth(i).locator("td").nth(3)).to_have_text(f"{leg['mea_ft']:,}MEA")
+    legs = page.locator("#navlog .navlog-leg")
+    for i, leg in enumerate(airway["legs"]):
+        expect(legs.nth(i).locator("td").nth(4)).to_have_text(f"{leg['mea_ft']:,}MEA")
     total = page.evaluate("plan.result.legs.at(-1).total")
     expect(page.locator("#navlog-total")).to_have_text(f"{total:.1f} NM")
     page.get_by_role("button", name="Copy link").first.click()
@@ -67,6 +68,49 @@ def check_planner(page, base_url, features, assets):
     page.goto(copied)
     expect(rows).to_have_count(len(airway["fixes"]))
     expect(page.locator(".route-line")).to_have_count(1)
+
+    # Drag a dot off the first leg: dismissing its card restores the route,
+    # and Insert in route places the point between that leg's fixes.
+    def drag_first_leg():
+        middle = page.evaluate("""() => {
+          const fixes = plan.result.waypoints.map(w => coordinate(w.point.u, w.point.v));
+          map.fitBounds(L.latLngBounds(fixes), {padding: [120, 120], animate: false});
+          const [a, b] = plan.result.waypoints.map(w => map.latLngToContainerPoint(coordinate(w.point.u, w.point.v)));
+          const r = document.getElementById("map").getBoundingClientRect();
+          return [r.left + (a.x + b.x) / 2, r.top + (a.y + b.y) / 2];
+        }""")
+        page.mouse.move(middle[0] + 2, middle[1] + 2)
+        dot = page.locator(".route-handle")
+        expect(dot).to_be_visible()
+        box = dot.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] - 60, box["y"] + 60, steps=8)
+        page.mouse.up()
+        expect(page.locator(".leaflet-popup .add-route")).to_have_text(
+            "Insert in route"
+        )
+
+    page.get_by_role("button", name="Close flight plan").click()
+    drag_first_leg()
+    page.get_by_role("button", name="Close details").click()
+    expect(page.locator(".leaflet-popup")).to_have_count(0)
+    assert page.evaluate("plan.text") == normalized
+    expect(page.locator(".route-fix.pending")).to_have_count(0)
+    drag_first_leg()
+    page.locator(".leaflet-popup .add-route").click()
+    inserted = page.evaluate("plan.text").split(" ")
+    assert inserted[0] == f"APT:{start}" and len(inserted) > 3, inserted
+    page.get_by_role("button", name="Close details").click()
+    page.get_by_role("button", name="Flight plan").click()
+    page.get_by_role("tab", name="Navlog").click()
+    page.get_by_role("button", name=f"Remove {inserted[1]} from route").click()
+    assert page.evaluate("plan.text") == normalized
+    page.get_by_role("button", name=f"Move APT:{start} (arrow keys)").press("ArrowDown")
+    assert page.evaluate("plan.text").split(" ")[1] == f"APT:{start}"
+    page.locator("#tab-route").click()
+    page.locator("#route-text").fill(normalized)
+    page.locator("#route-text").press("Enter")
     page.get_by_role("button", name="Close flight plan").click()
 
     # Intersections are clickable on the chart and can be appended to the route.

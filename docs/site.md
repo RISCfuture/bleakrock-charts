@@ -31,7 +31,7 @@ The site builder generates static HTML, Open Graph and Twitter Card metadata, 12
 
 ## Plan a flight
 
-Select **FPL** in the upper right to open the flight plan. The **Route** tab takes the route as text. Press Enter, select Update route or leave the field to normalize it. The atlas capitalizes the route, gives shared identifiers their type and removes anything it does not recognize. A note lists each removal. **Navlog** lists every fix with the airway or direct leg into it. Each leg shows its grid course, distance, and MEA on airways or the highest OROCA it crosses when flown direct. The total distance appears below the log. Courses use grid north and assume no wind.
+Select **FPL** in the upper right to open the flight plan. The **Route** tab takes the route as text. Press Enter, select Update route or leave the field to normalize it. The atlas capitalizes the route, gives shared identifiers their type and removes anything it does not recognize. A note lists each removal. **Navlog** lists every fix with the leg between each pair of fixes on its own row. Each leg row shows the airway or Direct, the grid course, the leg distance over the running total, and the minimum altitude. That is the MEA on airways or the highest OROCA crossed when flown direct. A fix shows any MCA or MTA that the airway register publishes for that transition. Drag a fix's handle, or focus it and use the arrow keys, to reorder the route. Use its × to remove it. A pair of fixes that is no longer consecutive is flown direct. The total distance appears below the log. Courses use grid north and assume no wind.
 
 Separate route elements with spaces. Fixes with no airway between them are flown direct, so the route never needs `DCT`.
 
@@ -43,9 +43,9 @@ Separate route elements with spaces. Fixes with no airway between them are flown
 | Grid position | `N2.41W11.07` | Kilometres north or south and east or west of the simulator origin, as printed on the plates. |
 | VOR radial and distance | `OKN163027` | The FAA fix-radial-distance form: OKN R-163 at 27 NM. |
 
-Airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn in thick magenta on both charts and travels with the address, so **Copy link** in the FPL panel shares it.
+Airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances, and any MCA or MTA published there. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn as a translucent magenta line on both charts. Hover near a leg and drag the dot that appears to insert a fix on that leg. When you release it, the card for that spot opens with **Insert in route**. Closing the card without inserting puts the route back. The route travels with the address, so **Copy link** in the FPL panel shares it.
 
-The feature index carries the airway legs, intersections, unavailable turns and OROCA cells the planner uses. The enroute generator writes the OROCA figures to `Bleakrock-airspace.json` with the routes, and `tools/map_features.py` copies all four into `features.json`.
+The feature index carries the airway legs, intersections, unavailable turns, directional MCA and MTA limits, and OROCA cells the planner uses. The enroute generator writes the OROCA figures to `Bleakrock-airspace.json` with the routes, and `tools/map_features.py` copies them into `features.json`.
 
 ## Build a local copy
 

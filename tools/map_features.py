@@ -197,7 +197,7 @@ def navigation(airspace, groups, projection):
         for f in [g["airport"], *g["navaids"]]
         if f
     }
-    airways, fixes, turns = {}, {}, []
+    airways, fixes, turns, limits = {}, {}, [], []
     for leg in airspace["routes"]:
         route = airways.setdefault(
             leg["id"],
@@ -230,16 +230,22 @@ def navigation(airspace, groups, projection):
                     for m in fix["makeups"]
                 ],
             }
-        for turn in leg.get("turns", []):
+        crossings = leg.get("mca_evaluations") or [{}] * len(leg.get("turns", []))
+        for turn, crossing in zip(leg.get("turns", []), crossings, strict=True):
+            row = {
+                "at": idents[turn["at"]],
+                "from": idents[turn["from"]],
+                "via": turn["from_route"],
+                "to": idents[turn["to"]],
+                "onto": turn["to_route"],
+            }
             if not turn["available_below_18000"]:
-                turns.append(
-                    {
-                        "at": idents[turn["at"]],
-                        "from": idents[turn["from"]],
-                        "via": turn["from_route"],
-                        "to": idents[turn["to"]],
-                        "onto": turn["to_route"],
-                    }
+                turns.append(row)
+            elif crossing.get("mca_ft") or turn.get("mta_ft"):
+                # The register's directional MCA and MTA for this transition.
+                limits.append(
+                    row
+                    | {"mca_ft": crossing.get("mca_ft"), "mta_ft": turn.get("mta_ft")}
                 )
     oroca = []
     for cell in airspace.get("oroca", []):
@@ -251,6 +257,7 @@ def navigation(airspace, groups, projection):
         "fixes": list(fixes.values()),
         "airways": list(airways.values()),
         "unavailable_turns": sorted(turns, key=lambda t: (t["at"], t["from"], t["to"])),
+        "crossing_limits": sorted(limits, key=lambda t: (t["at"], t["from"], t["to"])),
         "oroca": sorted(oroca, key=lambda o: (o["bounds"][1], o["bounds"][0])),
     }
 
