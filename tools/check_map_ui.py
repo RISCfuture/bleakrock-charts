@@ -101,7 +101,7 @@ def check_planner(page, base_url, features, assets):
     page.locator(".leaflet-popup .add-route").click()
     inserted = page.evaluate("plan.text").split(" ")
     assert inserted[0] == f"APT:{start}" and len(inserted) > 3, inserted
-    page.get_by_role("button", name="Close details").click()
+    expect(page.locator(".leaflet-popup")).to_have_count(0)
     page.get_by_role("button", name="Flight plan").click()
     page.get_by_role("tab", name="Navlog").click()
     page.get_by_role("button", name=f"Remove {inserted[1]} from route").click()

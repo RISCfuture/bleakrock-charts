@@ -632,7 +632,7 @@ function addToRoute(point) {
   } else {
     editRoute((plan.text ? plan.text + " " : "") + nav.token(point));
   }
-  for (const control of document.querySelectorAll(".leaflet-popup .add-route")) control.textContent = "Add to route";
+  if (pending) map.closePopup();
   announce((pending ? "Inserted " : "Added ") + nav.token(point) + " in route");
 }
 
