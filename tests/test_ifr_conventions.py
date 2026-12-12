@@ -389,6 +389,44 @@ def test_t_bars_follow_charted_values_only():
 # --- OROCA ---------------------------------------------------------------------
 
 
+def test_obstacle_codes_round_up_tops_and_flag_unmeasured_land():
+    def fig(terrain=None, obstruction=None, reliable=True):
+        return {
+            "terrain_ft": terrain,
+            "obstruction_ft": obstruction,
+            "reliable": reliable,
+        }
+
+    assert sheets.obstacle_code(fig(5092)) == 54  # 5,092 + 300 -> 5,400
+    assert sheets.obstacle_code(fig(1000, 1450)) == 15
+    assert sheets.obstacle_code(fig(0)) == 0
+    assert sheets.obstacle_code(fig(None, 350)) == 4
+    assert sheets.obstacle_code(fig(9000, reliable=False)) == 255
+
+
+def test_obstacle_grid_covers_the_chart_in_half_mile_cells():
+    import base64
+
+    import numpy as np
+
+    nm = sheets.NM
+    spacing = 100.0
+    maxima = np.zeros((40, 40))
+    maxima[25, 5] = 1000 * 0.3048  # 1,000 ft at z≈2,550 m, x≈550 m: column 0, row 2
+    data = {
+        "terrain": {"x0": 0.0, "z0": 0.0, "spacing": spacing},
+        "towers": [],
+    }
+    bounds = (0.0, 0.0, 1.5 * nm, 2 * nm)
+    grid = sheets.obstacle_grid(maxima, data, bounds, maxima=maxima)
+    assert (grid["cols"], grid["rows"]) == (3, 4)
+    assert grid["cell_m"] == round(0.5 * nm, 3) and grid["unit_ft"] == 100
+    codes = list(base64.b64decode(grid["data"]))
+    # Rows run from the south; 1,000 ft + 300 ft rounds up to 1,300 ft.
+    assert codes[6] == 13 and codes[0] == 0
+    assert len(codes) == 12
+
+
 def test_oroca_value_adds_clearance_and_rounds_up():
     assert sheets.oroca_value(10101, None) == 12500  # 10,401 + 2,000 -> 12,500
     assert sheets.oroca_value(1000, 3600) == 5600

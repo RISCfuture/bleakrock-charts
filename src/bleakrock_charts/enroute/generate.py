@@ -128,6 +128,8 @@ def run(args):
             features["game_build"] = data["build"]
             # The atlas navlog reports the highest OROCA along direct legs.
             features["oroca"] = published.get("oroca", [])
+            # Obstacle tops on a 0.5 NM grid for per-leg 14 CFR 91.177 altitudes.
+            features["obstacle_grid"] = published.get("obstacle_grid")
             if "checkpoints" in data:
                 features["reporting_points"] = data["checkpoints"]
             features["edition"] = edition.as_json()

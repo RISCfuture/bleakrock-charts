@@ -263,6 +263,7 @@ def navigation(airspace, groups, projection):
         "unavailable_turns": sorted(turns, key=lambda t: (t["at"], t["from"], t["to"])),
         "crossing_limits": sorted(limits, key=lambda t: (t["at"], t["from"], t["to"])),
         "oroca": sorted(oroca, key=lambda o: (o["bounds"][1], o["bounds"][0])),
+        "obstacle_grid": airspace.get("obstacle_grid"),
     }
 
 

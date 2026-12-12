@@ -1,6 +1,7 @@
 """Exercise chart switching and terminal plate selection against a running atlas."""
 
 import argparse
+import re
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -163,8 +164,18 @@ def check_planner(page, base_url, features, assets):
     expect(rows.filter(has_text="BS")).to_contain_text("MTA 12,700")
     page.goto(base_url + "ifr/?route=BS+V13+OKN&fpl=navlog")
     expect(rows.filter(has_text="TAVRI")).to_contain_text("MCA 9,100")
+    # Direct legs take 2,000 ft over the highest obstacle within 4 NM (91.177).
     page.goto(base_url + "vfr/?route=MTN+SPK&fpl=navlog")
-    expect(legs.locator("td").nth(4)).to_have_text("25,100OROCA")
+    expected = page.evaluate(
+        """(() => {
+          const [a, b] = nav.parse("APT:MTN APT:SPK").waypoints.map((w) => w.point);
+          return nav.offAirway(a, b);
+        })()"""
+    )
+    assert expected and expected % 100 == 0, expected
+    cell = legs.locator("td").nth(4)
+    expect(cell).to_have_text(f"{expected:,}91.177")
+    expect(cell).to_have_attribute("title", re.compile("91.177"))
 
 
 def check_reporting_points(page, base_url, features):
