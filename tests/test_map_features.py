@@ -1,3 +1,4 @@
+import base64
 from collections import Counter
 from io import BytesIO
 from itertools import combinations
@@ -225,6 +226,14 @@ def test_release_index_publishes_the_airway_network_for_the_planner():
     limits = {(t["at"], t["from"], t["to"]): t for t in index["crossing_limits"]}
     assert limits[("TAVRI", "BS", "OKN")]["mca_ft"] == 9100
     assert all(t["mca_ft"] or t["mta_ft"] for t in limits.values())
+    grid = index["obstacle_grid"]
+    codes = base64.b64decode(grid["data"])
+    assert len(codes) == grid["cols"] * grid["rows"]
+    assert grid["cell_m"] == pytest.approx(926)
+    west, south, east, north = index["world_bounds_m"]
+    assert grid["origin_m"] == [west, south]
+    assert grid["cols"] * grid["cell_m"] >= east - west
+    assert grid["rows"] * grid["cell_m"] >= north - south
     cells = index["oroca"]
     assert len(cells) == 48
     for cell in cells:
@@ -289,6 +298,7 @@ def test_navigation_export_follows_the_generator_airspace():
             },
         ],
         "oroca": [{"bounds_m": [0, 0, 10000, 10000], "ft": 12300}],
+        "obstacle_grid": {"cols": 1, "rows": 1, "data": "AA=="},
     }
     result = map_features.navigation(airspace, groups, projection)
     assert result["airways"] == [
@@ -330,6 +340,7 @@ def test_navigation_export_follows_the_generator_airspace():
         }
     ]
     assert result["oroca"] == [{"bounds": [0.0, 0.0, 0.5, 1.0], "ft": 12300}]
+    assert result["obstacle_grid"] == airspace["obstacle_grid"]
     airspace["routes"][1]["from_ident"] = "BB"
     with pytest.raises(ValueError, match="not contiguous"):
         map_features.navigation(airspace, groups, projection)

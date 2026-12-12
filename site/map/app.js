@@ -778,6 +778,9 @@ function navlogLeg(leg) {
   distance.append(element("small", leg.total.toFixed(1)));
   const altitude = element("td", leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft));
   altitude.append(element("small", leg.altitude.label));
+  if (leg.altitude.label === "91.177") {
+    altitude.title = "2,000 ft above the highest terrain or obstruction within 4 NM of the leg (14 CFR 91.177(a)(2))";
+  }
   row.append(element("td"), element("td", leg.via || "Direct", "navlog-via"),
     element("td", NavData.pad3(leg.course) + "°"), distance, altitude, element("td"));
   return row;

@@ -36,6 +36,7 @@ class NavData {
     this.airways = new Map((features.airways || []).map(airway => [airway.id, airway]));
     this.limits = features.crossing_limits || [];
     this.unavailable = new Set((features.unavailable_turns || []).map(t => [t.from, t.via, t.at, t.onto, t.to].join(" ")));
+    this.grid = NavData.decodeGrid(features.obstacle_grid);
     this.oroca = (features.oroca || []).map(cell => {
       const [u0, v0, u1, v1] = cell.bounds;
       const a = this.world(u0, v1), b = this.world(u1, v0);
@@ -290,11 +291,66 @@ class NavData {
         const airway = this.airways.get(via);
         leg.altitude = {label: "MEA", ft: airway.legs[waypoints[i].leg]?.mea_ft ?? null};
       } else {
-        leg.altitude = {label: "OROCA", ft: this.orocaAlong(from, to)};
+        leg.altitude = this.grid ? {label: "91.177", ft: this.offAirway(from, to)} :
+          {label: "OROCA", ft: this.orocaAlong(from, to)};
       }
       legs.push(leg);
     }
     return legs;
+  }
+
+  static decodeGrid(grid) {
+    if (!grid?.data) return null;
+    const text = typeof atob === "function" ? atob(grid.data) : Buffer.from(grid.data, "base64").toString("binary");
+    const codes = Uint8Array.from(text, ch => ch.charCodeAt(0));
+    if (codes.length !== grid.cols * grid.rows) return null;
+    return {...grid, codes};
+  }
+
+  // Highest obstacle top (ft) in any grid cell within radius NM of a leg.
+  // null when any such cell is unmeasured land.
+  obstacleNear(a, b, radiusNm = 4) {
+    const g = this.grid;
+    const r = radiusNm * NM_M;
+    const [ox, oz] = g.origin_m;
+    const span = (lo, hi, n) => [Math.max(0, Math.floor(lo / g.cell_m)), Math.min(n - 1, Math.floor(hi / g.cell_m))];
+    const [c0, c1] = span(Math.min(a.x, b.x) - r - ox, Math.max(a.x, b.x) + r - ox, g.cols);
+    const [r0, r1] = span(Math.min(a.z, b.z) - r - oz, Math.max(a.z, b.z) + r - oz, g.rows);
+    let top = 0;
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const code = g.codes[row * g.cols + col];
+        if (code === 0) continue;
+        const cell = {west: ox + col * g.cell_m, south: oz + row * g.cell_m};
+        cell.east = cell.west + g.cell_m;
+        cell.north = cell.south + g.cell_m;
+        if (NavData.rectDistance(a, b, cell) > r) continue;
+        if (code === g.unmeasured) return null;
+        top = Math.max(top, code * g.unit_ft);
+      }
+    }
+    return top;
+  }
+
+  // 14 CFR 91.177(a)(2): 2,000 ft above the highest obstacle within 4 NM of
+  // the course (the whole island is treated as a designated mountainous area).
+  offAirway(a, b) {
+    const top = this.obstacleNear(a, b);
+    return top === null ? null : Math.ceil((top + 2000) / 100) * 100;
+  }
+
+  // Shortest distance in metres between segment ab and a rectangle.
+  static rectDistance(a, b, cell) {
+    if (NavData.crosses(a, b, cell)) return 0;
+    const segment = (p) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = dx * dx + dz * dz;
+      const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len)) : 0;
+      return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+    };
+    const box = (p) => Math.hypot(Math.max(cell.west - p.x, 0, p.x - cell.east), Math.max(cell.south - p.z, 0, p.z - cell.north));
+    return Math.min(box(a), box(b), ...[[cell.west, cell.south], [cell.west, cell.north],
+      [cell.east, cell.south], [cell.east, cell.north]].map(([x, z]) => segment({x, z})));
   }
 
   // Highest OROCA of the 10 NM cells a direct leg passes through.

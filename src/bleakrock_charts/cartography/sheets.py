@@ -1,5 +1,6 @@
 """Render a scale-true island chart. Map geometry is in metres and PDF layout in points."""
 
+import base64
 import math
 
 import numpy as np
@@ -1026,6 +1027,68 @@ def oroca_figures(elevation, data, bounds, maxima=None, basemap=None):
     ]
 
 
+OBSTACLE_GRID_NM = 0.5
+OBSTACLE_UNMEASURED = 255
+
+
+def obstacle_code(figure):
+    """One byte per grid cell: the highest terrain (plus the design allowance)
+    or built obstruction, in hundreds of feet rounded up. 0 is open water and
+    255 marks land that could not be measured."""
+    if not figure["reliable"]:
+        return OBSTACLE_UNMEASURED
+    tops = []
+    if figure["terrain_ft"] is not None and figure["terrain_ft"] > 0:
+        tops.append(figure["terrain_ft"] + OROCA_ALLOWANCE_FT)
+    if figure["obstruction_ft"] is not None:
+        tops.append(figure["obstruction_ft"])
+    if not tops:
+        return 0
+    return min(OBSTACLE_UNMEASURED - 1, math.ceil(max(tops) / 100))
+
+
+def obstacle_grid(elevation, data, bounds, maxima=None, basemap=None):
+    """A fine grid of obstacle tops over the chart for route and terrain planning.
+
+    Cells are OBSTACLE_GRID_NM squares from the south-west chart corner, listed
+    row by row from the south. The atlas takes the highest cell within 4 NM of
+    a direct leg and adds the 14 CFR 91.177(a)(2) mountainous clearance.
+    """
+    west, south, east, north = bounds
+    step = OBSTACLE_GRID_NM * NM
+    cols = math.ceil((east - west) / step - 1e-9)
+    rows = math.ceil((north - south) / step - 1e-9)
+    cells = [
+        (
+            west + c * step,
+            south + r * step,
+            min(east, west + (c + 1) * step),
+            min(north, south + (r + 1) * step),
+        )
+        for r in range(rows)
+        for c in range(cols)
+    ]
+    found = maximum_elevation_figures(
+        elevation,
+        data["terrain"],
+        cells,
+        obstruction_tops(data),
+        maxima=maxima,
+        basemap=basemap,
+    )
+    codes = bytes(obstacle_code(f) for f in found)
+    return {
+        "origin_m": [round(west, 2), round(south, 2)],
+        "cell_m": round(step, 3),
+        "cols": cols,
+        "rows": rows,
+        "unit_ft": 100,
+        "unmeasured": OBSTACLE_UNMEASURED,
+        "source": "terrain",
+        "data": base64.b64encode(codes).decode("ascii"),
+    }
+
+
 def oroca_text(value):
     """Thousands large and hundreds as a superior figure: (12, 5) for 12,500."""
     return str(value // 1000), str(value % 1000 // 100)
@@ -1221,6 +1284,9 @@ def render_chart(
                 {"bounds_m": [round(v, 2) for v in cell], "ft": value}
                 for cell, value in figures
             ]
+            published["obstacle_grid"] = obstacle_grid(
+                elev, data, mp.bounds, maxima, basemap
+            )
         c.saveState()
         draw_orocas(
             c,
