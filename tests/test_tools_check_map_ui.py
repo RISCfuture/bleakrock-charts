@@ -68,8 +68,13 @@ class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def end_headers(self):
+        if self.command == "GET":
+            self.send_header("Cache-Control", "max-age=600")
+        super().end_headers()
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture
 def fixture_site(tmp_path_factory):
     root = tmp_path_factory.mktemp("map-ui")
     charts = root / "charts"
@@ -103,7 +108,7 @@ def fixture_site(tmp_path_factory):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}/bleakrock-charts/"
+        yield f"http://127.0.0.1:{server.server_address[1]}/bleakrock-charts/", site
     finally:
         server.shutdown()
         server.server_close()
@@ -118,10 +123,60 @@ def browser_available():
     return None
 
 
-def test_airport_navaid_and_plate_clicks(fixture_site):
+@pytest.fixture(scope="module", autouse=True)
+def require_browser():
     problem = browser_available()
     if problem:
         if os.environ.get("BLEAKROCK_MAP_UI") == "require":
             pytest.fail(f"Chrome channel {CHANNEL!r} did not start: {problem}")
         pytest.skip(f"Chrome channel {CHANNEL!r} unavailable: {problem}")
-    check_map_ui.check(fixture_site, CHANNEL)
+
+
+def test_airport_navaid_and_plate_clicks(fixture_site):
+    url, _ = fixture_site
+    check_map_ui.check(url, CHANNEL)
+
+
+@pytest.mark.parametrize("new_edition", [False, True])
+def test_warm_cache_and_open_tab_after_deploy(fixture_site, new_edition):
+    url, site = fixture_site
+    manifest = site / "map-assets.json"
+    # SimpleHTTPRequestHandler compares Last-Modified to whole seconds.
+    os.utime(manifest, (1, 1))
+    (previous,) = (site / "map-tiles").iterdir()
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        context = browser.new_context()
+        tab = context.new_page()
+        tab.goto(url + "vfr/?route=APT:MTN+VPTCR")
+        playwright.expect(
+            tab.locator(f'.leaflet-tile-loaded[src*="/{previous.name}/vfr/"]').first
+        ).to_be_visible()
+
+        # Simulate a second deployment at the same origin.
+        previous.rename(previous.with_name("replacement"))
+        data = json.loads(manifest.read_text().replace(previous.name, "replacement"))
+        if new_edition:
+            data["edition"] = "v99.0.0"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+
+        # The first tab still has the old template. A new layer needs uncached tiles.
+        tab.get_by_role("button", name="IFR enroute").click()
+        playwright.expect(tab).to_have_url(url + "ifr/?route=APT:MTN+VPTCR")
+        if new_edition:
+            playwright.expect(tab.locator("#notice a")).to_have_text("Reload")
+            playwright.expect(tab.locator("#notice")).to_contain_text("updated chart")
+            playwright.expect(tab.locator('img[src*="/replacement/"]')).to_have_count(0)
+            browser.close()
+            return
+
+        playwright.expect(
+            tab.locator('.leaflet-tile-loaded[src*="/replacement/ifr/"]').first
+        ).to_be_visible()
+        playwright.expect(tab.locator("#notice")).to_be_hidden()
+        warm = context.new_page()
+        warm.goto(url + "vp/vptcr/")
+        playwright.expect(
+            warm.locator('.leaflet-tile-loaded[src*="/replacement/vfr/"]').first
+        ).to_be_visible()
+        browser.close()

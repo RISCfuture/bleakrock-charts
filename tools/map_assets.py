@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -164,6 +165,9 @@ def build(charts, output, features_path=FEATURES):
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".atlas-", dir=output) as temporary:
         stage = Path(temporary)
+        # A Pages rebuild can change the renderer without changing the edition.
+        # Keep one cache key for the entire build, including both chart layers.
+        tile_root = Path("map-tiles") / secrets.token_hex(8)
         for layer, name in LAYERS.items():
             with pymupdf.open(charts / name) as document:
                 if len(document) != 1:
@@ -172,10 +176,10 @@ def build(charts, output, features_path=FEATURES):
                 frame = registered_frame(
                     page, source["frame"], source["world_bounds_m"]
                 )
-                width, height = render_layer(page, frame, stage / "map-tiles" / layer)
+                width, height = render_layer(page, frame, stage / tile_root / layer)
             manifest.update(width=width, height=height)
             manifest["layers"][layer] = {
-                "tiles": f"map-tiles/{layer}/{{z}}/{{x}}/{{y}}.webp"
+                "tiles": f"{tile_root.as_posix()}/{layer}/{{z}}/{{x}}/{{y}}.webp"
             }
         manifest["plates"] = render_plates(charts / TERMINAL, stage)
         (stage / "map-assets.json").write_text(

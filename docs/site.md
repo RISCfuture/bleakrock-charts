@@ -85,3 +85,9 @@ For the browser interface, edit [the map frontend](../site/map/). For tile densi
 ## Deploy
 
 Set the repository's **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Pushing site changes to `main` rebuilds the viewer against the published edition named in the feature index. When a new index reaches `main` before its release is public, the previous deployment stays live. A successful **Publish pilot charts** workflow triggers Pages again after the downloads become public. You can also run **Publish interactive chart map** manually.
+
+### Refresh cached tiles
+
+Every Pages build gives both chart layers a new directory under `map-tiles/`, even for a rebuild of the same edition. To force a refresh, run **Actions → Publish interactive chart map → Run workflow** on `main`, or run `gh workflow run pages.yml --ref main`. No chart release is needed.
+
+The atlas revalidates `map-assets.json` and the feature index on load. The browser can reuse tiles within a deployment. Old cached files expire normally, and the new map requests different URLs. If an open tab encounters a missing tile after a rebuild, it checks for a replacement layer. When the chart edition changes, reload the atlas to pick up the matching map and navigation data.

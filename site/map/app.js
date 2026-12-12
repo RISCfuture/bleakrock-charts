@@ -111,7 +111,9 @@ function showNotice(message) {
 }
 
 async function json(path) {
-  const response = await fetch(atlasRoot + path);
+  // Revalidate the manifest and facility index. Leaflet can cache the much
+  // larger tile images normally because their paths identify one build.
+  const response = await fetch(atlasRoot + path, {cache: "no-cache"});
   if (!response.ok) throw new Error(path + " " + response.status);
   return response.json();
 }
@@ -120,22 +122,48 @@ function coordinate(x, y) {
   return map.unproject([x * assets.width, y * assets.height], assets.maxZoom);
 }
 
-function setChart(selected) {
-  chart = selected;
-  for (const item of fixEntries) {
-    if (item.fix.kind === "VP") item.marker.getElement().hidden = chart !== "vfr";
+async function recoverTiles(layer) {
+  // Pages replaces the previous tile directory on deploy. An open tab may
+  // first discover that on a pan or zoom. Check once per layer, and only
+  // replace it if the server actually has a different, compatible tile set.
+  if (tiles !== layer) return;
+  try {
+    const latest = await json("map-assets.json");
+    if (tiles !== layer) return;
+    const registration = ["edition", "gameBuild", "width", "height", "tileSize", "maxZoom"];
+    if (registration.some(key => latest[key] !== assets[key])) {
+      showNotice("An updated chart is available.");
+      return;
+    }
+    if (latest.layers[chart].tiles !== assets.layers[chart].tiles) {
+      assets = latest;
+      loadTiles();
+      return;
+    }
+  } catch (error) {
+    console.warn("Could not check for updated chart tiles.", error);
   }
+  if (tiles === layer) showNotice("Some chart tiles could not load.");
+}
+
+function loadTiles() {
   if (tiles) tiles.remove();
   const layer = L.tileLayer(atlasRoot + assets.layers[chart].tiles, {
     bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 1,
     minNativeZoom: 0, maxNativeZoom: assets.maxZoom, noWrap: true, keepBuffer: 1
   });
   tiles = layer;
-  layer.on("tileerror", () => {
-    if (tiles === layer) showNotice("Some chart tiles could not load.");
-  });
+  layer.once("tileerror", () => recoverTiles(layer));
   $("notice").hidden = true;
   layer.addTo(map);
+}
+
+function setChart(selected) {
+  chart = selected;
+  for (const item of fixEntries) {
+    if (item.fix.kind === "VP") item.marker.getElement().hidden = chart !== "vfr";
+  }
+  loadTiles();
   for (const control of layerButtons) {
     control.disabled = false;
     control.setAttribute("aria-pressed", String(control.dataset.chart === chart));
