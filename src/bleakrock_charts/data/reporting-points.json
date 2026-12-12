@@ -1,0 +1,144 @@
+[
+  {
+    "airport": "CW",
+    "serves": {
+      "BS": "Crowe is almost exactly on the northeast extension of the Beggs runway, across the inlet."
+    }
+  },
+  {
+    "site": "SPS",
+    "serves": {
+      "BS": "The skerries and dock mark the east side of the bay, well east of the runway axis."
+    }
+  },
+  {
+    "landmark": "Redshore Lighthouse 1",
+    "name": "Beggs Light",
+    "ident": "VPBGL",
+    "serves": {
+      "BS": "The light across the water separates northbound coastal traffic from the Crowe line.",
+      "CW": "The light marks the southwest arrival over water. Keep the high ground east of the inlet in sight.",
+      "TM": "The light across the inlet identifies traffic approaching Tinman from the southeast."
+    }
+  },
+  {
+    "site": "WHM",
+    "serves": {
+      "ESL": "The settlement sits on the northwestern extension of the runway."
+    }
+  },
+  {
+    "site": "GMF",
+    "serves": {
+      "ESL": "The fork and dock identify the northeast side of the circuit, distinct from the Whiles Manor approach."
+    }
+  },
+  {
+    "site": "3CR",
+    "serves": {
+      "MTN": "The village is on the north runway extension and the familiar route to Boyce.",
+      "BC": "The village marks the southwest arrival from Morton, close to the runway axis."
+    }
+  },
+  {
+    "site": "WSF",
+    "serves": {
+      "MTN": "The farm marks the eastern side of the north–south runway, useful for joining downwind.",
+      "JS": "The farm lies almost on the northeast runway extension from Jones."
+    }
+  },
+  {
+    "site": "VGL",
+    "serves": {
+      "OKN": "The village identifies the western approach to the airport plateau."
+    }
+  },
+  {
+    "landmark": "Flint Firetower 1",
+    "name": "Flint Lookout",
+    "ident": "VPFLK",
+    "serves": {
+      "OKN": "The lookout above Flint Marsh identifies traffic on the south-southwest side of the field."
+    }
+  },
+  {
+    "site": "WWS",
+    "serves": {
+      "OKN": "The site lies close to the southeast runway extension. The climb to the plateau is substantial."
+    }
+  },
+  {
+    "bend": [
+      41084.59,
+      19384.71
+    ],
+    "name": "Sparks Bend",
+    "ident": "VPSBD",
+    "serves": {
+      "SPK": "The broad southward bend of the river north of Sparks marks the northwest side of the valley."
+    }
+  },
+  {
+    "landmark": "Waking Lighthouse 1",
+    "name": "Godswood Light",
+    "ident": "VPGDL",
+    "serves": {
+      "BL": "The coastal light marks the southwest side of the open lowland west of the hills."
+    }
+  },
+  {
+    "summit": [
+      -34352,
+      -23760
+    ],
+    "name": "Skylark Hill",
+    "ident": "VPSKH",
+    "serves": {
+      "BL": "Report abeam the isolated 2,823 ft hill south of Ball, using the lower ground to its west.",
+      "LLS": "The 2,823 ft hill identifies traffic approaching from the north along the plains. Report abeam."
+    }
+  },
+  {
+    "site": "LNF",
+    "serves": {
+      "BC": "The fishery on the coast marks a northwest arrival across the runway axis."
+    }
+  },
+  {
+    "site": "GDV",
+    "serves": {
+      "BC": "The village marks northbound departures and arrivals from the north, away from the coastal fishery.",
+      "LLS": "The village identifies the northwest sector across the low ground toward Boyce."
+    }
+  },
+  {
+    "landmark": "Waking Lighthouse 4",
+    "name": "Jones Light",
+    "ident": "VPJLT",
+    "serves": {
+      "JS": "The light near the coast separates traffic from the north from traffic along the northeast runway axis."
+    }
+  },
+  {
+    "landmark": "Waking Lighthouse 5",
+    "name": "Greyhound Light",
+    "ident": "VPGHL",
+    "serves": {
+      "LLS": "The light at the east end of Greyhound Lake marks the eastern side of the circuit."
+    }
+  },
+  {
+    "landmark": "Redshore Lighthouse 4",
+    "name": "Sharktooth Light",
+    "ident": "VPSTL",
+    "serves": {
+      "RKM": "Report abeam Sharktooth Isle on the seaward side for the arrival by water toward the Caraway River."
+    }
+  },
+  {
+    "site": "SHR",
+    "serves": {
+      "TM": "The ranch just east of the northern runway extension identifies the near end of the valley."
+    }
+  }
+]

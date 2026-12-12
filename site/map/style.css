@@ -71,6 +71,15 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .pinned .feature { display: flex; flex-direction: column; }
 .feature-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .feature-body > dl:first-child { margin-top: 0; }
+.checkpoint-row { display: flex; width: 100%; gap: .4rem; align-items: center; text-align: left; padding: .35rem 0; border-top: 1px solid var(--faint); }
+.checkpoint-row > span:first-child { color: var(--link); font-weight: 650; }
+.checkpoint-row:hover > span:first-child { text-decoration: underline; }
+@media (min-width: 700px) {
+  .feature:has(.checkpoint-row) { --limit: min(505px, calc(100dvh - 220px)); }
+}
+.checkpoint-row small { display: inline-block; font: 600 .74rem/1.3 ui-monospace, monospace; color: var(--body); }
+.checkpoint-row > span:last-child { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .85rem; }
+.feature-head h2 { overflow-wrap: anywhere; }
 .feature-head, .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .7rem; }
 .feature-head h2, .dialog-head h2 { line-height: 1.15; letter-spacing: -.035em; font-size: 1.35rem; }
 .feature-head { align-items: center; gap: .45rem; flex-wrap: nowrap; }

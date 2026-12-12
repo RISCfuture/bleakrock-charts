@@ -195,9 +195,20 @@ def spot_symbol(c, x, y, highest=False):
 
 
 def _cultural_marks(c, mp, data, labels):
+    selected = {(p["x"], p["z"]) for p in data.get("checkpoints", [])}
+    villages = settlement_sites(data)
+    others = cultural_sites(data)
+    for site in data.get("airports", []):
+        if (
+            site.get("chart_role") == "cultural"
+            and (site["x"], site["z"]) in selected
+            and site not in villages
+            and site not in others
+        ):
+            others.append(site)
     for village, sites in (
-        (True, settlement_sites(data)),
-        (False, cultural_sites(data)),
+        (True, villages),
+        (False, others),
     ):
         for site in sites:
             x, y = mp.point(site["x"], site["z"])
@@ -211,6 +222,8 @@ def _cultural_marks(c, mp, data, labels):
             else:
                 cultural_symbol(c, x, y)
             labels.protect(x, y, 2)
+            if (site["x"], site["z"]) in selected:
+                continue
             labels.items.append(
                 Label(
                     x,

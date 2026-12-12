@@ -33,13 +33,13 @@
     </a>
   </header>
   <main aria-label="Interactive chart">
-    <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports and navaids. Use FPL to plan a route.</p>
+    <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports, navaids and waypoints. Use FPL to plan a route.</p>
     <div class="chart-tools" aria-label="Chart controls">
       <div class="layer-switch surface" role="group" aria-label="Chart layer">
         <button type="button" data-chart="vfr" aria-pressed="true" disabled>VFR sectional</button>
         <button type="button" data-chart="ifr" aria-pressed="false" disabled>IFR enroute</button>
       </div>
-      <button class="icon-button surface" type="button" id="find" aria-label="Find an airport or navaid" title="Find an airport or navaid" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button class="icon-button surface" type="button" id="find" aria-label="Find a location" title="Find a location" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
     </div>
     <div class="fpl-tools">
       <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL</button>
@@ -69,6 +69,7 @@
               <li>Separate fixes and airways with spaces. Fixes with no airway between them are flown direct.</li>
               <li>Airports, VORs and NDBs that share an identifier take a type: <code>APT:MTN</code>, <code>VOR:MTN</code>, <code>NDB:MTN</code>. A bare <code>MTN</code> is read as the airport at either end of the route and as the airway's station type next to an airway.</li>
               <li>Intersections by name: <code>TAVRI</code>. Airways between two of their fixes: <code>BS V13 OKN</code>.</li>
+              <li>Use the five-letter code for a VFR reporting point, such as <code>VPTCR</code> for Three Corners. Airport checkpoints keep their airport code, such as <code>APT:CW</code> for Crowe.</li>
               <li>Points: grid position as printed on the plates, <code>N2.41W11.07</code> (kilometres), or a VOR radial and distance, <code>OKN163027</code> (OKN R-163, 27 NM).</li>
             </ul>
           </details>
@@ -100,8 +101,8 @@
   </main>
   <footer><span>For simulation only</span><div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div></footer>
   <dialog id="search-dialog" aria-labelledby="search-title">
-    <div class="dialog-head"><h2 id="search-title">Find an airport or navaid</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <label class="sr-only" for="query">Airport or navaid name or identifier</label>
+    <div class="dialog-head"><h2 id="search-title">Find a location</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <label class="sr-only" for="query">Airport, navaid or waypoint name or identifier</label>
     <input id="query" type="search" placeholder="Name or identifier" autocomplete="off" spellcheck="false">
     <div id="search-results"></div>
     <p class="sr-only" role="status" id="result-count"></p>

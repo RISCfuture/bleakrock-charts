@@ -266,6 +266,30 @@ def navigation(airspace, groups, projection):
     }
 
 
+def reporting_points(airspace, bounds):
+    """Convert the generator's reviewed positions and printed hits to atlas coordinates."""
+    west, south, east, north = bounds
+    result = []
+    for p in airspace.get("reporting_points", []):
+        if len(p.get("hits", [])) != 3:
+            raise ValueError(f"Missing printed checkpoint artwork for {p['ident']}")
+        result.append(
+            {
+                "ident": p["ident"],
+                "name": p["name"],
+                "kind": p["kind"],
+                "x": round((p["x"] - west) / (east - west), 10),
+                "y": round((north - p["z"]) / (north - south), 10),
+                "hits": p["hits"],
+                "airports": [
+                    {key: a[key] for key in ("ident", "bearing", "nm")}
+                    for a in p["airports"]
+                ],
+            }
+        )
+    return result
+
+
 def add_radio_hits(page, frame, groups, layer):
     """Locate the radio label's actual printed name, frequency and callsign."""
     import pymupdf
@@ -484,6 +508,7 @@ def generate(data_path, charts, edition):
         "frame": vfr,
         "world_bounds_m": list(projection.bounds),
         "groups": groups,
+        "reporting_points": reporting_points(airspace, projection.bounds),
         **navigation(airspace, groups, projection),
     }
 

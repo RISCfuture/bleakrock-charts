@@ -338,6 +338,16 @@ def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
             text(c, L + i * w + 1, y - 13, f"{level:,}", 6.8, INK)
         y -= 30
         para("Contour interval 500 ft where surveyed.")
+        if data.get("checkpoints"):
+            from bleakrock_charts.cartography.checkpoints import caption as vp_caption
+            from bleakrock_charts.cartography.checkpoints import flag
+
+            y -= 8
+            village_symbol(c, L + 10, y - 2)
+            flag(c, L + 10, y, 4, 14)
+            vp_caption(c, L + 50, y - 3, "VILLAGE", "VPXYZ")
+            text(c, L + 83, y + 1, "VFR checkpoint and waypoint", 8.2)
+            y -= 14
         for name, draw in (
             ("Spot elevation", lambda x, y: spot_symbol(c, x, y)),
             ("Highest measured terrain", lambda x, y: spot_symbol(c, x, y, True)),

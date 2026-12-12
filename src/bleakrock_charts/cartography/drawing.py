@@ -511,6 +511,8 @@ class Labels:
                     variants.extend(((gap, -1.5), (-w - gap, -1.5)))
                 if lb.centered and offset == 0:
                     variants.insert(0, (-w / 2, -h / 2))
+                if offset == 0:
+                    variants[:0] = getattr(lb, "preferred", ())
                 for dx, dy in variants:
                     x, y = lb.x + dx, lb.y + dy
                     rect = (x - 1, y - 1, x + w + 1, y + h + 1)

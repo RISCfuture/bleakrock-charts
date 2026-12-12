@@ -167,6 +167,67 @@ def check_planner(page, base_url, features, assets):
     expect(legs.locator("td").nth(4)).to_have_text("25,100OROCA")
 
 
+def check_reporting_points(page, base_url, features):
+    """Check printed flags and labels independently of the point marker."""
+    page.goto(base_url + "vfr/")
+    expect(page.locator("#fpl")).to_be_enabled()
+    for point in features["reporting_points"]:
+        family = "airport" if point["kind"] == "Airport" else "vp"
+        path = f"{family}/{point['ident'].lower()}/"
+        for lft, top, right, bottom in point["hits"]:
+            page.evaluate(
+                "([x,y]) => map.setView(coordinate(x,y), assets.maxZoom, {animate: false})",
+                [(lft + right) / 2, (top + bottom) / 2],
+            )
+            box = page.locator("#map").bounding_box()
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            expect(page).to_have_url(base_url + path)
+            page.get_by_role("button", name="Close details").click()
+            # Leaflet leaves the fading popover over the next chart target.
+            expect(page.locator(".leaflet-popup")).to_have_count(0)
+
+    for query in ("Three Corners", "vptcr"):
+        page.locator("#find").click()
+        page.locator("#query").fill(query)
+        page.locator("#search-results button").filter(has_text="Three Corners").click()
+        expect(page).to_have_url(base_url + "vp/vptcr/")
+        page.get_by_role("button", name="Close details").click()
+
+    page.goto(base_url + "airport/mtn/?chart=ifr")
+    panel = page.locator(".feature")
+    panel.locator(".checkpoint-row").filter(has_text="VPTCR").click()
+    expect(page).to_have_url(base_url + "vp/vptcr/?chart=ifr")
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == "VPTCR"
+    panel.locator(".checkpoint-row").filter(has_text="Boyce").click()
+    expect(page).to_have_url(base_url + "airport/bc/?chart=ifr&route=VPTCR")
+    panel.locator(".checkpoint-row").filter(has_text="VPLNF").click()
+    expect(page).to_have_url(base_url + "vp/vplnf/?chart=ifr&route=VPTCR")
+
+    route = "APT:MTN VPTCR APT:BC VPLNF"
+    page.goto(base_url + "vfr/?fpl=route")
+    text = page.locator("#route-text")
+    text.fill(route.lower())
+    text.press("Enter")
+    expect(text).to_have_value(route)
+    page.locator("#route-reverse").click()
+    expect(text).to_have_value("VPLNF APT:BC VPTCR APT:MTN")
+    page.locator("#route-reverse").click()
+    page.locator("#tab-navlog").click()
+    page.locator("#copy-plan").click()
+    copied = page.evaluate("window.copied")
+    assert copied == base_url + "vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog"
+    page.goto(copied)
+    expect(page.locator("#navlog-total")).to_have_text("12.9 NM")
+    page.get_by_role("button", name="Remove VPTCR from route").click()
+    assert page.evaluate("plan.text") == "APT:MTN APT:BC VPLNF"
+    page.goto(base_url + "airport/bs/")
+    panel.locator(".checkpoint-row").filter(has_text="Crowe").click()
+    expect(page).to_have_url(base_url + "airport/cw/")
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == "APT:CW"
+
+
 def check(base_url, browser_channel):
     base_url = base_url.rstrip("/") + "/"
     with sync_playwright() as playwright:
@@ -323,6 +384,8 @@ def check(base_url, browser_channel):
         expect(dialog).not_to_be_visible()
         expect(page).to_have_url(base_url + f"airport/{code}/?chart=ifr")
         check_planner(page, base_url, features, assets)
+        if features.get("reporting_points"):
+            check_reporting_points(page, base_url, features)
         page.goto(base_url + "airport/" + code + "/?chart=ifr")
         page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()

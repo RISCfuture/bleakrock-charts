@@ -71,7 +71,22 @@ def write_frontend(output, repository, index):
     shutil.copytree(
         SITE, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.html")
     )
+    # A local review may use a fresh sectional with the previous released
+    # terminal book. The routed HTML and the downloaded index must agree.
+    if read_index(output / "features.json") != index:
+        (output / "features.json").write_text(
+            json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
     page = (SITE / "index.html").read_text(encoding="utf-8")
+    if index.get("preview"):
+        page = page.replace(
+            "__REPOSITORY_URL__/releases/download/__EDITION__/Bleakrock-Pilot-Chart-Pack.zip",
+            "__BASE__vfr.pdf",
+        )
+        page = page.replace("Download chart pack", "Preview sectional")
+        page = page.replace(
+            "__REPOSITORY_URL__/releases/tag/__EDITION__", "__BASE__vfr.pdf"
+        ).replace("Edition __EDITION__", "VFR preview")
     feature_digest = hashlib.sha256((output / "features.json").read_bytes()).hexdigest()
     page = page.replace("__FEATURES_DIGEST__", feature_digest[:12])
     # Pages caches files independently. Bind each HTML build to its own UI
