@@ -230,6 +230,10 @@ def navigation(airspace, groups, projection):
                     for m in fix["makeups"]
                 ],
             }
+
+    # A turn onto another airway can name a fix defined much later in the
+    # register (e.g. V12 references TAVRI on V13). Resolve after indexing.
+    for leg in airspace["routes"]:
         crossings = leg.get("mca_evaluations") or [{}] * len(leg.get("turns", []))
         for turn, crossing in zip(leg.get("turns", []), crossings, strict=True):
             row = {

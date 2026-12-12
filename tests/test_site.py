@@ -42,6 +42,8 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
             digest = hashlib.sha256((out / path.path).read_bytes()).hexdigest()
             assert path.query == f"v={digest[:12]}"
     assert json.loads((out / "features.json").read_text(encoding="utf-8")) == index
+    digest = hashlib.sha256((out / "features.json").read_bytes()).hexdigest()
+    assert f'data-features="features.json?v={digest[:12]}"' in markup
     assert (out / ".nojekyll").is_file()
     for name, query in build_site.OLD_LINKS.items():
         redirect = (out / name).read_text(encoding="utf-8")

@@ -142,7 +142,9 @@ dialog::backdrop { background: #0b23376b; }
 #route-text { display: block; width: 100%; resize: vertical; min-height: 4.2em; font: 600 .95rem/1.45 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .02em; text-transform: uppercase; padding: .45rem .55rem; }
 .route-buttons { display: flex; align-items: center; gap: 1rem; margin-top: .2rem; }
 .route-buttons .text-link .icon { width: 1em; height: 1em; }
-.route-warnings { margin: .6rem 0 0; padding: 0; list-style: none; }
+.route-warnings { margin: .6rem 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.route-warnings:empty { display: none; }
+#navlog-warnings { margin: 0 0 .6rem; }
 .route-warnings li { padding: .4rem .55rem; margin-top: .3rem; background: #fff4e0; border-left: 3px solid #b86a00; border-radius: 3px; color: #5a3500; font-size: .84rem; }
 .route-help { margin-top: .7rem; border-top: 1px solid var(--faint); padding-top: .45rem; color: var(--body); font-size: .84rem; }
 .route-help summary { cursor: pointer; font-weight: 650; color: var(--ink); }
@@ -208,6 +210,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .feature { --limit: calc(100dvh - 190px); }
 }
 @media (max-width: 360px) {
+  .layer-switch button { padding-inline: .28rem; font-size: .81rem; }
   .feature { padding-inline: .65rem; }
   .feature-head { gap: .25rem; }
   .feature-head h2 { font-size: 1.03rem; }

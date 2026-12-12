@@ -267,7 +267,8 @@ def test_navigation_export_follows_the_generator_airspace():
                 "to_ident": "FIXXA",
                 "mea_ft": 9000,
                 "moca_ft": 8000,
-                "fixes": [fix],
+                # The first leg references an intersection defined on a later leg.
+                "fixes": [],
                 "turns": [
                     turn,
                     turn

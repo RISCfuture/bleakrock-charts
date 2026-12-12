@@ -599,13 +599,14 @@ function enableControls() {
 
 // Flight planner ----------------------------------------------------------
 
-function setRoute(text, warn = false) {
+function setRoute(text) {
   const result = nav.parse(text);
   plan.text = result.text;
   plan.result = result;
   $("route-text").value = result.text;
-  const list = $("route-warnings");
-  list.replaceChildren(...(warn ? result.warnings : []).map((w) => element("li", w)));
+  for (const id of ["route-warnings", "navlog-warnings"]) {
+    $(id).replaceChildren(...result.warnings.map((w) => element("li", w)));
+  }
   renderNavlog(result);
   drawRoute(result);
   return result;
@@ -613,7 +614,7 @@ function setRoute(text, warn = false) {
 
 function editRoute(text) {
   const before = plan.text;
-  setRoute(text, true);
+  setRoute(text);
   if (plan.text !== before) recordRoute(true);
 }
 
@@ -845,6 +846,12 @@ function showPlan(tab) {
 }
 
 function enablePlanner() {
+  // Clicking Update or Navlog also blurs the textarea. Parse the edit only
+  // once so the second event doesn't erase warnings for removed tokens.
+  function applyEdit() {
+    const text = $("route-text").value;
+    if (text !== plan.text) editRoute(text);
+  }
   const toggle = $("fpl");
   toggle.disabled = false;
   toggle.onclick = () => {
@@ -854,7 +861,7 @@ function enablePlanner() {
   };
   for (const name of ["route", "navlog"]) {
     $("tab-" + name).onclick = () => {
-      if (name === "navlog") editRoute($("route-text").value);
+        applyEdit();
       showPlan(name);
       recordRoute(true);
     };
@@ -872,7 +879,7 @@ function enablePlanner() {
   };
   $("route-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    editRoute($("route-text").value);
+    applyEdit();
   });
   $("route-text").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -880,9 +887,7 @@ function enablePlanner() {
       editRoute($("route-text").value);
     }
   });
-  $("route-text").addEventListener("blur", () => {
-    if ($("route-text").value !== plan.text) editRoute($("route-text").value);
-  });
+  $("route-text").addEventListener("blur", applyEdit);
   $("route-clear").onclick = () => {
     editRoute("");
     $("route-text").focus();
@@ -895,7 +900,7 @@ function enablePlanner() {
 
 async function start() {
   try {
-    const [assetData, features] = await Promise.all([json("map-assets.json"), json("features.json")]);
+    const [assetData, features] = await Promise.all([json("map-assets.json"), json(document.documentElement.dataset.features)]);
     assets = assetData;
     if (assets.edition !== features.edition || String(assets.gameBuild) !== String(features.game_build)) {
       throw new Error("The map and features belong to different editions.");

@@ -52,9 +52,14 @@ def check_planner(page, base_url, features, assets):
     warnings = page.locator("#route-warnings li")
     expect(warnings).to_have_count(2)
     expect(warnings.nth(1)).to_contain_text("ZZZZZ")
+    text.fill(normalized + " zzzzz")
+    page.get_by_role("button", name="Update route").click()
+    expect(warnings).to_have_count(1)
+    expect(warnings).to_contain_text("ZZZZZ")
     query = normalized.replace(" ", "+")
     expect(page).to_have_url(base_url + f"ifr/?route={query}&fpl=route")
     page.get_by_role("tab", name="Navlog").click()
+    expect(page.locator("#navlog-warnings")).to_contain_text("ZZZZZ")
     rows = page.locator("#navlog .navlog-fix-row")
     expect(rows).to_have_count(len(airway["fixes"]))
     legs = page.locator("#navlog .navlog-leg")
@@ -146,6 +151,20 @@ def check_planner(page, base_url, features, assets):
         ]"""
     )
     assert parsed == [1, "APT:MTN VOR:MTN", "APT:MTN V11 APT:OKN"], parsed
+
+    # The same two airways at Beggs have different restrictions by direction.
+    page.goto(base_url + "ifr/?route=ESL+V15+BS+V17+SPK&fpl=navlog")
+    warning = page.locator("#navlog-warnings")
+    expect(warning).to_contain_text("turn at BS from V15 onto V17")
+    page.locator("#tab-route").click()
+    page.locator("#route-reverse").click()
+    page.locator("#tab-navlog").click()
+    expect(warning).to_be_empty()
+    expect(rows.filter(has_text="BS")).to_contain_text("MTA 12,700")
+    page.goto(base_url + "ifr/?route=BS+V13+OKN&fpl=navlog")
+    expect(rows.filter(has_text="TAVRI")).to_contain_text("MCA 9,100")
+    page.goto(base_url + "vfr/?route=MTN+SPK&fpl=navlog")
+    expect(legs.locator("td").nth(4)).to_have_text("25,100OROCA")
 
 
 def check(base_url, browser_channel):
@@ -333,4 +352,4 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     check(args.url, args.browser_channel)
-    print("Verified chart switching and terminal plate links.")
+    print("Verified chart switching, terminal plate links and flight planning.")

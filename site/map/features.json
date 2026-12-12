@@ -1841,8 +1841,8 @@
     {
       "name": "NORVA",
       "ident": "NORVA",
-      "x": 0.3250451909,
-      "y": 0.1964516056,
+      "x": 0.3250451788,
+      "y": 0.196451624,
       "radials": [
         {
           "ident": "OKN",
@@ -1859,8 +1859,8 @@
     {
       "name": "LUMIR",
       "ident": "LUMIR",
-      "x": 0.6828169682,
-      "y": 0.3197645751,
+      "x": 0.682816965,
+      "y": 0.3197645966,
       "radials": [
         {
           "ident": "SPK",
@@ -1877,8 +1877,8 @@
     {
       "name": "KELVO",
       "ident": "KELVO",
-      "x": 0.6214309595,
-      "y": 0.3453724278,
+      "x": 0.6214309534,
+      "y": 0.3453724496,
       "radials": [
         {
           "ident": "BS",
@@ -2224,6 +2224,197 @@
       "via": "V16",
       "to": "KELVO",
       "onto": "V17"
+    }
+  ],
+  "crossing_limits": [
+    {
+      "at": "BC",
+      "from": "CL",
+      "via": "A7",
+      "to": "BL",
+      "onto": "A7",
+      "mca_ft": 9400,
+      "mta_ft": null
+    },
+    {
+      "at": "BS",
+      "from": "KELVO",
+      "via": "V17",
+      "to": "ESL",
+      "onto": "V15",
+      "mca_ft": null,
+      "mta_ft": 12700
+    },
+    {
+      "at": "BS",
+      "from": "MTN",
+      "via": "V11",
+      "to": "ESL",
+      "onto": "V15",
+      "mca_ft": 8700,
+      "mta_ft": null
+    },
+    {
+      "at": "BS",
+      "from": "MTN",
+      "via": "V11",
+      "to": "KELVO",
+      "onto": "V17",
+      "mca_ft": 9600,
+      "mta_ft": null
+    },
+    {
+      "at": "BS",
+      "from": "TAVRI",
+      "via": "V13",
+      "to": "ESL",
+      "onto": "V15",
+      "mca_ft": null,
+      "mta_ft": 12700
+    },
+    {
+      "at": "BS",
+      "from": "TAVRI",
+      "via": "V13",
+      "to": "KELVO",
+      "onto": "V17",
+      "mca_ft": null,
+      "mta_ft": 12700
+    },
+    {
+      "at": "CL",
+      "from": "BC",
+      "via": "A7",
+      "to": "TM",
+      "onto": "G16",
+      "mca_ft": 11900,
+      "mta_ft": null
+    },
+    {
+      "at": "CTP",
+      "from": "OKN",
+      "via": "R18",
+      "to": "GVS",
+      "onto": "R18",
+      "mca_ft": 13300,
+      "mta_ft": null
+    },
+    {
+      "at": "CW",
+      "from": "NTG",
+      "via": "B9",
+      "to": "TM",
+      "onto": "G16",
+      "mca_ft": 12300,
+      "mta_ft": null
+    },
+    {
+      "at": "ESL",
+      "from": "OKN",
+      "via": "V12",
+      "to": "BS",
+      "onto": "V15",
+      "mca_ft": null,
+      "mta_ft": 14800
+    },
+    {
+      "at": "FHR",
+      "from": "GVS",
+      "via": "R18",
+      "to": "NTG",
+      "onto": "B9",
+      "mca_ft": 15100,
+      "mta_ft": null
+    },
+    {
+      "at": "KELVO",
+      "from": "BS",
+      "via": "V17",
+      "to": "SPK",
+      "onto": "V17",
+      "mca_ft": null,
+      "mta_ft": 16100
+    },
+    {
+      "at": "KELVO",
+      "from": "SPK",
+      "via": "V17",
+      "to": "BS",
+      "onto": "V17",
+      "mca_ft": null,
+      "mta_ft": 13600
+    },
+    {
+      "at": "NTG",
+      "from": "CW",
+      "via": "B9",
+      "to": "FHR",
+      "onto": "B9",
+      "mca_ft": 14700,
+      "mta_ft": null
+    },
+    {
+      "at": "OKN",
+      "from": "BL",
+      "via": "A7",
+      "to": "NORVA",
+      "onto": "V16",
+      "mca_ft": 13800,
+      "mta_ft": null
+    },
+    {
+      "at": "OKN",
+      "from": "CTP",
+      "via": "R18",
+      "to": "NORVA",
+      "onto": "V16",
+      "mca_ft": 15200,
+      "mta_ft": null
+    },
+    {
+      "at": "OKN",
+      "from": "ESL",
+      "via": "V12",
+      "to": "NORVA",
+      "onto": "V16",
+      "mca_ft": 15200,
+      "mta_ft": null
+    },
+    {
+      "at": "OKN",
+      "from": "MTN",
+      "via": "V11",
+      "to": "NORVA",
+      "onto": "V16",
+      "mca_ft": 13800,
+      "mta_ft": null
+    },
+    {
+      "at": "OKN",
+      "from": "TAVRI",
+      "via": "V13",
+      "to": "NORVA",
+      "onto": "V16",
+      "mca_ft": 13800,
+      "mta_ft": null
+    },
+    {
+      "at": "TAVRI",
+      "from": "BS",
+      "via": "V13",
+      "to": "OKN",
+      "onto": "V13",
+      "mca_ft": 9100,
+      "mta_ft": null
+    },
+    {
+      "at": "TM",
+      "from": "CW",
+      "via": "G16",
+      "to": "CL",
+      "onto": "G16",
+      "mca_ft": 13300,
+      "mta_ft": null
     }
   ],
   "oroca": [
@@ -2658,197 +2849,6 @@
         1.0
       ],
       "ft": 5700
-    }
-  ],
-  "crossing_limits": [
-    {
-      "at": "BS",
-      "from": "KELVO",
-      "via": "V17",
-      "to": "ESL",
-      "onto": "V15",
-      "mca_ft": null,
-      "mta_ft": 12700
-    },
-    {
-      "at": "BS",
-      "from": "MTN",
-      "via": "V11",
-      "to": "ESL",
-      "onto": "V15",
-      "mca_ft": 8700,
-      "mta_ft": null
-    },
-    {
-      "at": "BS",
-      "from": "MTN",
-      "via": "V11",
-      "to": "KELVO",
-      "onto": "V17",
-      "mca_ft": 9600,
-      "mta_ft": null
-    },
-    {
-      "at": "BS",
-      "from": "TAVRI",
-      "via": "V13",
-      "to": "ESL",
-      "onto": "V15",
-      "mca_ft": null,
-      "mta_ft": 12700
-    },
-    {
-      "at": "BS",
-      "from": "TAVRI",
-      "via": "V13",
-      "to": "KELVO",
-      "onto": "V17",
-      "mca_ft": null,
-      "mta_ft": 12700
-    },
-    {
-      "at": "BC",
-      "from": "CL",
-      "via": "A7",
-      "to": "BL",
-      "onto": "A7",
-      "mca_ft": 9400,
-      "mta_ft": null
-    },
-    {
-      "at": "CTP",
-      "from": "OKN",
-      "via": "R18",
-      "to": "GVS",
-      "onto": "R18",
-      "mca_ft": 13300,
-      "mta_ft": null
-    },
-    {
-      "at": "CL",
-      "from": "BC",
-      "via": "A7",
-      "to": "TM",
-      "onto": "G16",
-      "mca_ft": 11900,
-      "mta_ft": null
-    },
-    {
-      "at": "CW",
-      "from": "NTG",
-      "via": "B9",
-      "to": "TM",
-      "onto": "G16",
-      "mca_ft": 12300,
-      "mta_ft": null
-    },
-    {
-      "at": "ESL",
-      "from": "OKN",
-      "via": "V12",
-      "to": "BS",
-      "onto": "V15",
-      "mca_ft": null,
-      "mta_ft": 14800
-    },
-    {
-      "at": "FHR",
-      "from": "GVS",
-      "via": "R18",
-      "to": "NTG",
-      "onto": "B9",
-      "mca_ft": 15100,
-      "mta_ft": null
-    },
-    {
-      "at": "KELVO",
-      "from": "BS",
-      "via": "V17",
-      "to": "SPK",
-      "onto": "V17",
-      "mca_ft": null,
-      "mta_ft": 16100
-    },
-    {
-      "at": "KELVO",
-      "from": "SPK",
-      "via": "V17",
-      "to": "BS",
-      "onto": "V17",
-      "mca_ft": null,
-      "mta_ft": 13600
-    },
-    {
-      "at": "NTG",
-      "from": "CW",
-      "via": "B9",
-      "to": "FHR",
-      "onto": "B9",
-      "mca_ft": 14700,
-      "mta_ft": null
-    },
-    {
-      "at": "OKN",
-      "from": "BL",
-      "via": "A7",
-      "to": "NORVA",
-      "onto": "V16",
-      "mca_ft": 13800,
-      "mta_ft": null
-    },
-    {
-      "at": "OKN",
-      "from": "CTP",
-      "via": "R18",
-      "to": "NORVA",
-      "onto": "V16",
-      "mca_ft": 15200,
-      "mta_ft": null
-    },
-    {
-      "at": "OKN",
-      "from": "ESL",
-      "via": "V12",
-      "to": "NORVA",
-      "onto": "V16",
-      "mca_ft": 15200,
-      "mta_ft": null
-    },
-    {
-      "at": "OKN",
-      "from": "MTN",
-      "via": "V11",
-      "to": "NORVA",
-      "onto": "V16",
-      "mca_ft": 13800,
-      "mta_ft": null
-    },
-    {
-      "at": "OKN",
-      "from": "TAVRI",
-      "via": "V13",
-      "to": "NORVA",
-      "onto": "V16",
-      "mca_ft": 13800,
-      "mta_ft": null
-    },
-    {
-      "at": "TAVRI",
-      "from": "BS",
-      "via": "V13",
-      "to": "OKN",
-      "onto": "V13",
-      "mca_ft": 9100,
-      "mta_ft": null
-    },
-    {
-      "at": "TM",
-      "from": "CW",
-      "via": "G16",
-      "to": "CL",
-      "onto": "G16",
-      "mca_ft": 13300,
-      "mta_ft": null
     }
   ]
 }
