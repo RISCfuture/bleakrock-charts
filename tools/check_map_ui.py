@@ -33,6 +33,77 @@ def click_on_chart(page, assets, layer, x, y):
     )
 
 
+def check_planner(page, base_url, features, assets):
+    """Enter, normalize and share a route; add an intersection and a chart point."""
+    airway = next(
+        a
+        for a in features["airways"]
+        if any(f in {x["ident"] for x in features["fixes"]} for f in a["fixes"])
+    )
+    start, end = airway["fixes"][0], airway["fixes"][-1]
+    fix = next(f for f in features["fixes"] if f["ident"] in airway["fixes"])
+    page.goto(base_url + "ifr/")
+    page.get_by_role("button", name="Flight plan").click()
+    text = page.locator("#route-text")
+    text.fill(f"{start.lower()} dct {airway['id'].lower()} {end.lower()} zzzzz")
+    text.press("Enter")
+    normalized = f"APT:{start} {airway['id']} APT:{end}"
+    expect(text).to_have_value(normalized)
+    warnings = page.locator("#route-warnings li")
+    expect(warnings).to_have_count(2)
+    expect(warnings.nth(1)).to_contain_text("ZZZZZ")
+    query = normalized.replace(" ", "+")
+    expect(page).to_have_url(base_url + f"ifr/?route={query}&fpl=route")
+    page.get_by_role("tab", name="Navlog").click()
+    rows = page.locator("#navlog tbody tr")
+    expect(rows).to_have_count(len(airway["fixes"]))
+    for i, leg in enumerate(airway["legs"], start=1):
+        expect(rows.nth(i).locator("td").nth(3)).to_have_text(f"{leg['mea_ft']:,}MEA")
+    total = page.evaluate("plan.result.legs.at(-1).total")
+    expect(page.locator("#navlog-total")).to_have_text(f"{total:.1f} NM")
+    page.get_by_role("button", name="Copy link").first.click()
+    copied = page.evaluate("window.copied")
+    assert copied == base_url + f"ifr/?route={query}&fpl=navlog", copied
+    page.goto(copied)
+    expect(rows).to_have_count(len(airway["fixes"]))
+    expect(page.locator(".route-line")).to_have_count(1)
+    page.get_by_role("button", name="Close flight plan").click()
+
+    # Intersections are clickable on the chart and can be appended to the route.
+    page.evaluate(
+        "([x, y]) => map.setView(coordinate(x, y), map.getZoom(), {animate: false})",
+        [fix["x"], fix["y"]],
+    )
+    click_on_chart(page, assets, "ifr", fix["x"], fix["y"])
+    panel = page.locator(".leaflet-popup")
+    expect(panel.locator("h2")).to_contain_text(fix["name"])
+    for radial in fix["radials"]:
+        expect(
+            panel.get_by_text(f"{radial['ident']} R-{radial['radial']:03d}")
+        ).to_be_visible()
+    expect(page).to_have_url(
+        base_url + f"fix/{fix['ident'].lower()}/?chart=ifr&route={query}"
+    )
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == f"{normalized} {fix['ident']}"
+    panel.get_by_role("button", name="Close details").click()
+
+    # An empty chart area describes its grid position and can be added too.
+    page.goto(base_url + "point/?x=-10000&z=20000")
+    expect(panel.locator("h2")).to_have_text("Map point")
+    expect(panel.get_by_text("N20.00 W10.00", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Add to route").click()
+    assert page.evaluate("plan.text") == "N20.00W10.00"
+    parsed = page.evaluate(
+        """[
+          nav.parse("OKN163027").waypoints.length,
+          nav.parse("APT:MTN DCT VOR:MTN").text,
+          nav.parse("MORTON V11 OAKDEN").text,
+        ]"""
+    )
+    assert parsed == [1, "APT:MTN VOR:MTN", "APT:MTN V11 APT:OKN"], parsed
+
+
 def check(base_url, browser_channel):
     base_url = base_url.rstrip("/") + "/"
     with sync_playwright() as playwright:
@@ -188,6 +259,9 @@ def check(base_url, browser_channel):
         dialog.get_by_role("button", name="Close plate").click()
         expect(dialog).not_to_be_visible()
         expect(page).to_have_url(base_url + f"airport/{code}/?chart=ifr")
+        check_planner(page, base_url, features, assets)
+        page.goto(base_url + "airport/" + code + "/?chart=ifr")
+        page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()
         view = page.evaluate("window.copied")
         assert view.startswith(base_url + "ifr/?x=")

@@ -3,10 +3,13 @@
 const $ = (id) => document.getElementById(id);
 const layerButtons = [...document.querySelectorAll("[data-chart]")];
 const intFormat = new Intl.NumberFormat("en-US");
-let chart, routes, selected, shownPlate;
+let chart, routes, selected, shownPlate, nav;
 let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
+let fixEntries = [];
+// The current flight plan: normalized text, its parse and the FPL tab shown.
+const plan = {text: "", result: null, tab: null, layer: null};
 
 // VHF frequencies as printed on the charts: 122.8, 114.5, 109.55.
 function mhz(value) {
@@ -34,10 +37,12 @@ function button(label, action, className) {
 
 function recordRoute(replace = false, view = false) {
   if (restoring) return;
-  const url = view ? routes.viewURL(chart, map) : routes.url(chart, selected, shownPlate);
+  const url = routes.withPlan(view ? routes.viewURL(chart, map) : routes.url(chart, selected, shownPlate), plan.text, plan.tab);
   const title = shownPlate ? selected.name + " · " + shownPlate.index + " · " + shownPlate.title :
-    selected ? selected.name + " · " + (selected.type || "Airport") + " " + selected.ident :
-      chart === "ifr" ? "IFR low enroute" : "VFR sectional";
+    selected?.kind === "FIX" ? selected.ident + " · Intersection" :
+      selected?.kind === "PT" ? selected.name + " · Map point" :
+        selected ? selected.name + " · " + (selected.type || "Airport") + " " + selected.ident :
+          chart === "ifr" ? "IFR low enroute" : "VFR sectional";
   document.title = title + " · Bleakrock";
   if (replace || url.href !== location.href) {
     const state = selected ? null : {center: map.getCenter(), zoom: map.getZoom()};
@@ -46,17 +51,26 @@ function recordRoute(replace = false, view = false) {
 }
 
 function restoreRoute(state) {
-  const {chart: layer, entry, facility, plate, view} = routes.read();
+  const {chart: layer, entry, facility, plate, fix, point, plan: linked, view} = routes.read();
   restoring = true;
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   shownPlate = selected = null;
   map.closePopup();
   if (chart !== layer) setChart(layer);
-  if (entry) {
+  setRoute(linked.route);
+  showPlan(["route", "navlog"].includes(linked.tab) ? linked.tab : null);
+  if (fix) {
+    navigatePoint(fix);
+  } else if (point) {
+    navigatePoint(point);
+  } else if (entry) {
     navigate(entry, facility);
     if (plate) openPlate(facility, plate.index);
   } else if (view) {
     map.setView(coordinate(view.u, view.v), view.zoom, {animate: false});
+  } else if (plan.result?.waypoints.length > 1 && !state?.center) {
+    const pts = plan.result.waypoints.map(({point}) => coordinate(point.u, point.v));
+    map.fitBounds(L.latLngBounds(pts), {padding: [60, 60], maxZoom: assets.maxZoom - 1, animate: false});
   } else if (state?.center) {
     map.setView(state.center, state.zoom, {animate: false});
   } else {
@@ -66,13 +80,17 @@ function restoreRoute(state) {
   recordRoute(true, Boolean(view));
 }
 
-async function copyLink(url) {
+function announce(message) {
   const status = document.querySelector($("plate-dialog").open ? "#plate-dialog .copy-status" : "main .copy-status");
+  clearTimeout(status.timer);
+  status.textContent = message;
+  status.timer = setTimeout(() => status.textContent = "", 2200);
+}
+
+async function copyLink(url) {
   try {
     await navigator.clipboard.writeText(url.href);
-    clearTimeout(status.timer);
-    status.textContent = "Link copied";
-    status.timer = setTimeout(() => status.textContent = "", 2200);
+    announce("Link copied");
   } catch {
     const field = $("copy-url");
     field.value = url.href;
@@ -124,7 +142,7 @@ function front(group) {
 }
 
 function setReturnFocus() {
-  const target = active?.marker.getElement() || $("map");
+  const target = active?.marker?.getElement() || $("map");
   map.closePopup();
   target.focus({preventScroll: true});
 }
@@ -258,6 +276,76 @@ function renderAirport(panel, airport) {
   }
 }
 
+function navPoint(facility) {
+  const kind = !facility.type ? "APT" : facility.type === "NDB" ? "NDB" : "VOR";
+  return nav.byIdent.get(facility.ident).find((p) => p.kind === kind);
+}
+
+function routeAction(target) {
+  const row = element("div", undefined, "route-action");
+  row.append(button("Add to route", () => addToRoute(target()), "action add-route"));
+  return row;
+}
+
+function headCopy(panel) {
+  const copy = $("copy-plate").cloneNode(true);
+  copy.removeAttribute("id");
+  copy.onclick = () => copyLink(routes.url(chart, selected));
+  panel.querySelector(".feature-head .icon-button").before(copy);
+}
+
+function deactivate() {
+  if (active) active.marker.getElement().classList.remove("active");
+  active = null;
+}
+
+function grid(point) {
+  return NavData.gridText(point.x, point.z);
+}
+
+// Intersections and arbitrary chart points share one card layout.
+function openPoint(point, at) {
+  deactivate();
+  const isFix = point.kind === "FIX";
+  if (isFix) {
+    active = fixEntries.find((item) => item.fix === point);
+    active?.marker.getElement().classList.add("active");
+  }
+  selected = point;
+  recordRoute();
+  const panel = panelShell(isFix ? point.name : "Map point", isFix ? "Intersection" : undefined);
+  panel.classList.add(isFix ? "fix-card" : "point-card");
+  const body = element("div", undefined, "feature-body");
+  const rows = [["Grid position", grid(point)]];
+  if (isFix) {
+    const airways = [...nav.airways.values()].filter((a) => a.fixes.includes(point.ident)).map((a) => a.id);
+    if (airways.length) rows.push(["Airways", airways.join(", ")]);
+  }
+  body.append(facts(rows));
+  if (isFix) {
+    body.append(element("h3", "Defining radials"), facts(point.fix.radials.map((r) =>
+      [r.ident + " R-" + NavData.pad3(r.radial), r.nm.toFixed(1) + " NM"])));
+  } else {
+    const near = nav.nearby(point);
+    body.append(element("h3", "Nearby navaids"), facts(near.map(({aid, radial, nm}) =>
+      [aid.ident + " " + (aid.kind === "VOR" ? "VOR" : "NDB"),
+        (aid.kind === "VOR" ? "R-" + NavData.pad3(radial) : NavData.pad3(radial) + "° from") + " · " + nm.toFixed(1) + " NM"])));
+    const vor = near.find((item) => item.aid.kind === "VOR");
+    const frd = vor && vor.nm < 999.5 ? " or " + vor.aid.ident + NavData.pad3(vor.radial) + String(Math.round(vor.nm)).padStart(3, "0") : "";
+    body.append(facts([["Route text", point.ident + frd]]));
+    body.lastChild.classList.add("point-syntax");
+  }
+  panel.append(routeAction(() => point), body);
+  headCopy(panel);
+  showPopup(panel, at || coordinate(point.u, point.v));
+}
+
+function navigatePoint(point) {
+  const zoom = restoring ? assets.maxZoom - 1 : Math.max(map.getZoom(), assets.maxZoom - 1);
+  map.setView(coordinate(point.u, point.v), zoom, {animate: false});
+  openPoint(point);
+}
+
 function openFacility(entry, facility, at = entry.position) {
   if (active) active.marker.getElement().classList.remove("active");
   active = entry;
@@ -291,11 +379,8 @@ function openFacility(entry, facility, at = entry.position) {
       }
     }));
   }
-  panel.append(choices, body);
-  const copy = $("copy-plate").cloneNode(true);
-  copy.removeAttribute("id");
-  copy.onclick = () => copyLink(routes.url(chart, selected));
-  panel.querySelector(".feature-head .icon-button").before(copy);
+  panel.append(choices, routeAction(() => navPoint(selected)), body);
+  headCopy(panel);
   selectFacility(facility);
   showPopup(panel, at);
   pinPopup();
@@ -303,19 +388,19 @@ function openFacility(entry, facility, at = entry.position) {
 
 function choose(matches, at) {
   if (matches.length === 1) {
-    openFacility(matches[0].entry, matches[0].facility, at);
+    if (matches[0].fix) openPoint(matches[0].fix, at);
+    else openFacility(matches[0].entry, matches[0].facility, at);
     return;
   }
-  if (active) active.marker.getElement().classList.remove("active");
-  active = null;
+  deactivate();
   selected = null;
   recordRoute();
   const panel = panelShell("Select a facility");
   const list = element("ul", undefined, "choice-list");
-  for (const {entry, facility} of matches) {
+  for (const {entry, facility, fix} of matches) {
     const li = element("li");
-    const control = button(facility.name, () => openFacility(entry, facility));
-    control.append(element("small", facility.ident + " · " + (facility.type || "Airport")));
+    const control = fix ? button(fix.name, () => openPoint(fix)) : button(facility.name, () => openFacility(entry, facility));
+    control.append(element("small", fix ? "Intersection" : facility.ident + " · " + (facility.type || "Airport")));
     li.append(control);
     list.append(li);
   }
@@ -338,6 +423,10 @@ function hitsAt(event) {
         labels.push({entry, facility});
       }
     }
+  }
+  for (const item of fixEntries) {
+    const distance = map.latLngToContainerPoint(item.position).distanceTo(event.containerPoint);
+    if (distance <= 22) symbols.push({entry: item, fix: item.fix, distance});
   }
   symbols.sort((a, b) => a.distance - b.distance);
   // The printed symbol wins at its center. A tuning label wins over its enlarged touch target.
@@ -382,10 +471,38 @@ function addLocations(groups) {
     });
     return entry;
   });
+  fixEntries = nav.fixes.map((fix) => {
+    const position = coordinate(fix.u, fix.v);
+    const marker = L.marker(position, {icon, title: fix.name + " intersection", keyboard: false, interactive: false}).addTo(map);
+    const item = {fix, marker, position};
+    const target = marker.getElement();
+    target.tabIndex = 0;
+    target.setAttribute("role", "button");
+    target.setAttribute("aria-label", fix.name + " intersection");
+    const open = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      navigatePoint(fix);
+    };
+    target.addEventListener("click", (e) => { if (e.detail === 0) open(e); });
+    target.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+    target.addEventListener("focus", () => {
+      if (!map.getBounds().contains(position)) map.panTo(position, {animate: false});
+    });
+    return item;
+  });
   map.on("click", (event) => {
     const matches = hitsAt(event);
-    if (matches.length) choose(matches, event.latlng);
-    else map.closePopup();
+    if (matches.length) {
+      choose(matches, event.latlng);
+    } else if (popup.isOpen()) {
+      // The first click away dismisses a card; the next one describes the chart point.
+      map.closePopup();
+    } else {
+      const world = map.project(event.latlng, assets.maxZoom);
+      const {x, z} = nav.world(world.x / assets.width, world.y / assets.height);
+      if (nav.inside(x, z)) openPoint(nav.pointAt(Math.round(x / 10) * 10, Math.round(z / 10) * 10), event.latlng);
+    }
   });
   map.on("mousemove", (event) => {
     $("map").style.cursor = hitsAt(event).length ? "pointer" : "";
@@ -407,6 +524,15 @@ function renderSearch() {
       control.append(element("small", facility.ident + " · " + kind));
       results.push(control);
     }
+  }
+  for (const fix of nav.fixes) {
+    if (!(fix.name + " intersection fix").toLowerCase().includes(term)) continue;
+    const control = button(fix.name, () => {
+      $("search-dialog").close();
+      navigatePoint(fix);
+    }, "result-row");
+    control.append(element("small", "Intersection"));
+    results.push(control);
   }
   $("search-results").replaceChildren(...results);
   if (!results.length) $("search-results").append(element("p", "No matching airports or navaids."));
@@ -461,6 +587,147 @@ function enableControls() {
   });
 }
 
+// Flight planner ----------------------------------------------------------
+
+function setRoute(text, warn = false) {
+  const result = nav.parse(text);
+  plan.text = result.text;
+  plan.result = result;
+  $("route-text").value = result.text;
+  const list = $("route-warnings");
+  list.replaceChildren(...(warn ? result.warnings : []).map((w) => element("li", w)));
+  renderNavlog(result);
+  drawRoute(result);
+  const count = result.waypoints.length;
+  $("fpl-count").textContent = count ? String(count) : "";
+  $("fpl").setAttribute("aria-label", "Flight plan" + (count ? ", " + count + " fixes" : ""));
+  return result;
+}
+
+function editRoute(text) {
+  const before = plan.text;
+  setRoute(text, true);
+  if (plan.text !== before) recordRoute(true);
+}
+
+function addToRoute(point) {
+  const text = (plan.text ? plan.text + " " : "") + nav.token(point);
+  editRoute(text);
+  announce("Added " + nav.token(point) + " to route");
+}
+
+function navlogFix(point) {
+  const cell = element("th", undefined, "navlog-fix");
+  cell.scope = "row";
+  const pan = button(point.kind === "PT" ? point.name : point.ident, () => map.panTo(coordinate(point.u, point.v)), "fix-link");
+  pan.title = "Show on the chart";
+  cell.append(pan, element("small", point.kind === "PT" ? "Point" : point.kind === "FIX" ? "Fix" : point.kind));
+  return cell;
+}
+
+function renderNavlog(result) {
+  const body = $("navlog").tBodies[0];
+  body.replaceChildren();
+  const rows = result.waypoints;
+  $("navlog-empty").hidden = rows.length > 0;
+  $("navlog").hidden = rows.length === 0;
+  rows.forEach(({point}, i) => {
+    const row = element("tr");
+    row.append(navlogFix(point));
+    const leg = result.legs[i - 1];
+    if (!leg) {
+      row.append(element("td", "Departure", "navlog-start"));
+      row.lastChild.colSpan = 5;
+    } else {
+      const altitude = element("td");
+      altitude.append(leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft),
+        element("small", leg.altitude.label));
+      row.append(element("td", leg.via || "Direct"), element("td", NavData.pad3(leg.course) + "°"),
+        element("td", leg.nm.toFixed(1)), altitude, element("td", leg.total.toFixed(1)));
+    }
+    body.append(row);
+  });
+  const total = result.legs.at(-1)?.total || 0;
+  $("navlog-total").textContent = total.toFixed(1) + " NM";
+}
+
+function drawRoute(result) {
+  plan.layer.clearLayers();
+  const points = result.waypoints.map(({point}) => coordinate(point.u, point.v));
+  if (points.length < 1) return;
+  const options = {interactive: false, lineCap: "round", lineJoin: "round"};
+  if (points.length > 1) {
+    L.polyline(points, {...options, color: "#ffffff", weight: 11, opacity: .9, className: "route-casing"}).addTo(plan.layer);
+    L.polyline(points, {...options, color: "#c4128c", weight: 6, opacity: .92, className: "route-line"}).addTo(plan.layer);
+  }
+  for (const at of points) {
+    L.circleMarker(at, {...options, radius: 6, color: "#ffffff", weight: 3, fillColor: "#c4128c", fillOpacity: 1, className: "route-fix"}).addTo(plan.layer);
+  }
+}
+
+function showPlan(tab) {
+  const open = Boolean(tab);
+  $("fpl-panel").hidden = !open;
+  $("fpl").setAttribute("aria-expanded", String(open));
+  plan.tab = tab;
+  if (!open) return;
+  for (const name of ["route", "navlog"]) {
+    const on = name === tab;
+    $("tab-" + name).setAttribute("aria-selected", String(on));
+    $("tab-" + name).tabIndex = on ? 0 : -1;
+    $("fpl-" + name).hidden = !on;
+  }
+}
+
+function enablePlanner() {
+  const toggle = $("fpl");
+  toggle.disabled = false;
+  toggle.onclick = () => {
+    showPlan(plan.tab ? null : "route");
+    recordRoute(true);
+    if (plan.tab) $("route-text").focus();
+  };
+  for (const name of ["route", "navlog"]) {
+    $("tab-" + name).onclick = () => {
+      if (name === "navlog") editRoute($("route-text").value);
+      showPlan(name);
+      recordRoute(true);
+    };
+  }
+  $("fpl-tabs").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const next = plan.tab === "route" ? "navlog" : "route";
+    $("tab-" + next).click();
+    $("tab-" + next).focus();
+  });
+  $("fpl-close").onclick = () => {
+    showPlan(null);
+    recordRoute(true);
+    toggle.focus();
+  };
+  $("route-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    editRoute($("route-text").value);
+  });
+  $("route-text").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      editRoute($("route-text").value);
+    }
+  });
+  $("route-text").addEventListener("blur", () => {
+    if ($("route-text").value !== plan.text) editRoute($("route-text").value);
+  });
+  $("route-clear").onclick = () => {
+    editRoute("");
+    $("route-text").focus();
+  };
+  $("route-reverse").onclick = () => {
+    editRoute(plan.text.split(" ").reverse().join(" "));
+  };
+  $("copy-plan").onclick = () => copyLink(routes.withPlan(routes.url(chart), plan.text, "navlog"));
+}
+
 async function start() {
   try {
     const [assetData, features] = await Promise.all([json("map-assets.json"), json("features.json")]);
@@ -483,13 +750,15 @@ async function start() {
       autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [10, 8]
     });
     map.on("popupclose", () => {
-      if (active) active.marker.getElement().classList.remove("active");
-      active = null;
+      deactivate();
       selected = null;
       recordRoute();
     });
+    nav = new NavData(features);
     addLocations(features.groups);
-    routes = new AtlasRoutes(entries, features.world_bounds_m, assets);
+    routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
+    plan.layer = L.layerGroup().addTo(map);
+    enablePlanner();
     restoreRoute(history.state);
     enableControls();
     window.addEventListener("popstate", event => restoreRoute(event.state));

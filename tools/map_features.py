@@ -180,6 +180,81 @@ def feature_groups(data, airspace, plates, register, projection):
     return list(groups.values())
 
 
+def navigation(airspace, groups, projection):
+    """Airways, their intersections, unavailable turns and OROCA cells for the
+    atlas flight planner, in the same normalized frame as the facilities."""
+
+    def uv(x, z):
+        px, py = projection.point(x, z)
+        return (
+            round((px - projection.left) / projection.width, 10),
+            round((projection.top - py) / projection.height, 10),
+        )
+
+    idents = {
+        f["name"]: f["ident"]
+        for g in groups
+        for f in [g["airport"], *g["navaids"]]
+        if f
+    }
+    airways, fixes, turns = {}, {}, []
+    for leg in airspace["routes"]:
+        route = airways.setdefault(
+            leg["id"],
+            {
+                "id": leg["id"],
+                "title": leg["route_title"],
+                "family": leg["family"],
+                "fixes": [leg["from_ident"]],
+                "legs": [],
+            },
+        )
+        if route["fixes"][-1] != leg["from_ident"]:
+            raise ValueError(f"Airway {leg['id']} legs are not contiguous")
+        route["fixes"].append(leg["to_ident"])
+        route["legs"].append({"mea_ft": leg["mea_ft"], "moca_ft": leg["moca_ft"]})
+        for fix in leg.get("fixes", []):
+            u, v = uv(fix["x"], fix["z"])
+            idents[fix["name"]] = fix["ident"]
+            fixes[fix["ident"]] = {
+                "name": fix["name"],
+                "ident": fix["ident"],
+                "x": u,
+                "y": v,
+                "radials": [
+                    {
+                        "ident": m["ident"],
+                        "radial": m["radial"],
+                        "nm": round(m["nm"], 1),
+                    }
+                    for m in fix["makeups"]
+                ],
+            }
+        for turn in leg.get("turns", []):
+            if not turn["available_below_18000"]:
+                turns.append(
+                    {
+                        "at": idents[turn["at"]],
+                        "from": idents[turn["from"]],
+                        "via": turn["from_route"],
+                        "to": idents[turn["to"]],
+                        "onto": turn["to_route"],
+                    }
+                )
+    oroca = []
+    for cell in airspace.get("oroca", []):
+        west, south, east, north = cell["bounds_m"]
+        u0, v1 = uv(west, south)
+        u1, v0 = uv(east, north)
+        oroca.append({"bounds": [u0, v0, u1, v1], "ft": cell["ft"]})
+    return {
+        "fixes": list(fixes.values()),
+        "airways": list(airways.values()),
+        "unavailable_turns": sorted(turns, key=lambda t: (t["at"], t["from"], t["to"])),
+        "oroca": sorted(oroca, key=lambda o: (o["bounds"][1], o["bounds"][0])),
+    }
+
+
 def add_radio_hits(page, frame, groups, layer):
     """Locate the radio label's actual printed name, frequency and callsign."""
     import pymupdf
@@ -398,6 +473,7 @@ def generate(data_path, charts, edition):
         "frame": vfr,
         "world_bounds_m": list(projection.bounds),
         "groups": groups,
+        **navigation(airspace, groups, projection),
     }
 
 

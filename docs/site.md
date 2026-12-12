@@ -18,12 +18,34 @@ These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://risc
 | One-page PDF | `/plate/23-1.pdf` |
 | Full chart PDFs | `/vfr.pdf`, `/ifr.pdf`, `/terminal.pdf` |
 | Map center and zoom | `/ifr/?x=-50110&z=-50960&zoom=4.5` |
+| Intersection | `/fix/tavri/` (add `?chart=ifr` for the enroute sheet) |
+| Map point | `/point/?x=-10000&z=20000` (simulator metres) |
+| Flight plan on any address | `?route=APT:MTN+V11+VOR:BS+V15+APT:ESL` |
+| Flight plan with the FPL panel open | `?route=…&fpl=route` or `&fpl=navlog` |
 
 **Copy link** in a popup or plate viewer copies a short address that reopens that selection. Airport and radio links accept names as well as identifiers, including `/vor/Morton/` and `/vor/MTN/`. The address bar uses lowercase identifiers and plate numbers. VFR is the default. Browser Back and Forward revisit selections. Old query links such as `?chart=ifr&airport=MTN&plate=23-1`, gallery shortcuts and numbered PDFs still work.
 
 **Copy map view** above the zoom buttons captures simulator X (east) and Z (north) in metres and the current zoom. It opens the map without a popup. Panning and zooming leave the address short. If the browser blocks copying, select the URL in the dialog to copy it manually.
 
 The site builder generates static HTML, Open Graph and Twitter Card metadata, 1200 × 630 previews and PDF links from the reviewed index and PDF bookmarks. A destination shares one preview across layer and viewport variations. Set `--repository OWNER/REPOSITORY` for a fork's public GitHub Pages URLs. GitHub Pages serves the searchable `404.html` for unknown addresses. With Python’s local server, open `404.html` directly to preview it.
+
+## Plan a flight
+
+Select **FPL** in the upper right to open the flight plan. The **Route** tab takes the route as text. Press Enter, select Update route or leave the field to normalize it. The atlas capitalizes the route, gives shared identifiers their type and removes anything it does not recognize. A note lists each removal. **Navlog** lists every fix with the airway or direct leg into it. Each leg shows its grid course, distance, and MEA on airways or the highest OROCA it crosses when flown direct. The total distance appears below the log. Courses use grid north and assume no wind.
+
+Separate route elements with spaces. Fixes with no airway between them are flown direct, so the route never needs `DCT`.
+
+| Element | Example | Notes |
+|---|---|---|
+| Airport, VOR or NDB | `APT:MTN`, `VOR:MTN`, `NDB:MTN` | Every Bleakrock airport shares its identifier with its NDB and sometimes a VOR. A bare `MTN` or `MORTON` is read as the airport at either end of the route and otherwise as the station type of the adjoining airway (VOR first when direct). The normalized route always shows the type. |
+| Intersection | `TAVRI` | The four named airway fixes. |
+| Airway | `BS V13 OKN` | Expands to every fix on the airway between its neighbours. Two consecutive airways join at their shared fix. A turn the airway register marks N/E stays in the route with a warning. |
+| Grid position | `N2.41W11.07` | Kilometres north or south and east or west of the simulator origin, as printed on the plates. |
+| VOR radial and distance | `OKN163027` | The FAA fix-radial-distance form: OKN R-163 at 27 NM. |
+
+Airport, VOR and NDB cards have **Add to route**, which appends that facility. Select an intersection symbol on the chart for its defining radials and distances. Select open chart to see its grid position and the nearest VORs and NDBs, then add that point to the route. While a card is open, the first click elsewhere closes it. The route is drawn in thick magenta on both charts and travels with the address, so **Copy link** in the FPL panel shares it.
+
+The feature index carries the airway legs, intersections, unavailable turns and OROCA cells the planner uses. The enroute generator writes the OROCA figures to `Bleakrock-airspace.json` with the routes, and `tools/map_features.py` copies all four into `features.json`.
 
 ## Build a local copy
 

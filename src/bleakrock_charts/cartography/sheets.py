@@ -1135,9 +1135,21 @@ def obstruction_tops(data):
     ]
 
 
-def render_chart(kind, data, elev, basemap, outfile, design, fiction, dpi, maxima=None):
+def render_chart(
+    kind,
+    data,
+    elev,
+    basemap,
+    outfile,
+    design,
+    fiction,
+    dpi,
+    maxima=None,
+    published=None,
+):
     """``maxima`` is terrain.npz ``max_elevation`` (closed-cell native maxima).
-    When given, sectional spot heights and MEFs use native summit values."""
+    When given, sectional spot heights and MEFs use native summit values.
+    ``published`` (a dict) receives the IFR sheet's OROCA figures for the atlas."""
     from bleakrock_charts.cartography.margins import margin
 
     bounds = chart_bounds(data, design)
@@ -1203,11 +1215,17 @@ def render_chart(kind, data, elev, basemap, outfile, design, fiction, dpi, maxim
     if kind == "ifr" and maxima is not None:
         # Display-grid terrain can miss a summit: chart OROCAs only from the
         # native closed-cell maxima.
+        figures = oroca_figures(elev, data, mp.bounds, maxima, basemap)
+        if published is not None:
+            published["oroca"] = [
+                {"bounds_m": [round(v, 2) for v in cell], "ft": value}
+                for cell, value in figures
+            ]
         c.saveState()
         draw_orocas(
             c,
             mp,
-            oroca_figures(elev, data, mp.bounds, maxima, basemap),
+            figures,
             legs if fiction else [],
             data["airports"],
         )
