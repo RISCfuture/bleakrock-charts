@@ -29,14 +29,17 @@ class AtlasRoutes {
     return type + "/" + facility.ident.toLowerCase();
   }
 
-  pdf(plate) {
-    return atlasRoot + "plate/" + plate.index.toLowerCase() + ".pdf";
+  plateURL(plate, chart) {
+    const path = "plate/" + plate.index.toLowerCase();
+    const url = new URL(path + "/", atlasRoot);
+    if (chart === "ifr") url.searchParams.set("chart", "ifr");
+    return {viewer: url, pdf: new URL(path + ".pdf", atlasRoot)};
   }
 
   url(chart, facility, plate) {
+    if (plate) return this.plateURL(plate, chart).viewer;
     if (!facility) return new URL(chart + "/", atlasRoot);
-    const path = plate ? "plate/" + plate.index.toLowerCase() : this.facilityPath(facility);
-    const url = new URL(path + "/", atlasRoot);
+    const url = new URL(this.facilityPath(facility) + "/", atlasRoot);
     if (chart === "ifr") url.searchParams.set("chart", "ifr");
     return url;
   }
@@ -76,6 +79,10 @@ class AtlasRoutes {
       const plate = this.plates.get(params.get("plate")?.toLowerCase());
       target = this.locations.get("airport/" + airport);
       if (plate && (!airport || target?.facility === plate.facility)) target = plate;
+      for (const type of ["vor", "ndb"]) {
+        const ident = params.get(type)?.toLowerCase();
+        if (ident) target = this.locations.get(type + "/" + ident) || target;
+      }
     }
     return {chart, ...target, view: target ? null : this.readView(params)};
   }

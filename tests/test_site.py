@@ -38,6 +38,9 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
         path = urlsplit(path)
         assert not path.netloc and not path.path.startswith("/")
         assert (out / path.path).is_file()
+        if not path.path.startswith("./vendor/"):
+            digest = hashlib.sha256((out / path.path).read_bytes()).hexdigest()
+            assert path.query == f"v={digest[:12]}"
     assert json.loads((out / "features.json").read_text(encoding="utf-8")) == index
     assert (out / ".nojekyll").is_file()
     for name, query in build_site.OLD_LINKS.items():
@@ -84,7 +87,9 @@ def test_every_destination_and_alias_has_share_metadata(tmp_path):
             )
             assets = AssetLinks()
             assets.feed(html_page)
-            assert all((directory / name).is_file() for name in assets.paths)
+            assert all(
+                (directory / urlsplit(name).path).is_file() for name in assets.paths
+            )
     for path in (
         "airport/Morton",
         "airport/MTN",

@@ -85,6 +85,24 @@ def check(base_url, browser_channel):
             close = page.get_by_role("button", name="Close details")
             panel = page.locator(".leaflet-popup")
             expect(page).to_have_url(base_url + f"airport/{code}/" + suffix)
+            tabs = panel.locator(".facility-options")
+            expect(tabs).to_be_visible()
+            page.wait_for_function(
+                "!document.querySelector('.leaflet-pan-anim, .leaflet-zoom-anim')"
+            )
+            top = tabs.bounding_box()["y"]
+            for label, family in (
+                ("NDB", "ndb"),
+                ("VOR/DME", "vor"),
+                ("Airport", "airport"),
+            ):
+                tab = tabs.get_by_role("button", name=label, exact=True)
+                tab.click()
+                expect(tab).to_have_attribute("aria-pressed", "true")
+                expect(page).to_have_url(base_url + f"{family}/{code}/" + suffix)
+                assert abs(tabs.bounding_box()["y"] - top) < 1
+                panel.get_by_role("button", name="Copy link").click()
+                assert page.evaluate("window.copied") == page.url
             if airport["remarks"]:
                 expect(panel.locator(".airport-remarks li")).to_have_text(
                     airport["remarks"]
@@ -137,6 +155,12 @@ def check(base_url, browser_channel):
         expect(dialog).to_be_visible()
         picker = dialog.get_by_role("combobox")
         expect(picker.locator("option")).to_have_count(len(airport["plates"]))
+        copy_plate = dialog.get_by_role("button", name="Copy link")
+        copy_plate.click()
+        assert (
+            page.evaluate("window.copied")
+            == base_url + f"plate/{first['index'].lower()}/?chart=ifr"
+        )
         picker.select_option(index=1)
         href = dialog.locator("#plate-pdf").get_attribute("href")
         pdf = page.request.get(urljoin(base_url, href))
@@ -145,10 +169,15 @@ def check(base_url, browser_channel):
         expect(page).to_have_url(
             base_url + f"plate/{second['index'].lower()}/?chart=ifr"
         )
-        dialog.get_by_role("button", name="Copy link").click()
+        copy_plate.click()
         assert page.evaluate("window.copied") == page.url
         page.go_back()
         expect(picker).to_have_value(first["index"])
+        copy_plate.click()
+        assert page.evaluate("window.copied") == page.url
+        expect(dialog.locator("#plate-pdf")).to_have_attribute(
+            "href", base_url + f"plate/{first['index'].lower()}.pdf"
+        )
         page.go_forward()
         expect(picker).to_have_value(second["index"])
         page.reload()

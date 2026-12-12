@@ -143,11 +143,30 @@ function panelShell(title, ident) {
   return panel;
 }
 
-function showPopup(panel, at, selector) {
+function showPopup(panel, at) {
+  // A new location gets Leaflet's normal placement and initial auto-pan.
+  const previous = popup.getElement();
+  if (previous) {
+    previous.classList.remove("pinned");
+    previous.style.removeProperty("height");
+  }
   popup.setLatLng(at).setContent(panel).openOn(map);
-  const focus = panel.querySelector(selector || "h2");
-  if (focus.tagName === "H2") focus.tabIndex = -1;
+  const focus = panel.querySelector("h2");
+  focus.tabIndex = -1;
   focus.focus({preventScroll: true});
+}
+
+function pinPopup() {
+  const host = popup.getElement();
+  const panel = host.querySelector(".feature");
+  // Leaflet anchors the outer box at the marker. Freeze its initial height
+  // so the visible card can resize downwards without moving the tab row.
+  if (!host.classList.contains("pinned")) {
+    host.style.height = host.getBoundingClientRect().height + "px";
+    host.classList.add("pinned");
+  }
+  const space = $("map").getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
+  panel.style.setProperty("--available", Math.max(96, space - 12) + "px");
 }
 
 function facts(rows) {
@@ -171,7 +190,10 @@ function showPlate(index) {
   const image = $("plate-image");
   image.hidden = true;
   $("plate-status").textContent = "Loading plate…";
-  $("plate-pdf").href = routes.pdf(plate);
+  // Both actions refer to the displayed chart number, never its book page.
+  const {viewer, pdf} = routes.plateURL(plate, chart);
+  $("plate-pdf").href = pdf.href;
+  $("copy-plate").onclick = () => copyLink(viewer);
   image.alt = plateAirport.name + " " + plate.index + " " + plate.title;
   image.onload = () => {
     $("plate-status").textContent = "";
@@ -236,7 +258,7 @@ function renderAirport(panel, airport) {
   }
 }
 
-function openFacility(entry, facility, at = entry.position, focusOption = false) {
+function openFacility(entry, facility, at = entry.position) {
   if (active) active.marker.getElement().classList.remove("active");
   active = entry;
   entry.marker.getElement().classList.add("active");
@@ -245,24 +267,38 @@ function openFacility(entry, facility, at = entry.position, focusOption = false)
   const choices = element("div", undefined, "facility-options");
   choices.setAttribute("role", "group");
   choices.setAttribute("aria-label", "Facilities at this location");
-  for (const choice of [group.airport, ...group.navaids].filter(Boolean)) {
-    const control = button(choice.type || "Airport", () => openFacility(entry, choice, at, true));
-    control.setAttribute("aria-pressed", String(choice === facility));
-    choices.append(control);
+  const body = element("div", undefined, "feature-body");
+  const facilities = [group.airport, ...group.navaids].filter(Boolean);
+  function selectFacility(choice) {
+    selected = choice;
+    recordRoute();
+    for (const [i, control] of Array.from(choices.children).entries()) {
+      control.setAttribute("aria-pressed", String(facilities[i] === choice));
+    }
+    body.replaceChildren();
+    body.scrollTop = 0;
+    if (choice === group.airport) renderAirport(body, choice);
+    else body.append(facts([
+      ["Station type", choice.type], ["Identifier", choice.ident],
+      ["Frequency", choice.type === "NDB" ? choice.frequency + " kHz" : mhz(choice.frequency) + " MHz"]
+    ]));
   }
-  panel.append(choices);
-  if (facility === group.airport) renderAirport(panel, facility);
-  else panel.append(facts([
-    ["Station type", facility.type], ["Identifier", facility.ident],
-    ["Frequency", facility.type === "NDB" ? facility.frequency + " kHz" : mhz(facility.frequency) + " MHz"]
-  ]));
-  const copy = button("Copy link", () => copyLink(routes.url(chart, facility)), "copy-link");
-  copy.title = "Copy link";
-  copy.prepend($("copy-plate").querySelector("svg").cloneNode(true));
+  for (const choice of facilities) {
+    choices.append(button(choice.type || "Airport", () => {
+      if (choice !== selected) {
+        pinPopup();
+        selectFacility(choice);
+      }
+    }));
+  }
+  panel.append(choices, body);
+  const copy = $("copy-plate").cloneNode(true);
+  copy.removeAttribute("id");
+  copy.onclick = () => copyLink(routes.url(chart, selected));
   panel.querySelector(".feature-head .icon-button").before(copy);
-  selected = facility;
-  recordRoute();
-  showPopup(panel, at, focusOption ? "[aria-pressed=true]" : "h2");
+  selectFacility(facility);
+  showPopup(panel, at);
+  pinPopup();
 }
 
 function choose(matches, at) {
@@ -381,7 +417,6 @@ function renderSearch() {
 function enableControls() {
   $("copy-view").onclick = () => copyLink(routes.viewURL(chart, map));
   $("copy-view").disabled = false;
-  $("copy-plate").onclick = () => copyLink(routes.url(chart, selected, shownPlate));
   for (const control of layerButtons) control.onclick = () => {
     if (chart !== control.dataset.chart) setChart(control.dataset.chart);
   };
@@ -459,6 +494,7 @@ async function start() {
     enableControls();
     window.addEventListener("popstate", event => restoreRoute(event.state));
     map.on("moveend", () => {
+      if (active && popup.isOpen()) pinPopup();
       if (!restoring && !selected) recordRoute(true);
     });
   } catch (error) {
