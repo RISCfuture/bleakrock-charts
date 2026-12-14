@@ -103,6 +103,11 @@ def runways(site, registered_ends):
                 "ends": "/".join(f"{n:02}" for n in ends),
                 "course_deg": round((r["heading"] + offset) % 360, 3),
                 "length_ft": round(r["length_m"] * FT_PER_M),
+                **(
+                    {"center_m": [r["x"], r["z"]], "length_m": r["length_m"]}
+                    if "x" in r and "z" in r
+                    else {}
+                ),
                 "width_ft": round(r["width_m"] * FT_PER_M),
                 "surface": r["surface"],
             }
@@ -111,6 +116,29 @@ def runways(site, registered_ends):
     if ends != sorted(registered_ends):
         raise ValueError(f"Runway ends disagree with the register at {site['name']}")
     return sorted(result, key=lambda r: r["ends"])
+
+
+def economy(site, build):
+    """World2 AirportParams and the order of Airport.UpgradableFacilities."""
+    if str(build) != "27120041":
+        return {}
+    # Airport.Awake chooses northern prices for regions above REGION_THREE.
+    north = site["region"] in {"Flint", "The Barrens", "Shalehead"}
+    fee, price = {
+        "Major": (50, 5.25 if north else 3.25),
+        "Minor": (25, 5.75 if north else 4.75),
+        "Strip": (10, 6 if north else 5),
+    }[site["kind"]]
+    nine = {"Ball", "Tinman", "Earl", "Patel", "Rickman", "Sparks", "Halsall", "Jones"}
+    lockdown = {"Eastell", "Oakden", "Sparks", "Morton", "Tinman", "Rickman"}
+    return {
+        "economy": {
+            "landing": fee,
+            "litre": price if site["fuel_upgrade"] else None,
+            "slots": 9 if site["name"] in nine else 8,
+            "lockdown": site["name"] in lockdown,
+        }
+    }
 
 
 def feature_groups(data, airspace, plates, register, projection):
@@ -155,6 +183,7 @@ def feature_groups(data, airspace, plates, register, projection):
                 "unicom": site["unicom_mhz"],
                 "fuel": site["fuel_stock"],
                 "lighting": site["runway_lighting"],
+                **economy(site, data.get("build")),
                 "remarks": airport_remarks(name),
                 "plates": plates.get(ident, []),
             }

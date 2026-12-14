@@ -49,6 +49,7 @@ class ProfilePanel {
     }
     this.loading = false;
     this.render();
+    if ($("wx-field").value === "terrain") layers.draw();
   }
 
   hide() {
@@ -151,6 +152,7 @@ class ProfilePanel {
     profileSvg("path", {d: "M0,6L6,0", stroke: "#51412c", opacity: .32}, hatch);
     const box = {x: left, y: top, width: right - left, height: bottom - top};
     profileSvg("rect", {...box, fill: "url(#profile-sky)"}, svg);
+    layers.profile(svg, box, x, this.legs);
     const label = (x, y, text, anchor = "end", cls = "") =>
       profileSvg("text", {x, y, "text-anchor": anchor, class: cls}, svg, text);
     const line = (x1, y1, x2, y2, extra) =>
@@ -236,6 +238,7 @@ class ProfilePanel {
   }
 
   summary() {
+    layers.profileReadout();
     if (!this.profile) return this.values([]);
     const {toc, tod, altitude} = this.profile;
     const nm = value => value.toFixed(1) + " NM";
@@ -257,6 +260,7 @@ class ProfilePanel {
       guide.setAttribute("x2", x(nm));
       guide.setAttribute("visibility", "visible");
       const position = this.coordinate(ProfileTerrain.position(this.legs, nm));
+      layers.profileReadout(nm);
       if (!this.dot) this.dot = L.circleMarker(position, {radius: 5, color: "white", weight: 2,
         fillColor: "#102546", fillOpacity: 1, interactive: false, className: "profile-cursor"}).addTo(this.layer);
       else this.dot.setLatLng(position);

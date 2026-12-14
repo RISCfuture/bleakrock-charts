@@ -78,10 +78,23 @@ Fuel totals turn red when predicted burn exceeds usable tank capacity (156.4 L f
 
 These are modeled simulator estimates pending flight-test calibration. They exclude taxi, takeoff roll, reserves, loading limits and runway performance.
 
+### Layers and ruler
+
+**Layers** sits between the chart selector and Find. Select a background under **Shading**, then add precipitation, airport labels or runway centerlines. Expand **Legend** for the color scale. Its time is the saved game time. Zoom in to separate nearby airport labels. **Reset** clears the map layers and keeps the imported save and Profile settings.
+
+- **Visibility** and **Relative humidity** follow the game's land regions. The current demo saves often report 0% humidity everywhere. The atlas displays the saved curve value directly. Visibility labels distinguish the 10 km cap from values rounded up to 10 km.
+- **Precipitation** uses green, amber and red for light, moderate and heavy regional intensity. Patterns distinguish drizzle, rain, snow and thunder. Saves contain no calibrated radar reflectivity or storm cell positions. Missing values and areas outside the regional coverage are uncolored. Weather overlays require generated weather because scripted missions can transition between presets during play.
+- **Airports** displays one of visibility, present weather, price per litre at unlocked pumps or the listed landing fee. Select a label for details. Dry stations have no present-weather symbol. Prices use the imported career's upgrades and lockdowns. The listed landing fee includes unlocked facilities. The game exempts certain landings, including same-field returns and training.
+- **FPL → Profile** has separate visibility and precipitation checkboxes below the graph. Vertical shading shows regional visibility along the route centerline. A strip along the top shows precipitation intensity without inferring cloud heights. Move the profile cursor to read conditions. All samples use the save time.
+- **Terrain hazards** compares the surveyed 64 m grid with the cruise altitude set in **FPL → Flight**. Red marks terrain at or above that altitude, yellow marks ground within the selected margin below. Hatching marks unsurveyed cells. This layer excludes structures and uses a single reference altitude throughout. The profile keeps its separate climb and descent strike calculation.
+- **Centerlines** extends every runway 5 NM from both thresholds. Short barbs mark each nautical mile. Zoom in to separate runway numbers at the ends of the lines.
+
+The ruler button beside Find measures horizontal nautical miles and grid bearing from A to B. Select two points on the map, then drag either end to adjust. With keyboard focus on the map, pan with the arrow keys and press Enter to place each point at the center. Clear starts another measurement. Escape exits. The ruler leaves the flight plan unchanged.
+
 ### Import weather from a Deadstick save
 
 1. In Deadstick, **get a fresh weather briefing before making a manual career save**. Do this again after sleeping. One briefing updates all 33 stations. It records the issue and expiry times for each airport.
-2. In the atlas, open **Weather** on an airport card or **Flight** in the planner, then select **Upload .dsg**. Until you import weather, the planner assumes ISA and calm winds.
+2. In the atlas, open **Layers**, **Weather** on an airport card or **Flight** in the planner, then select **Upload .dsg**. Until you import weather, the planner assumes ISA and calm winds.
 3. Choose or drop the new career save. Check its filename and game time, then select **Apply weather**. The import updates the planner and every airport. Canceling keeps the previous weather.
 
 You can still import regional weather if the briefing is missing or expired. The airport card shows a warning in place of the briefing times. A fresh briefing lets you compare the atlas with the in-game report. It cannot correct wind drift.
@@ -92,7 +105,7 @@ On Windows, use **Copy path** in the dialog, then **Choose a .dsg file**. Paste 
 %USERPROFILE%\AppData\LocalLow\Mythwright\Deadstick - Bush Pilot Simulator\Saves
 ```
 
-The file is read entirely in the browser. The atlas keeps the derived weather in the open page only. Refreshing the page or choosing **Remove** restores ISA. Use **Replace .dsg** after saving again in the game. If a file is incomplete, such as the initial new-game autosave, the current weather stays in effect. Shared links omit the save and weather.
+The file is read entirely in the browser. The atlas keeps derived weather and airport prices in the open page only. Refreshing the page or choosing **Remove** clears both and restores ISA. Use **Replace .dsg** after saving again in the game. If a file is incomplete, such as the initial new-game autosave, the current weather stays in effect. Shared links omit the save, weather and prices.
 
 After import, **Flight** shows just the saved game time. The planner uses that time for the whole flight. The cruise estimates on **Flight** use conditions at the route midpoint, or at the saved player position before a route is entered.
 

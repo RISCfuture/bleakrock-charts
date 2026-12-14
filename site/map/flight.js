@@ -166,7 +166,7 @@ class FlightPanel {
       try {
         const data = await file.text();
         if (revision !== selection || !dialog.open) return;
-        pending = SavedWeather.parse(data);
+        pending = SavedWeather.parse(data, entries.map(e => e.group.airport).filter(Boolean));
         hint.textContent = "Saved at " + pending.time + " game time · Choose another";
         apply.disabled = false;
       } catch {

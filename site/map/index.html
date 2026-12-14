@@ -8,6 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23102546' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='10.5'/%3E%3Cpath d='M16 1v10m0 10v10M1 16h10m10 0h10'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="__BASE__vendor/leaflet.css">
   <link rel="stylesheet" href="__BASE__style.css">
+  <link rel="stylesheet" href="__BASE__layers.css">
   <script defer src="__BASE__vendor/leaflet.js"></script>
   <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
@@ -17,6 +18,8 @@
   <script defer src="__BASE__profile_view.js" data-terrain="__BASE__profile-terrain.bin"></script>
   <script defer src="__BASE__flight.js"></script>
   <script defer src="__BASE__airport.js"></script>
+  <script defer src="__BASE__layers.js"></script>
+  <script defer src="__BASE__ruler.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
 <body>
@@ -25,6 +28,7 @@
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 16v4h16v-4"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="m2 16 14-14 6 6L8 22ZM5 13l2 2m1-5 3 3m0-6 2 2m1-5 3 3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
@@ -44,10 +48,59 @@
     <p class="sr-only" id="chart-help">Drag to pan or use the arrow keys on the map. Scroll, pinch or use the zoom buttons to change scale. Select a charted airport or use Find to look up airports, navaids and waypoints. Use FPL to plan a route.</p>
     <div class="chart-tools" aria-label="Chart controls">
       <div class="layer-switch surface" role="group" aria-label="Chart layer">
-        <button type="button" data-chart="vfr" aria-pressed="true" disabled>VFR sectional</button>
-        <button type="button" data-chart="ifr" aria-pressed="false" disabled>IFR enroute</button>
+        <button type="button" data-chart="vfr" aria-label="VFR sectional" aria-pressed="true" disabled>VFR<span> sectional</span></button>
+        <button type="button" data-chart="ifr" aria-label="IFR enroute" aria-pressed="false" disabled>IFR<span> enroute</span></button>
       </div>
+      <button type="button" class="surface" id="wx" aria-controls="wx-panel" aria-expanded="false" title="Map layers" disabled>Layers</button>
       <button class="icon-button surface" type="button" id="find" aria-label="Find a location" title="Find a location" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button class="icon-button surface" type="button" id="ruler" aria-label="Measure distance and bearing" title="Measure distance and bearing" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-ruler"/></svg></button>
+    </div>
+    <section id="wx-panel" class="surface" aria-label="Map layers" hidden>
+      <div class="wx-head">
+        <h2>Layers</h2>
+        <button class="text-link" id="wx-reset">Reset</button>
+        <button class="icon-button" id="wx-close" aria-label="Close layers"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="wx-body">
+        <div class="wx-import">
+          <span id="wx-status"></span>
+          <button class="text-link" id="wx-upload" aria-haspopup="dialog">Upload .dsg</button>
+          <button class="icon-button" id="wx-remove" hidden title="Remove save" aria-label="Remove save"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <p class="wx-note" id="wx-note"></p>
+        <form id="wx-options">
+          <fieldset>
+            <legend class="sr-only">Map layers</legend>
+            <label>Shading<select id="wx-field">
+              <option value="">Off</option>
+              <option value="visibility">Visibility</option>
+              <option value="humidity">Relative humidity</option>
+              <option value="terrain">Terrain hazards</option>
+            </select></label>
+            <label id="wx-buffer-row" hidden>Caution, ft<select id="wx-buffer"><option>500</option><option selected>1000</option><option>2000</option></select></label>
+            <label class="wx-check"><input type="checkbox" id="wx-rain">Precipitation</label>
+            <label>Airports<select id="wx-airports">
+              <option value="">Off</option>
+              <option value="visibility">Visibility</option>
+              <option value="present">Present weather</option>
+              <option value="fuel">Fuel price / L</option>
+              <option value="landing">Landing fee</option>
+            </select></label>
+            <label class="wx-check"><input type="checkbox" id="wx-runways">Centerlines</label>
+            <label id="wx-opacity-row" hidden>Opacity<input id="wx-opacity" type="range" min="10" max="95" value="55"></label>
+          </fieldset>
+        </form>
+        <p class="wx-note" id="wx-feedback" role="status"></p>
+      </div>
+    </section>
+    <aside class="surface" id="layer-key" hidden>
+      <button type="button" id="toggle-key" aria-controls="map-key" aria-expanded="true">Legend</button>
+      <div id="map-key"></div>
+    </aside>
+    <div class="surface" id="ruler-panel" hidden>
+      <output id="ruler-reading"></output>
+      <button id="ruler-reset" class="text-link">Clear</button>
+      <button id="ruler-close" class="icon-button" aria-label="Exit ruler"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="fpl-tools">
       <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL</button>
@@ -174,6 +227,12 @@
           <button type="button" id="retry-terrain" class="text-link" hidden>Retry terrain</button>
           <div id="profile-chart"></div>
           <div id="profile-readout"></div>
+          <div id="profile-options" role="group" aria-label="Profile weather">
+            <label><input type="checkbox" id="wx-profile-vis">Visibility</label>
+            <label><input type="checkbox" id="wx-profile-rain">Precipitation</label>
+            <button class="text-link" id="profile-upload" aria-haspopup="dialog">Upload .dsg</button>
+          </div>
+          <div id="profile-weather" hidden></div>
           <p class="flight-note" id="profile-estimate" hidden>Hatching marks terrain estimated from the game map. Strike locations there are approximate.</p>
         </div>
       </section>
@@ -244,7 +303,7 @@
         <span id="weather-hint" role="status">or drop it here</span>
       </button>
       <p class="flight-warning" id="weather-error" role="alert"></p>
-      <p class="flight-note">Your save stays on this device. Reloading the page clears the weather.</p>
+      <p class="flight-note">Your save stays on this device. Reloading clears imported weather and airport prices.</p>
       <div class="flight-line weather-footer">
         <button type="button" id="weather-cancel" class="text-link">Cancel</button>
         <button type="submit" id="weather-apply" class="action" disabled>Apply weather</button>

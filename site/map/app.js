@@ -5,7 +5,7 @@ const layerButtons = [...document.querySelectorAll("[data-chart]")];
 // Resolve relative preview downloads before navigation changes the document URL.
 for (const link of document.querySelectorAll('a[href$="vfr.pdf"]')) link.href = atlasRoot + "vfr.pdf";
 const intFormat = new Intl.NumberFormat("en-US");
-let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel;
+let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel, layers, ruler;
 let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
@@ -57,6 +57,8 @@ function recordRoute(replace = false, view = false) {
 }
 
 function restoreRoute(state) {
+  layers?.toggle(false);
+  ruler?.stop();
   const {chart: layer, entry, facility, plate, fix, point, plan: linked, view} = routes.read();
   restoring = true;
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
@@ -305,10 +307,13 @@ function serves(panel, point) {
 }
 
 function renderAirportInfo(panel, airport) {
+  const costs = flightPanel.weather?.costs.get(airport.name);
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
     ["UNICOM", mhz(airport.unicom) + " MHz"],
-    ["Fuel", airport.fuel ? "Available" : "None"],
+    ["Fuel", costs ? (costs.fuel != null ? "$" + costs.fuel.toFixed(2) + " / L" : "—") :
+      (airport.fuel ? "Available" : "None")],
+    ...(costs ? [["Landing fee", "$" + costs.landing]] : []),
     ["Runway lighting", airport.lighting ? "Yes" : "No"]
   ]));
   renderRunways(panel, airport);
@@ -533,14 +538,16 @@ function addLocations(groups) {
     target.addEventListener("click", (e) => {
       if (e.detail === 0) {
         e.stopPropagation();
-        navigate(entry, front(group));
+        if (ruler?.active) ruler.place(position);
+        else navigate(entry, front(group));
       }
     });
     target.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         e.stopPropagation();
-        navigate(entry, front(group));
+        if (ruler?.active) ruler.place(position);
+        else navigate(entry, front(group));
       }
     });
     // Keep keyboard focus on the chart, including locations outside the current viewport.
@@ -561,7 +568,8 @@ function addLocations(groups) {
     const open = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      navigatePoint(fix);
+      if (ruler?.active) ruler.place(position);
+      else navigatePoint(fix);
     };
     target.addEventListener("click", (e) => { if (e.detail === 0) open(e); });
     target.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
@@ -571,6 +579,8 @@ function addLocations(groups) {
     return item;
   });
   map.on("click", (event) => {
+    if (layers.dismissed) { layers.dismissed = false; return; }
+    if (ruler.active) return ruler.place(event.latlng);
     const matches = hitsAt(event);
     if (matches.length) {
       choose(matches, event.latlng);
@@ -584,6 +594,7 @@ function addLocations(groups) {
     }
   });
   map.on("mousemove", (event) => {
+    if (ruler.active) return;
     $("map").style.cursor = hitsAt(event).length ? "pointer" : "";
   });
 }
@@ -840,6 +851,7 @@ function duration(seconds) {
 }
 
 function renderPerformance(result, message) {
+  layers?.syncFlight();
   if (plan.tab === "profile") profilePanel.update(plan.result, result.profile, message);
   const nm = plan.result?.legs.at(-1)?.total || 0;
   const total = result.total;
@@ -922,7 +934,7 @@ function enableRouteDrag() {
   });
   map.on("mousemove", (event) => {
     if (plan.dragging) return;
-    const hit = !plan.pending && nearestLeg(event.containerPoint);
+    const hit = !ruler.active && !plan.pending && nearestLeg(event.containerPoint);
     dot.hidden = !hit;
     if (!hit) return;
     plan.leg = hit.index;
@@ -1077,7 +1089,12 @@ async function start() {
     routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
     plan.layer = L.layerGroup().addTo(map);
     profilePanel = new ProfilePanel(features.game_build);
-    flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true), refreshAirportWeather);
+    flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true), () => {
+      refreshAirportWeather();
+      layers.update();
+    });
+    ruler = new MapRuler();
+    layers = new AtlasLayers();
     enablePlanner();
     enableRouteDrag();
     restoreRoute(history.state);

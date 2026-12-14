@@ -16,12 +16,12 @@ class SavedWeather {
   ];
   static centers = SavedWeather.areas.map(([name, w, e, s, n]) => [name, (w + e) / 2, (s + n) / 2]);
 
-  static parse(text) {
+  static parse(text, airports) {
     // Easy Save can emit bare nonfinite floats, including in unrelated ocean
     // curves. Preserve quoted strings and let validation reject missing inputs.
     const normalized = text.replace(/^\uFEFF/, "").replace(/"(?:[^"\\]|\\.)*"|-?\b(?:NaN|Infinity)\b/g,
       token => token.startsWith('"') ? token : "null");
-    return new SavedWeather(JSON.parse(normalized));
+    return new SavedWeather(JSON.parse(normalized), airports);
   }
 
   static temperature(keys, time) {
@@ -131,7 +131,20 @@ class SavedWeather {
     };
   }
 
-  constructor(save) {
+  // World2 build 27120041. The map lists the ordinary landing fee. Use the
+  // pump's charge per litre before the UI rounds its currency string.
+  static costs(airport, record) {
+    const {name, economy} = airport;
+    const flags = record("Airport:" + name)?.FacilityUnlocked;
+    if (!economy || !Array.isArray(flags) || flags.length !== economy.slots ||
+        !flags.every(flag => typeof flag === "boolean")) return null;
+    const lockdown = economy.lockdown ? record("Lockdown:" + name)?.enabled : false;
+    const fuel = flags[3] && Number.isFinite(economy.litre) && typeof lockdown === "boolean" ?
+      economy.litre * (lockdown ? 3 : 1) : null;
+    return {fuel, landing: economy.landing + 10 * flags.filter(Boolean).length};
+  }
+
+  constructor(save, airports = []) {
     const record = key => save?.[key]?.value;
     const profile = record("SaveProfile");
     const elapsed = record("GameTime:GameTime")?.ElapsedTimeInternal;
@@ -143,6 +156,7 @@ class SavedWeather {
     this.position = {x, z};
     const day = elapsed % 1, mins = Math.floor(elapsed * 1440);
     this.time = SavedWeather.clock(mins);
+    this.costs = new Map(airports.map(a => [a.name, SavedWeather.costs(a, record)]));
     this.briefings = new Map();
     const prefix = "WeatherStation:";
     for (const key of Object.keys(save)) {
@@ -160,14 +174,51 @@ class SavedWeather {
         throw new Error("Invalid regional weather");
       }
       const cloud = intro?.cloud ?? record("RegionCloudDatas:" + name)?.generatedCloudData;
-      this.local.set(name, SavedWeather.conditions(data, cloud, day, baseC));
+      const region = SavedWeather.conditions(data, cloud, day, baseC);
+      try {
+        const rh = SavedWeather.temperature(data.currentDayRelativeHumidity?.keys, day);
+        if (rh >= 0 && rh <= 100) region.humidity = rh;
+      } catch { /* Optional in older saves. Never infer RH from a rounded dew point. */ }
+      this.local.set(name, region);
       return {x, z, baseC, kt: speed * 1.94384};
     });
   }
 
-  airport(point) {
-    const {x, z, facility} = point;
+  regionAt({x, z}) {
     const area = SavedWeather.areas.find(([, w, e, s, n]) => w < x && x < e && s < z && z < n);
+    return this.local.get(area?.[0]);
+  }
+
+  // Intersect each centerline leg with the actual rectangular game regions.
+  // Strict midpoint tests leave edge-aligned legs and out-of-bounds spans blank.
+  sections(legs) {
+    if (this.scripted) return [];
+    const sections = [];
+    for (const leg of legs) {
+      if (!leg.nm) continue;
+      const cuts = new Set([0, 1]);
+      for (const [, w, e, s, n] of SavedWeather.areas) {
+        for (const [key, edge] of [["x", w], ["x", e], ["z", s], ["z", n]]) {
+          const t = (edge - leg.from[key]) / (leg.to[key] - leg.from[key]);
+          if (t > 0 && t < 1) cuts.add(t);
+        }
+      }
+      const sorted = [...cuts].sort((a, b) => a - b);
+      const at = t => leg.total - leg.nm * (1 - t);
+      for (let i = 1; i < sorted.length; i++) {
+        const a = sorted[i - 1], b = sorted[i];
+        const region = this.regionAt(SavedWeather.point(leg, (a + b) / 2));
+        if (!region) continue;
+        const prior = sections.at(-1);
+        if (prior?.region === region && Math.abs(prior.end - at(a)) < 1e-8) prior.end = at(b);
+        else sections.push({start: at(a), end: at(b), region});
+      }
+    }
+    return sections;
+  }
+
+  airport(point) {
+    const {facility} = point;
     const {east, north} = this.at(point, facility.elevation_ft);
     const speed = Math.hypot(east, north);
     const from = (Math.atan2(-east, -north) * 180 / Math.PI + 360) % 360;
@@ -181,7 +232,7 @@ class SavedWeather {
       return ends.split("/").map((end, i) => ({end, head: i ? -head : head, cross: i ? -cross : cross}));
     });
     return {
-      ...this.local.get(area?.[0]), briefing: this.briefings.get(facility.name),
+      ...this.regionAt(point), briefing: this.briefings.get(facility.name),
       speed, from, calm: speed < .5, runways, qnh: 1013 // Game station uses standard pressure at sea level.
     };
   }

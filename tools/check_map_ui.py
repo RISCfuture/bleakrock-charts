@@ -435,6 +435,100 @@ def check_profile(page, base_url):
     page.set_viewport_size({"width": 1200, "height": 800})
 
 
+def check_layers(page, base_url):
+    """Use a synthetic career snapshot. No local game or user data needed."""
+    page.goto(base_url + "vfr/?route=APT:MTN+VOR:OKN+NORVA+APT:SPK&fpl=profile")
+    expect(page.locator("#profile-land polygon")).to_have_count(1)
+    expect(page.locator("#fpl-profile #wx-profile-vis")).to_be_disabled()
+    page.locator("#profile-upload").click()
+    expect(page.locator("#weather-dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Layers", exact=True).click()
+    expect(
+        page.locator("#wx-radio, #wx-alt, #wx-follow, #wx-panel #profile-options")
+    ).to_have_count(0)
+    expect(page.locator("#wx-rain")).to_be_disabled()
+    page.locator("#wx-upload").click()
+    snapshot = page.evaluate("""() => {
+        const curve = value => ({keys:[0,1].map(time => ({time,value,inTangent:0,outTangent:0}))});
+        const data = {
+            SaveProfile:{value:{PlayerPosition:{x:0,z:0}}},
+            "WeatherRailRoad:WeatherController":{value:{weatherRailRoadActive:false}},
+            "GameTime:GameTime":{value:{ElapsedTimeInternal:4.5}},
+            "Airport:Morton":{value:{FacilityUnlocked:[false,true,true,true,true,true,false,false]}},
+            "Lockdown:Morton":{value:{enabled:false}}
+        };
+        for (const [name] of SavedWeather.areas) {
+            const wet = name === "Glacial Coast";
+            data["MapRegion:" + name] = {value:{regionalTemperatureData:{
+                currentDayTimeTemperature:curve(-5),currentDayRelativeHumidity:curve(0)}}};
+            data["RegionalWindDatas:" + name] = {value:{currentRegionWindSpeed:1}};
+            data["RegionCloudDatas:" + name] = {value:{generatedCloudData:{
+                RainIntensity:wet ? .4 : 0, AerosolDensity:wet ? .7 : 0, LightningEnabled:false}}};
+        }
+        return JSON.stringify(data);
+    }""")
+    page.locator("#weather-file").set_input_files(
+        {
+            "name": "sample.dsg",
+            "mimeType": "application/octet-stream",
+            "buffer": snapshot.encode(),
+        }
+    )
+    page.locator("#weather-apply").click()
+    page.locator("#wx-field").select_option("visibility")
+    page.locator("#wx-rain").check()
+    page.locator("#wx-close").click()
+    expect(page.locator("#profile-upload")).to_be_hidden()
+    expect(page.locator(".profile-vis, .profile-precip")).to_have_count(0)
+    page.locator("#wx-profile-vis").check()
+    page.locator("#wx-profile-rain").check()
+    expect(page.locator(".weather-regions")).to_be_visible()
+    expect(page.locator(".profile-precip")).to_have_count(1)
+    expect(page.locator(".profile-precip title")).to_have_text("Moderate snow")
+    expect(page.locator(".profile-vis")).to_have_count(6)
+    page.locator("#wx").click()
+    page.locator("#wx-reset").click()
+    expect(page.locator(".weather-regions")).to_have_count(0)
+    expect(page.locator(".profile-precip")).to_have_count(1)
+    expect(page.locator(".profile-vis")).to_have_count(6)
+    expect(page.locator("#wx.enabled")).to_have_count(0)
+    page.locator("#wx-airports").select_option("fuel")
+    expect(page.locator(".wx-label")).to_contain_text("$3.25")
+    page.locator("#wx-remove").click()
+    expect(
+        page.locator(".wx-label, .weather-regions, .profile-precip, .profile-vis")
+    ).to_have_count(0)
+    page.locator("#wx-field").select_option("terrain")
+    expect(page.locator(".wx-raster")).to_be_visible()
+    page.get_by_role("checkbox", name="Centerlines").check()
+    expect(page.locator(".centerline")).to_have_count(2)
+    expect(page.locator(".centerline[stroke-dasharray]")).to_have_count(0)
+    expect(page.locator(".runway-number").first).to_be_attached()
+    page.locator("#wx-close").click()
+    page.locator("#tab-flight").click()
+    altitude = page.locator("#flight-altitude")
+    original = altitude.input_value()
+    altitude.fill("7200")
+    expect(page.locator("#map-key")).to_contain_text("7,200 ft MSL")
+    altitude.fill(original)
+    page.locator("#wx").click()
+    page.locator("#wx-reset").click()
+    expect(page.locator(".centerline, .runway-number, .wx-raster")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator("#wx-panel")).to_be_hidden()
+    page.locator("#fpl-close").click()
+    page.locator("#ruler").click()
+    chart = page.locator("#map").bounding_box()
+    for x in (360, 510):
+        page.mouse.click(x, chart["y"] + chart["height"] / 2)
+    expect(page.locator("#ruler-reading")).to_contain_text("090° grid")
+    expect(page.locator(".leaflet-popup")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator("#ruler-panel")).to_be_hidden()
+    assert "route=APT:MTN+VOR:OKN+NORVA+APT:SPK" in page.url
+
+
 def check(base_url, browser_channel):
     base_url = base_url.rstrip("/") + "/"
     with sync_playwright() as playwright:
@@ -612,6 +706,7 @@ def check(base_url, browser_channel):
             check_reporting_points(page, base_url, features)
         check_flight(page, base_url)
         check_profile(page, base_url)
+        check_layers(page, base_url)
         page.goto(base_url + "airport/" + code + "/?chart=ifr")
         page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()

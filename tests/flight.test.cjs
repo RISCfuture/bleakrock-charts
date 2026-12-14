@@ -10,6 +10,9 @@ const {FlightPerformance, SavedWeather} = vm.runInNewContext(
   read("weather.js") + "\n" + read("performance.js") + "\n({FlightPerformance, SavedWeather});");
 const {ProfileTerrain, profileHeight, profileStrikes} = vm.runInNewContext(
   read("navdata.js") + "\n" + read("profile.js") + "\n({ProfileTerrain, profileHeight, profileStrikes});");
+const {NavData, rulerReading, runwayAxis, hazardPixels, stationBadge} = vm.runInNewContext(
+  ["navdata.js", "layers.js", "ruler.js"].map(read).join("\n") +
+  "\n({NavData, rulerReading, runwayAxis, hazardPixels, stationBadge});");
 const ac = {
   id: "test-aircraft", profiles: [{id: "fast"}], usableFuelLitres: 20,
   options: [{id: "skis", default: false}], tables: {"0": "clean", "1": "skis"},
@@ -127,6 +130,76 @@ function save() {
   }
   return data;
 }
+
+test("overlay spans intersect strict regional boundaries in both directions", () => {
+  const source = save(), nav = new NavData(JSON.parse(read("features.json")));
+  const region = source["MapRegion:Glacial Coast"].value.regionalTemperatureData;
+  region.currentDayRelativeHumidity = {keys: [0,1].map(time => ({time,value:0,inTangent:0,outTangent:0}))};
+  const wx = new SavedWeather(source);
+  const coast = wx.local.get("Glacial Coast");
+  assert.equal(coast.humidity, 0);
+  assert.equal(wx.local.get("Wetlands").humidity, undefined);
+  for (const text of ["VOR:OKN NORVA","NORVA VOR:OKN"]) {
+    const sections = wx.sections(nav.parse(text).legs);
+    const span = sections.find(s => s.region === coast);
+    near(span.end - span.start, 6.389, .001);
+  }
+  assert.equal(wx.sections([leg({x:-25000,z:30000},{x:-25000,z:40000},5,5)]).length, 0);
+  wx.scripted = {};
+  assert.equal(wx.sections(nav.parse("VOR:OKN NORVA").legs).length, 0);
+});
+
+test("weather badges separate dry, unknown, thunder and visibility rounding", () => {
+  assert.ok(!stationBadge("present", {thunderstorms:"Possible",precipitation:"None"}));
+  assert.ok(!stationBadge("present", {}));
+  assert.match(stationBadge("present", {thunderstorms:"Yes",precipitation:"Heavy snow"}).title, /snow.*Thunder/);
+  assert.equal(stationBadge("visibility",{visibility:9999}).text,"≈10 km");
+  assert.equal(stationBadge("visibility",{visibility:10000}).text,"≥10 km");
+  assert.ok(!stationBadge("visibility",{}));
+});
+
+test("listed prices follow the unlocked facilities, pump and lockdown", () => {
+  const features = JSON.parse(read("features.json"));
+  const airport = features.groups.find(g => g.id === "mtn").airport;
+  const data = save(), flags = [false,true,true,true,true,true,false,false];
+  data["Airport:Morton"] = {value:{FacilityUnlocked:flags}};
+  const costs = () => SavedWeather.parse(JSON.stringify(data), [airport]).costs.get("Morton");
+  assert.equal(costs().fuel,null);
+  assert.equal(costs().landing,100);
+  data["Lockdown:Morton"] = {value:{enabled:true}};
+  assert.equal(costs().fuel,9.75);
+  data["Lockdown:Morton"].value.enabled = false;
+  assert.equal(costs().fuel,3.25);
+  flags[3] = false;
+  assert.equal(costs().fuel,null);
+  assert.equal(costs().landing,90);
+  flags.pop();
+  assert.equal(costs(),null);
+});
+
+test("measured terrain only, peak-preserving reduction, north up", () => {
+  const t = {meta:{width:2,height:2},cells:[5000,4000,3999,0x8000|8000]};
+  assert.deepEqual([...hazardPixels(t,1,5000,1000)],[1,0,3,2]);
+  assert.deepEqual([...hazardPixels(t,2,5000,1000)],[3]);
+});
+
+test("ruler bearings and extensions from both thresholds of every runway", () => {
+  const nav = new NavData(JSON.parse(read("features.json")));
+  const m = nav.resolve("APT:MTN"), o = nav.resolve("APT:OKN");
+  assert.equal(rulerReading(m,o),"32.93 NM  ·  009° grid");
+  assert.ok(!rulerReading(m,m).includes("°"));
+  const runways = [...nav.byIdent.values()].flat().filter(p => p.kind === "APT").flatMap(p => p.facility.runways);
+  assert.equal(runways.length, 37);
+  for (const r of runways) {
+    const a = runwayAxis(r,-1), b = runwayAxis(r,1);
+    near(NavData.distance(a(0),b(0))*1852,r.length_m);
+    near(NavData.course(a(0),b(0)),r.course_deg);
+    for (const pos of [a,b]) {
+      near(NavData.distance(pos(0),pos(5*1852)),5);
+      near(NavData.distance(pos(1852,50),pos(1852,-50))*1852,100);
+    }
+  }
+});
 
 test("DSG snapshots evaluate Hermite curves, skip unrelated ES3 NaNs and reject incomplete data", () => {
   const source = save();
