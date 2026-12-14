@@ -6,7 +6,7 @@ Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute 
 
 Switch between VFR and IFR at the same position on the map. Select any of the 33 airports to see runway information and available plates. Fourteen airports also have operational remarks. Select a radio aid for its tuning information. Use **FPL** to enter a route over airways, navaids, intersections and chart points, read its navlog with grid courses, distances and MEA or OROCA, and see it drawn on the chart. See [Plan a flight](docs/site.md#plan-a-flight) for the route syntax.
 
-Select **FPL → Flight** to configure the Steed STOL, choose a cruise profile and estimate airborne time and fuel. The [flight planning guide](docs/site.md#flight-performance) explains the game clock, assumptions and sharing controls.
+Select **FPL → Flight** to configure the Steed STOL, choose a cruise profile and estimate airborne time and fuel. Open **Profile** to compare the flight path with terrain across a 0.5 NM corridor and see possible terrain strikes on the map. The [flight planning guide](docs/site.md#flight-performance) explains the game clock, terrain coverage, assumptions and sharing controls.
 
 The sectional marks 19 visual reporting points with magenta flags. Select [Three Corners](https://riscfuture.github.io/bleakrock-charts/vp/vptcr/) to see its bearing and distance from Morton and Boyce, or [open an example flight plan](https://riscfuture.github.io/bleakrock-charts/vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog). The [pilot guide](pilot/README.md#vfr-reporting-points) lists every assignment.
 

@@ -338,7 +338,7 @@ class FlightPanel {
       }
     }
     $("retry-flight").hidden = Boolean(this.catalog && !this.error);
-    $("copy-plan").disabled = plan.tab === "flight" && (!this.catalog || Boolean(this.invalid));
+    $("copy-plan").disabled = (plan.tab === "flight" || plan.tab === "profile") && (!this.catalog || Boolean(this.invalid));
     $("flight-message").textContent = message || "";
     $("power-help").disabled = !results.cruise;
     $("cruise-card").hidden = !results.cruise;

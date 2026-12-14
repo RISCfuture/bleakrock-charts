@@ -372,6 +372,66 @@ def check_flight(page, base_url):
     expect(page.locator(".leg-fuel small.over-capacity")).to_have_count(0)
 
 
+def check_profile(page, base_url):
+    """Exercise both the chart overlay and the vertical profile."""
+    page.evaluate("localStorage.removeItem('bleakrock.flight.v1')")
+    page.goto(base_url + "vfr/?route=APT:MTN&fpl=profile")
+    tab = page.locator("#tab-profile")
+    expect(tab).to_be_disabled()
+    expect(page.locator("#tab-route")).to_have_attribute("aria-selected", "true")
+    page.locator("#tab-route").press("End")
+    expect(page.locator("#tab-flight")).to_be_focused()
+    page.locator("#tab-route").click()
+    page.locator("#route-text").fill("MTN BS")
+    expect(tab).to_be_enabled()
+    tab.click()
+    expect(page.locator("#profile-land polygon")).to_have_count(1)
+    expect(page.locator(".profile-flight")).to_be_visible()
+    expect(page.locator(".profile-strike")).to_have_count(0)
+    expect(page.locator(".profile-corridor")).to_have_count(2)
+    expect(page.locator("#profile-estimate")).to_be_hidden()
+    page.locator("#fpl-close").click()
+    expect(page.locator(".profile-corridor")).to_have_count(0)
+    url = base_url + "ifr/?route=APT:BS+V17+APT:SPK&fpl=profile"
+    page.goto(url)
+    expect(page.locator("#profile-estimate")).to_be_visible()
+    expect(page.locator("#profile-chart .strike-symbol").first).to_be_visible()
+    markers = page.locator(".profile-strike")
+    expect(markers).to_have_count(page.locator("#profile-chart .strike-symbol").count())
+    expect(page.locator("#profile-chart")).to_contain_text("KELVO")
+    expect(page.locator("#profile-readout")).to_contain_text("5,000 ft")
+    page.locator("#profile-chart svg").press("ArrowRight")
+    expect(page.locator(".profile-cursor")).to_have_count(1)
+    expect(page.locator("#profile-readout")).to_contain_text("Terrain")
+    page.locator("#copy-plan").click()
+    shared = page.evaluate("window.copied")
+    assert shared.startswith(url + "&flight=")
+    page.locator("#tab-flight").click()
+    expect(markers).to_have_count(0)
+    expect(page.locator(".profile-cursor")).to_have_count(0)
+    expect(page.locator(".profile-corridor")).to_have_count(0)
+    page.locator("#flight-altitude").fill("8000")
+    page.locator("#tab-flight").press("ArrowRight")
+    expect(tab).to_be_focused()
+    expect(page.locator("#profile-readout")).to_contain_text("8,000 ft")
+    page.goto(shared)
+    expect(page).to_have_url(url)
+    expect(page.locator("#profile-readout")).to_contain_text("5,000 ft")
+    for width in (320, 390, 900, 1280):
+        page.set_viewport_size({"width": width, "height": 760})
+        page.wait_for_function("""() => {
+            const graph = document.querySelector('#profile-chart svg');
+            return graph && graph.viewBox.baseVal.width === graph.parentElement.clientWidth;
+        }""")
+        assert page.evaluate("""[...document.querySelectorAll('#fpl-profile, .fpl-head, #profile-chart')]
+            .every(el => el.scrollWidth <= el.clientWidth + 1)"""), width
+    page.locator("#tab-route").click()
+    page.locator("#route-clear").click()
+    expect(tab).to_be_disabled()
+    expect(markers).to_have_count(0)
+    page.set_viewport_size({"width": 1200, "height": 800})
+
+
 def check(base_url, browser_channel):
     base_url = base_url.rstrip("/") + "/"
     with sync_playwright() as playwright:
@@ -531,6 +591,7 @@ def check(base_url, browser_channel):
         if features.get("reporting_points"):
             check_reporting_points(page, base_url, features)
         check_flight(page, base_url)
+        check_profile(page, base_url)
         page.goto(base_url + "airport/" + code + "/?chart=ifr")
         page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()

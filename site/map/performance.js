@@ -144,7 +144,7 @@ class FlightPerformance {
       const gs = FlightPerformance.groundspeed(p, cell);
       const seconds = Math.min(60 * rise / Math.abs(p.fpm), available * 3600 / gs);
       const nm = seconds * gs / 3600;
-      parts.push({nm, seconds, lph: p.lph, cell});
+      parts.push({nm, seconds, lph: p.lph, cell, fieldSideFt: height});
       distance += nm;
       height += seconds * Math.abs(p.fpm) / 60;
       available -= nm;
@@ -189,6 +189,24 @@ class FlightPerformance {
       return {cruise, peak: low, warning: "Insufficient distance to reach " + feet(altitude) +
         ". Maximum achievable altitude is approximately " + feet(low) + ". Lower the altitude on Flight."};
     }
+    // Preserve the actual wind-adjusted steps, including each change of slope.
+    // Descent was integrated from the destination, so reverse both axes.
+    const path = [];
+    let station = 0;
+    for (const part of up.parts) {
+      path.push({nm: station, ft: part.fieldSideFt});
+      station += part.nm;
+    }
+    const toc = up.distance, tod = Math.max(toc, nm - down.distance);
+    path.push({nm: toc, ft: altitude});
+    if (tod > toc) path.push({nm: tod, ft: altitude});
+    station = tod;
+    const descent = down.parts.reverse();
+    for (const part of descent) {
+      station += part.nm;
+      path.push({nm: station, ft: part.fieldSideFt});
+    }
+    path.at(-1).nm = nm;
     const segments = up.parts;
     let start = 0;
     for (const cell of cells) {
@@ -201,7 +219,7 @@ class FlightPerformance {
       }
       start = end;
     }
-    segments.push(...down.parts.reverse());
+    segments.push(...descent);
 
     const capacity = this.aircraft.usableFuelLitres;
     let index = 0, used = 0, totalSeconds = 0, totalFuel = 0;
@@ -240,7 +258,7 @@ class FlightPerformance {
       return {seconds, fuel, totalSeconds, totalFuel, overCapacity: totalFuel > capacity,
         kt, windKt, windFrom, heading};
     });
-    return {cruise, rows, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
+    return {cruise, rows, profile: {path, toc, tod, altitude}, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
       fuel: totalFuel, capacity, overCapacity: totalFuel > capacity, kt: nm * 3600 / totalSeconds}};
   }
 }

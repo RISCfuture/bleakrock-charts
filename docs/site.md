@@ -22,7 +22,7 @@ These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://risc
 | Intersection | `/fix/tavri/` (add `?chart=ifr` for the enroute sheet) |
 | Map point | `/point/?x=-10000&z=20000` (simulator metres) |
 | Flight plan on any address | `?route=APT:MTN+V11+VOR:BS+V15+APT:ESL` |
-| Flight plan with the FPL panel open | `?route=…&fpl=route`, `&fpl=navlog` or `&fpl=flight` |
+| Flight plan with the FPL panel open | `?route=…&fpl=route`, `&fpl=navlog`, `&fpl=flight` or `&fpl=profile` |
 | Flight settings included in a copied link | `?route=…&fpl=flight&flight=…` |
 
 **Copy link** in a popup or plate viewer copies a short address that reopens that selection. Airport and radio links accept names as well as identifiers, including `/vor/Morton/` and `/vor/MTN/`. The address bar uses lowercase identifiers and plate numbers. VFR is the default. Browser Back and Forward revisit selections. Old query links such as `?chart=ifr&airport=MTN&plate=23-1`, gallery shortcuts and numbered PDFs still work.
@@ -70,7 +70,7 @@ Use **Route** to edit the route. In **Navlog**, each leg shows the wind-correcte
 
 Distance, elapsed time and fuel have running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
 
-Only the first and last waypoints determine climb and descent. Airport endpoints use field elevation. All other endpoints use cruise altitude. Intermediate airports are overflights. If climb and descent overlap, Flight shows the highest reachable altitude. Lower the altitude or extend the route to get estimates. The chart’s MEA, OROCA and crossing restrictions remain independent references. The profile does not check terrain clearance.
+Only the first and last waypoints determine climb and descent. Airport endpoints use field elevation. All other endpoints use cruise altitude. Intermediate airports are overflights. If climb and descent overlap, Flight shows the highest reachable altitude. Lower the altitude or extend the route to get estimates. The chart’s MEA, OROCA and crossing restrictions remain independent references.
 
 Fuel totals turn red when predicted burn exceeds usable tank capacity (156.4 L for the Steed). This comparison uses full usable tanks and the unrounded estimate. Intermediate airports are overflights and do not reset the cumulative burn.
 
@@ -96,9 +96,21 @@ The importer evaluates the saved regional temperature curves and blends regional
 
 The simulator's temperature decreases by 3 °C per 1,000 ft. The planner uses the closest equivalent density within the aircraft table and adjusts fuel flow for the engine's separate intake calculation. Temperatures outside the table's density range have less accurate performance estimates.
 
+### Terrain profile
+
+Open **FPL → Profile** once the route contains two distinct positions. Try [Beggs to Sparks via V17](https://riscfuture.github.io/bleakrock-charts/ifr/?route=APT:BS+V17+APT:SPK&fpl=profile). Read from left to right in nautical miles and feet MSL. The magenta line follows the Navlog’s wind-adjusted climb, cruise and descent. White circles mark changes of phase. Move the pointer across the graph or use the arrow keys to compare flight altitude with the terrain and locate that point on the map. When the selected flight is infeasible, the graph keeps the terrain and shows the reason the flight path is unavailable.
+
+Black dotted lines on the map bound a **0.5 NM wide corridor**, 0.25 NM either side of the track. The graph shows the highest ground across that width, using the sectional's elevation colors. A red X marks the first intersection of each encounter on both the graph and the route. A hill beside the centerline can trigger a warning. Gaps shorter than one terrain cell are treated as part of the same encounter. Switching tabs or closing FPL removes these map overlays.
+
+Airport endpoints meet the runway at field elevation. The planner suppresses a shallow encounter only if it stays entirely within 0.5 NM of the departure or arrival airport, the aircraft stays within 250 ft of field elevation, and the terrain never rises more than 250 ft above the path. A deeper or longer encounter retains its original crossing. This filter does not apply to intermediate airports or non-airport endpoints.
+
+The demo provides detailed height data in 36 of its 64 terrain tiles. Hatched areas in the north and east use relief estimated from the game map. Actual heights there can differ by thousands of feet. Gray gaps have no data. This simulator preview checks terrain only. It excludes buildings, towers, trees and any extra clearance margin.
+
+To regenerate the grid from a matching survey, run `python tools/profile_terrain.py PATH_TO_CACHE` with the project installed. The cache must contain `data.json` with the registered regional maxima, `terrain.npz` and `island.png`. The generator reduces native ground peaks into 64 m cells. Outside that survey it estimates elevations from map colors calibrated against known ground, limits the result using regional maxima and anchors the estimates at known fields. The browser samples perpendicular sections at intervals of at most 32 m and checks the unrounded flight and terrain segments. Pages serves the versioned, compressed grid on first use of Profile.
+
 ### Share a flight
 
-**Copy link** on **Flight** includes both the route and all settings, including defaults. **Copy link** on **Route** and **Navlog** shares only the route. The receiver’s local settings apply to route-only links.
+**Copy link** on **Flight** or **Profile** includes the route and aircraft settings, including defaults, and opens the corresponding tab. **Copy link** on **Route** and **Navlog** shares only the route. The receiver’s local settings apply to route-only links. Weather saves remain local.
 
 Opening a Flight link imports the settings into that browser history entry, preserving them through refresh and Back/Forward. The address bar keeps only the ordinary route and active tab parameters alongside the map location. Use the Flight copy button to reshare the settings. Importing alone leaves the recipient’s saved preferences unchanged.
 

@@ -8,6 +8,8 @@ const path = require("node:path");
 const read = name => fs.readFileSync(path.join(__dirname, "../site/map", name), "utf8");
 const {FlightPerformance, SavedWeather} = vm.runInNewContext(
   read("weather.js") + "\n" + read("performance.js") + "\n({FlightPerformance, SavedWeather});");
+const {ProfileTerrain, profileHeight, profileStrikes} = vm.runInNewContext(
+  read("navdata.js") + "\n" + read("profile.js") + "\n({ProfileTerrain, profileHeight, profileStrikes});");
 const ac = {
   id: "test-aircraft", profiles: [{id: "fast"}], usableFuelLitres: 20,
   options: [{id: "skis", default: false}], tables: {"0": "clean", "1": "skis"},
@@ -208,11 +210,83 @@ test("climb and descent use their own wind cells, keeping the original physical 
   near(trip.rows[1].seconds, 120 + back * 3600);
   near(trip.rows[0].heading, 0);
   near(trip.rows[1].heading, 180);
+  near(trip.profile.toc, up + 9.7192 / 60);
+  near(trip.profile.tod, 20 - down + 9.7192 / 30);
+  near(profileHeight(trip.profile.path, trip.profile.toc / 2), 500);
+  near(profileHeight(trip.profile.path, 12), 1000);
+  near(profileHeight(trip.profile.path, (trip.profile.tod + 20) / 2), 500);
+  near(profileHeight(trip.profile.path, 20), 0);
   for (const row of trip.rows) {
     near(row.windFrom, 180);
     near(row.windKt, 9.7192);
   }
   near(trip.total.fuel, 6 + 120 * (out + back));
+});
+
+test("corridor follows turns, samples both sides, excludes distant peaks and preserves unknown coverage", () => {
+  const origin = {x: 0, z: 0}, north = {x: 0, z: 1852}, east = {x: 1852, z: 1852};
+  const legs = ProfileTerrain.legs({legs: [leg(origin, origin, 0), leg(origin, north, 1), leg(north, east, 1, 2)]});
+  const edges = ProfileTerrain.edges(legs);
+  for (const side of edges) {
+    near(Math.abs(side[0].x), 463);
+    near(Math.abs(side.at(-1).z - 1852), 463);
+  }
+  near(ProfileTerrain.position(legs, 1.25).x, 463);
+  near(ProfileTerrain.position(legs, 1.25).z, 1852);
+  const cells = new Uint16Array(80 * 80);
+  const terrain = new ProfileTerrain({west: -1600, south: -1600, step: 64, width: 80, height: 80}, cells);
+  cells[25 * 80 + 18] = 800;
+  cells[26 * 80 + 31] = 0x8000 | 1200;
+  cells[26 * 80 + 33] = 22000;
+  cells[58 * 80 + 20] = 4500; // outer arc at the turn
+  const samples = terrain.sample(legs);
+  assert.equal(samples[0].ft, 800);
+  assert.ok(samples.some(s => s.ft === 1200 && s.estimated));
+  assert.equal(Math.max(...samples.map(s => s.ft)), 4500);
+  assert.equal(samples.find(s => s.nm === 1).ft, 4500);
+  assert.equal(terrain.section(-1560, 0, 0, 1).ft, null);
+  const start = {...origin, ...airport(675)}, end = {...east, ...airport(800)};
+  const colocated = ProfileTerrain.legs({legs: [leg(start, origin, 0), leg(origin, north, 1),
+    leg(north, east, 1, 2), leg(east, end, 0, 2)]});
+  const pinned = terrain.sample(colocated);
+  assert.equal(pinned[0].ft, 675);
+  assert.equal(pinned.at(-1).ft, 800);
+});
+
+const trace = pairs => pairs.map(([nm, ft]) => ({nm, ft}));
+test("strikes interpolate the first entry per ridge, handle flight bends and skip data gaps", () => {
+  const legs = [leg(fix, fix, 4)];
+  const ground = trace([[0, 500], [1, 1500], [2, 1500], [3, 500], [4, 2500]]);
+  const level = trace([[0, 1000], [4, 1000]]);
+  const hits = profileStrikes(ground, level, legs);
+  assert.equal(hits.length, 2);
+  near(hits[0].nm, .5);
+  near(hits[1].nm, 3.25);
+  near(hits[1].ft, 1000);
+  assert.equal(profileStrikes(trace([[0, 0], [2, null], [4, 0]]), level, legs).length, 0);
+  const bend = trace([[0, 2000], [1, 500], [4, 2000]]);
+  near(profileStrikes(level, bend, legs)[0].nm, 2 / 3);
+  const fine = trace([[0, 0], [1, 2000], [2, 999], [2.01, 2000], [4, 0]]);
+  assert.equal(profileStrikes(fine, level, legs, 64 / 1852).length, 1);
+});
+
+test("only shallow local airport contacts are suppressed, including during descent", () => {
+  const legs = [leg(airport(), airport(), 4)];
+  const flight = trace([[0, 0], [1, 500], [3, 500], [4, 0]]);
+  const low = trace([[0, 0], [.1, 250], [.3, 0], [3.7, 0], [3.9, 250], [4, 0]]);
+  assert.equal(profileStrikes(low, flight, legs).length, 0);
+  assert.equal(profileStrikes(low, flight, [leg(fix, fix, 4)]).length, 2);
+  low[1].ft = 800;
+  low[4].ft = 800;
+  const severe = profileStrikes(low, flight, legs);
+  assert.equal(severe.length, 2);
+  near(severe[0].nm, 0);
+  assert.ok(severe[1].nm > 3.7 && severe[1].nm < 3.9);
+  const extended = trace([[0, 0], [.2, 150], [.6, 350], [1, 0], [4, 0]]);
+  near(profileStrikes(extended, flight, legs)[0].nm, 0);
+  const high = trace([[0, 0], [.2, 330], [.3, 0], [4, 0]]);
+  const fast = trace([[0, 0], [1, 1500], [4, 0]]);
+  assert.equal(profileStrikes(high, fast, legs).length, 1);
 });
 
 test("weather-corrected stock cruise approximates a direct non-ISA solve at the route midpoint", () => {

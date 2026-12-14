@@ -101,6 +101,9 @@ def write_frontend(output, repository, index):
         "routes.js",
         "weather.js",
         "performance.js",
+        "profile-terrain.bin",
+        "profile.js",
+        "profile_view.js",
         "flight.js",
         "app.js",
     ):

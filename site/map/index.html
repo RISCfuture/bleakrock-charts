@@ -13,6 +13,8 @@
   <script defer src="__BASE__routes.js"></script>
   <script defer src="__BASE__weather.js"></script>
   <script defer src="__BASE__performance.js"></script>
+  <script defer src="__BASE__profile.js"></script>
+  <script defer src="__BASE__profile_view.js" data-terrain="__BASE__profile-terrain.bin"></script>
   <script defer src="__BASE__flight.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
@@ -53,6 +55,7 @@
             <button type="button" role="tab" id="tab-route" aria-controls="fpl-route" aria-selected="true">Route</button>
             <button type="button" role="tab" id="tab-navlog" aria-controls="fpl-navlog" aria-selected="false" tabindex="-1">Navlog</button>
             <button type="button" role="tab" id="tab-flight" aria-controls="fpl-flight" aria-selected="false" tabindex="-1">Flight</button>
+            <button type="button" role="tab" id="tab-profile" aria-controls="fpl-profile" aria-selected="false" tabindex="-1" disabled>Profile</button>
           </div>
           <button type="button" class="text-link copy-link" id="copy-plan"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
           <button class="icon-button" type="button" id="fpl-close" aria-label="Close flight plan"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -158,6 +161,18 @@
             </dl>
           </section>
           <p class="flight-note">Fuel flow is per game hour. Estimates cover airborne time only.</p>
+        </div>
+        <div class="fpl-body" role="tabpanel" id="fpl-profile" aria-labelledby="tab-profile" hidden>
+          <div class="profile-key">
+            <span class="profile-path-key">Flight path</span>
+            <span class="profile-terrain-key">Terrain · 0.5 NM wide</span>
+            <span class="profile-strike-key">Strike</span>
+          </div>
+          <p class="flight-warning" id="profile-message" role="status"></p>
+          <button type="button" id="retry-terrain" class="text-link" hidden>Retry terrain</button>
+          <div id="profile-chart"></div>
+          <div id="profile-readout"></div>
+          <p class="flight-note" id="profile-estimate" hidden>Hatching marks terrain estimated from the game map. Strike locations there are approximate.</p>
         </div>
       </section>
     </div>

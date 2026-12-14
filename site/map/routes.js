@@ -39,7 +39,7 @@ class AtlasRoutes {
   withPlan(url, plan, tab, flight = null) {
     if (plan) url.searchParams.set("route", plan);
     if ((plan && tab) || tab === "flight") url.searchParams.set("fpl", tab);
-    if (flight && tab === "flight") {
+    if (flight && (tab === "flight" || tab === "profile")) {
       const bytes = new TextEncoder().encode(JSON.stringify(flight));
       const encoded = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
       url.searchParams.set("flight", encoded);
@@ -108,7 +108,7 @@ class AtlasRoutes {
     const chart = path === "ifr" || params.get("chart")?.toLowerCase() === "ifr" ? "ifr" : "vfr";
     let target = path.startsWith("plate/") ? this.plates.get(path.slice(6)) : this.locations.get(path);
     const plan = {route: params.get("route") || "", tab: params.get("fpl")?.toLowerCase(), flight: params.get("flight")};
-    if (plan.flight !== null) plan.tab = "flight";
+    if (plan.flight !== null && plan.tab !== "profile") plan.tab = "flight";
     if (path === "point") {
       const x = Number(params.get("x")), z = Number(params.get("z"));
       if (params.get("x")?.trim() && params.get("z")?.trim() && this.nav.inside(x, z)) {

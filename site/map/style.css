@@ -140,6 +140,7 @@ dialog::backdrop { background: #0b23376b; }
 .fpl-panel { width: min(532px, calc(100vw - 32px)); min-height: 0; display: flex; flex-direction: column; font-size: .91rem; }
 @media (min-width: 621px) {
   .fpl-panel:has(#tab-navlog[aria-selected="true"]) { width: min(608px, calc(100vw - 32px)); }
+  .fpl-panel:has(#tab-profile[aria-selected="true"]) { width: clamp(530px, 52vw, 780px); }
 }
 .fpl-head { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .7rem; border-bottom: 1px solid var(--faint); }
 .fpl-head .copy-link { margin-left: auto; }
@@ -148,7 +149,7 @@ dialog::backdrop { background: #0b23376b; }
 .fpl-tabs { display: flex; gap: 2px; }
 .fpl-tabs button { padding: .38rem .75rem; border-radius: 4px; font-weight: 650; }
 .fpl-tabs button[aria-selected=true] { background: var(--ink); color: white; }
-.fpl-tabs button:hover:not([aria-selected=true]) { background: var(--pale); }
+.fpl-tabs button:hover:enabled:not([aria-selected=true]) { background: var(--pale); }
 .fpl-body { padding: .75rem .9rem .85rem; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 #route-form label { display: block; font-weight: 680; margin-bottom: .3rem; }
 #route-text { display: block; width: 100%; resize: vertical; min-height: 4.2em; font: 600 .95rem/1.45 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .02em; text-transform: uppercase; padding: .45rem .55rem; }
@@ -253,6 +254,22 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .cruise-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
 .cruise-card dt { color: var(--body); font-size: .84rem; }
 .flight-note { font-size: .8rem; color: var(--body); margin-top: .75rem; }
+.profile-key, #profile-readout { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem 1rem; color: var(--body); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.profile-key span { display: inline-flex; align-items: center; gap: .35rem; }
+.profile-path-key::before, .profile-terrain-key::before { content: ""; width: 1.3rem; }
+.profile-path-key::before { border-top: 3px solid #c4128c; }
+.profile-terrain-key::before { height: .75rem; background: linear-gradient(to top,#cfdfb0 40%,#f3d58c 40% 65%,#b68f40 65%); clip-path: polygon(0 100%,29% 27%,45% 60%,70% 0,100% 100%); }
+.profile-strike-key::before { content: "×"; color: #dc101e; font-size: 1.24rem; font-weight: 750; line-height: 1; }
+#profile-chart svg { display: block; width: 100%; font-size: .72rem; fill: var(--body); font-variant-numeric: tabular-nums; cursor: crosshair; touch-action: pan-y; }
+#profile-chart .station { fill: var(--ink); font-weight: 700; }
+#profile-chart .profile-flight { stroke: #c4128c; stroke-width: 3; }
+#profile-readout { justify-content: space-between; gap: .35rem; background: var(--pale); padding: .46rem .65rem; border-radius: 4px; }
+#profile-readout:empty { display: none; }
+#profile-readout strong { color: var(--ink); }
+#profile-estimate { margin-top: .45rem; font-size: .75rem; }
+.profile-strike { pointer-events: none; }
+.profile-strike svg { display: block; }
+.profile-corridor { filter: drop-shadow(0 0 1px white); }
 #aircraft-dialog { width: min(380px, calc(100vw - 24px)); font-size: .91rem; }
 #equipment-form { padding: 0 1rem 1rem; }
 #equipment-options label { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; }
@@ -294,6 +311,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 @media (max-width: 550px) {
   .fpl-head { padding: .35rem; gap: .25rem; }
   .fpl-tabs button { padding-inline: .55rem; }
+  .profile-key, #profile-readout { font-size: .75rem; column-gap: .5rem; }
+  #profile-readout { padding: .4rem .45rem; }
   .fpl-body { padding-inline: .65rem; }
   .trip-total { display: grid; grid-template-columns: repeat(2, 1fr); }
   .trip-total dd, .cruise-card dd { font-size: .9rem; }
@@ -330,7 +349,15 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .navlog-alt small::before { content: " "; }
   .navlog-leg .leg-time, .navlog-leg .leg-fuel { font-variant-numeric: tabular-nums; }
 }
+@media (max-width: 460px) {
+  .fpl-head .copy-link span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .fpl-head .copy-link { min-width: 28px; height: 32px; justify-content: center; }
+  .fpl-head .copy-link .icon { width: 17px; height: 17px; }
+  .fpl-tabs button { padding-inline: .38rem; }
+}
 @media (max-width: 380px) {
+  .profile-key span { gap: .2rem; }
+  .profile-path-key::before, .profile-terrain-key::before { width: .9rem; }
   .navlog-leg { column-gap: .12rem; padding-inline: .1rem; }
   .navlog-leg td { font-size: .75rem; }
   .navlog-leg small { font-size: .68rem; }
@@ -343,6 +370,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .flight-label, .power-label, #power-options { font-size: .83rem; }
 }
 @media (max-width: 360px) {
+  .fpl-tabs button { padding-inline: .24rem; font-size: .8rem; }
+  .profile-key, #profile-readout { font-size: .69rem; column-gap: .25rem; }
   .layer-switch button { padding-inline: .28rem; font-size: .81rem; }
   .feature { padding-inline: .65rem; }
   .feature-head { gap: .25rem; }

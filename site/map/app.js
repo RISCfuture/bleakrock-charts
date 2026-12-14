@@ -5,14 +5,14 @@ const layerButtons = [...document.querySelectorAll("[data-chart]")];
 // Resolve relative preview downloads before navigation changes the document URL.
 for (const link of document.querySelectorAll('a[href$="vfr.pdf"]')) link.href = atlasRoot + "vfr.pdf";
 const intFormat = new Intl.NumberFormat("en-US");
-let chart, routes, selected, shownPlate, nav, flightPanel;
+let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel;
 let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
 let fixEntries = [];
 // The current flight plan: normalized text, its parse and the FPL tab shown.
 const plan = {text: "", result: null, tab: null, layer: null};
-const planTabs = ["route", "navlog", "flight"];
+const planTabs = ["route", "navlog", "flight", "profile"];
 
 // VHF frequencies as printed on the charts: 122.8, 114.5, 109.55.
 function mhz(value) {
@@ -76,9 +76,12 @@ function restoreRoute(state) {
     map.setView(coordinate(view.u, view.v), view.zoom, {animate: false});
   } else if (plan.result?.waypoints.length > 1 && !state?.center) {
     const pts = plan.result.waypoints.map(({point}) => coordinate(point.u, point.v));
-    map.fitBounds(L.latLngBounds(pts), {padding: [60, 60], maxZoom: assets.maxZoom - 1, animate: false});
+    if (plan.tab === "profile") profilePanel.fit();
+    else map.fitBounds(L.latLngBounds(pts), {padding: [60, 60], maxZoom: assets.maxZoom - 1, animate: false});
   } else if (state?.center) {
+    if (plan.tab === "profile") map.setMaxBounds(null);
     map.setView(state.center, state.zoom, {animate: false});
+    if (plan.tab === "profile") map.setMaxBounds(bounds.pad(.08).extend(map.getBounds()));
   } else {
     map.setView(coordinate(.45, .47), Math.max(assets.maxZoom - 1.5, map.getBoundsZoom(bounds, true)), {animate: false});
   }
@@ -680,13 +683,15 @@ function setRoute(text) {
   const result = nav.parse(text);
   plan.text = result.text;
   plan.result = result;
+  $("tab-profile").disabled = !result.legs.some(leg => leg.nm > 0);
+  if (plan.tab === "profile" && $("tab-profile").disabled) showPlan("route");
   $("route-text").value = result.text;
   for (const id of ["route-warnings", "navlog-warnings"]) {
     $(id).replaceChildren(...result.warnings.map((w) => element("li", w)));
   }
   renderNavlog(result);
-  flightPanel.refresh();
   drawRoute(result);
+  flightPanel.refresh();
   return result;
 }
 
@@ -845,6 +850,7 @@ function duration(seconds) {
 }
 
 function renderPerformance(result, message) {
+  if (plan.tab === "profile") profilePanel.update(plan.result, result.profile, message);
   const nm = plan.result?.legs.at(-1)?.total || 0;
   const total = result.total;
   $("fpl-navlog").querySelector(".flight-warning").textContent = nm && message ? message : "";
@@ -879,6 +885,7 @@ function renderPerformance(result, message) {
 const ROUTE = {color: "#c4128c", opacity: .3, interactive: false, lineCap: "round", lineJoin: "round"};
 
 function drawRoute(result, insert = plan.pending) {
+  if (plan.tab === "profile") profilePanel.preview(Boolean(insert));
   plan.layer.clearLayers();
   const points = result.waypoints.map(({point}) => coordinate(point.u, point.v));
   if (insert) points.splice(insert.index, 0, insert.latlng);
@@ -955,6 +962,8 @@ function enableRouteDrag() {
 }
 
 function showPlan(tab) {
+  if (tab === "profile" && $("tab-profile").disabled) tab = "route";
+  if (plan.tab === "profile" && tab !== "profile") profilePanel.hide();
   const open = Boolean(tab);
   $("fpl-panel").hidden = !open;
   $("fpl").setAttribute("aria-expanded", String(open));
@@ -987,13 +996,15 @@ function enablePlanner() {
     $("tab-" + name).onclick = () => {
       applyEdit();
       showPlan(name);
+      if (name === "profile" && plan.tab === name) profilePanel.fit();
       recordRoute(true);
     };
   }
   $("fpl-tabs").addEventListener("keydown", (e) => {
-    const i = planTabs.indexOf(plan.tab);
-    const next = {ArrowLeft: planTabs.at(i - 1), ArrowRight: planTabs[(i + 1) % planTabs.length],
-      Home: planTabs[0], End: planTabs.at(-1)}[e.key];
+    const tabs = planTabs.filter(name => !$("tab-" + name).disabled);
+    const i = tabs.indexOf(plan.tab);
+    const next = {ArrowLeft: tabs.at(i - 1), ArrowRight: tabs[(i + 1) % tabs.length],
+      Home: tabs[0], End: tabs.at(-1)}[e.key];
     if (!next) return;
     e.preventDefault();
     $("tab-" + next).click();
@@ -1015,6 +1026,10 @@ function enablePlanner() {
     }
   });
   $("route-text").addEventListener("blur", applyEdit);
+  // A disabled button cannot receive the click that would normally blur the editor.
+  $("route-text").addEventListener("input", event => {
+    $("tab-profile").disabled = !nav.parse(event.target.value).legs.some(leg => leg.nm > 0);
+  });
   $("route-clear").onclick = () => {
     editRoute("");
     $("route-text").focus();
@@ -1023,8 +1038,8 @@ function enablePlanner() {
     editRoute(plan.text.split(" ").reverse().join(" "));
   };
   $("copy-plan").onclick = () => {
-    const flight = plan.tab === "flight" ? flightPanel.settings : null;
-    copyLink(routes.withPlan(routes.url(chart), plan.text, flight ? "flight" : "navlog", flight));
+    const flight = plan.tab === "flight" || plan.tab === "profile" ? flightPanel.settings : null;
+    copyLink(routes.withPlan(routes.url(chart), plan.text, flight ? plan.tab : "navlog", flight));
   };
 }
 
@@ -1066,6 +1081,7 @@ async function start() {
     addLocations(features.groups);
     routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
     plan.layer = L.layerGroup().addTo(map);
+    profilePanel = new ProfilePanel(features.game_build);
     flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true));
     enablePlanner();
     enableRouteDrag();
