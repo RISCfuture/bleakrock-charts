@@ -22,7 +22,9 @@ class Aircraft:
     torque_offset: int
     rpm_offset: int
     climb_kt: float
+    climb_afr: float
     descent_kt: float
+    descent_afr: float
     sink_fpm: float
     cruise: tuple[Cruise, ...]
     default_power: str
@@ -44,7 +46,9 @@ STEED = Aircraft(
     torque_offset=1764832,
     rpm_offset=1764892,
     climb_kt=62,
+    climb_afr=12.8,
     descent_kt=75,
+    descent_afr=13.5,
     sink_fpm=500,
     cruise=(
         Cruise(

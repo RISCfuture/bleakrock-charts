@@ -41,6 +41,10 @@ def lookup(ac, key, mode, altitude=5000, weight=640):
 def test_catalog_and_assets(steed):
     assert steed["build"] == str(read_index()["game_build"])
     assert steed["usableFuelLitres"] == pytest.approx(2 * 78.192749)
+    assert steed["verticalAfr"] == {
+        "climb": STEED.climb_afr,
+        "descent": STEED.descent_afr,
+    }
     targets = {p["id"]: p["rpm"] for p in steed["profiles"]}
     assert targets == {"economy": 2000, "normal": 2300, "power": 2550}
     a, w = axes(STEED)

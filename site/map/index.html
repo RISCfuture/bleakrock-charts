@@ -11,6 +11,7 @@
   <script defer src="__BASE__vendor/leaflet.js"></script>
   <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
+  <script defer src="__BASE__weather.js"></script>
   <script defer src="__BASE__performance.js"></script>
   <script defer src="__BASE__flight.js"></script>
   <script defer src="__BASE__app.js"></script>
@@ -90,7 +91,7 @@
                 <th scope="col">Fix<small>Via</small></th>
                 <th scope="col" title="Grid course">Crs</th>
                 <th scope="col">NM<small>Total</small></th>
-                <th scope="col" title="Average horizontal speed in knots">KT</th>
+                <th scope="col" title="Average groundspeed in knots">KT</th>
                 <th scope="col" title="Elapsed flying time">Time<small>Total</small></th>
                 <th scope="col" title="Fuel burn in litres">Fuel<small>Total</small></th>
                 <th scope="col" title="MEA on airways, OROCA direct">Min alt</th>
@@ -132,6 +133,18 @@
               <button type="button" id="power-help" aria-label="About cruise power" aria-haspopup="dialog" aria-controls="power-dialog" title="About cruise power">?</button>
             </div>
             <div id="power-options" role="radiogroup" aria-labelledby="power-label"></div>
+            <section class="weather" aria-labelledby="weather-label">
+              <div class="flight-line">
+                <h3 id="weather-label">Weather</h3>
+                <div class="weather-actions">
+                  <input type="file" id="weather-file" accept=".dsg" hidden aria-label="Deadstick career save">
+                  <button type="button" id="weather-upload" class="text-link" title="Choose a Deadstick career save. The file stays on this device.">Upload .dsg</button>
+                  <button type="button" id="weather-remove" class="text-link" aria-label="Remove saved weather" hidden>Remove</button>
+                </div>
+              </div>
+              <p class="flight-warning" id="weather-status" role="status">Using ISA and calm winds until you upload a Deadstick save.</p>
+              <p class="flight-warning" id="weather-error" role="alert"></p>
+            </section>
           </div>
           <p class="flight-warning" id="flight-message" role="status"></p>
           <button type="button" id="retry-flight" class="text-link" hidden>Retry performance data</button>
@@ -142,7 +155,7 @@
               <div><dt>Fuel flow</dt><dd id="cruise-lph"></dd></div>
             </dl>
           </section>
-          <p class="flight-note">Assumes ISA conditions and calm winds. Fuel flow is per game hour. Estimates cover airborne time only.</p>
+          <p class="flight-note">Fuel flow is per game hour. Estimates cover airborne time only.</p>
         </div>
       </section>
     </div>

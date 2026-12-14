@@ -99,6 +99,7 @@ def write_frontend(output, repository, index):
         "style.css",
         "navdata.js",
         "routes.js",
+        "weather.js",
         "performance.js",
         "flight.js",
         "app.js",

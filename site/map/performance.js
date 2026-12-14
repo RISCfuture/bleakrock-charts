@@ -72,27 +72,97 @@ class FlightPerformance {
     return result;
   }
 
-  // Approximate the continuous vertical profile in slices of at most 100 ft.
-  // Integrate once along the whole route, independent of intermediate fixes.
-  vertical(mode, from, to, weightAt) {
-    const segments = [];
-    const count = Math.ceil(Math.abs(to - from) / 100);
-    for (let i = 0; i < count; i++) {
-      const altitude = from + (to - from) * (i + .5) / count;
-      const {kt, fpm, lph} = this.sample(mode, altitude, weightAt(mode, altitude));
-      const seconds = 60 * (to - from) / count / fpm;
-      const horizontal = Math.sqrt(kt ** 2 - (fpm * 60 * .3048 / 1852) ** 2);
-      if (!(horizontal > 0)) throw new RangeError("Invalid horizontal speed");
-      segments.push({mode, nm: horizontal * seconds / 3600, seconds, lph});
+  // Match local air density to the ISA table. The engine's intake correction
+  // uses actual altitude and temperature separately (see performance/model.py).
+  sampleInAir(mode, altitude, weight, weather) {
+    if (!weather) return this.sample(mode, altitude, weight);
+    const c = weather.baseC - .003 * altitude;
+    const pressure = ft => 101325 * (1 - 6.8753498e-6 * ft) ** 5.2561;
+    const isaC = ft => 15 - .0019812 * ft;
+    const density = pressure(altitude) / (273.15 + c);
+    const axis = this.aircraft.altitudes;
+    let low = axis[0], high = axis.at(-1);
+    for (let i = 0; i < 20; i++) {
+      const mid = (low + high) / 2;
+      if (pressure(mid) / (273.15 + isaC(mid)) > density) low = mid;
+      else high = mid;
     }
-    return segments;
+    const equivalent = (low + high) / 2;
+    const result = this.sample(mode, equivalent, weight);
+    const afr = this.aircraft.verticalAfr?.[mode] ??
+      this.aircraft.profiles.find(profile => profile.id === mode)?.target_afr;
+    if (afr > 0) {
+      const fuelFactor = (ft, temp) => Math.min(1,
+        pressure(ft - 120 * temp) / (287.1 * (273.15 + temp)) * .00524 * .5 * .9 / .00022 / afr);
+      result.lph *= fuelFactor(altitude, c) / fuelFactor(equivalent, isaC(equivalent));
+    }
+    return result;
   }
 
-  calculate(legs, flight, weightAt = () => flight.weight) {
+  // Freeze the save at its recorded game time. Resolve each wind vector onto
+  // the leg's grid course. Keep the original single-cell leg in still air.
+  static path(legs, weather, altitude) {
+    const cells = [];
+    for (const leg of legs) {
+      if (!leg.nm) continue;
+      const count = weather ? Math.ceil(leg.nm) : 1;
+      for (let i = 0; i < count; i++) {
+        const cell = {nm: leg.nm / count, along: 0, cross: 0};
+        if (weather) {
+          const air = weather.at(SavedWeather.point(leg, (i + .5) / count), altitude);
+          const rad = leg.course * Math.PI / 180;
+          cell.air = air;
+          cell.along = air.east * Math.sin(rad) + air.north * Math.cos(rad);
+          cell.cross = air.east * Math.cos(rad) - air.north * Math.sin(rad);
+        }
+        cells.push(cell);
+      }
+    }
+    return cells;
+  }
+
+  static groundspeed({kt, fpm}, cell) {
+    const vertical = fpm * 60 * .3048 / 1852;
+    const gs = Math.sqrt(kt ** 2 - vertical ** 2 - cell.cross ** 2) + cell.along;
+    if (!(gs > 0)) throw new RangeError("Wind prevents holding the planned course.");
+    return gs;
+  }
+
+  // Step outward from each endpoint, backward along the route for descent.
+  // Split at weather/leg boundaries as well as every 100 vertical feet.
+  vertical(mode, field, peak, cells, weightAt) {
+    const step = mode === "climb" ? 1 : -1;
+    let index = step === 1 ? 0 : cells.length - 1;
+    let available = cells[index].nm, height = field, distance = 0;
+    const parts = [];
+    while (peak - height > 1e-7) {
+      const cell = cells[index];
+      if (!cell) return {distance: Infinity};
+      const rise = Math.min(100, peak - height);
+      const altitude = height + rise / 2;
+      const p = this.sampleInAir(mode, altitude, weightAt(mode, altitude), cell.air);
+      const gs = FlightPerformance.groundspeed(p, cell);
+      const seconds = Math.min(60 * rise / Math.abs(p.fpm), available * 3600 / gs);
+      const nm = seconds * gs / 3600;
+      parts.push({nm, seconds, lph: p.lph});
+      distance += nm;
+      height += seconds * Math.abs(p.fpm) / 60;
+      available -= nm;
+      if (available < 1e-10) {
+        index += step;
+        available = cells[index]?.nm;
+      }
+    }
+    return {parts, distance};
+  }
+
+  calculate(legs, flight, weightAt = () => flight.weight, weather = null) {
     const {altitude, power} = flight;
-    const cruise = this.sample(power, altitude, weightAt(power, altitude));
+    const cruiseAir = weather?.reference(legs, altitude);
+    const cruise = this.sampleInAir(power, altitude, weightAt(power, altitude), cruiseAir);
     const nm = legs.at(-1)?.total || 0;
     if (!nm) return {cruise};
+    const cells = FlightPerformance.path(legs, weather, altitude);
     const field = p => p.kind === "APT" ? p.facility.elevation_ft : null;
     const departure = field(legs[0].from), arrival = field(legs.at(-1).to);
     const floor = Math.max(departure ?? 0, arrival ?? 0);
@@ -101,10 +171,9 @@ class FlightPerformance {
       return {cruise, warning: "Cruise altitude is below an endpoint. Select at least " + feet(floor) + " on Flight."};
     }
     const profile = peak => {
-      const up = this.vertical("climb", departure ?? peak, peak, weightAt);
-      const down = this.vertical("descent", peak, arrival ?? peak, weightAt);
-      const level = nm - [...up, ...down].reduce((d, part) => d + part.nm, 0);
-      return {up, down, level};
+      const up = this.vertical("climb", departure ?? peak, peak, cells, weightAt);
+      const down = this.vertical("descent", arrival ?? peak, peak, cells, weightAt);
+      return {up, down, level: nm - up.distance - down.distance};
     };
     const {up, down, level} = profile(altitude);
     if (level < -1e-8) {
@@ -120,9 +189,19 @@ class FlightPerformance {
       return {cruise, peak: low, warning: "Insufficient distance to reach " + feet(altitude) +
         ". Maximum achievable altitude is approximately " + feet(low) + ". Lower the altitude on Flight."};
     }
-    const segments = [...up];
-    if (level > 0) segments.push({mode: "cruise", nm: level, seconds: level / cruise.kt * 3600, lph: cruise.lph});
-    segments.push(...down);
+    const segments = up.parts;
+    let start = 0;
+    for (const cell of cells) {
+      const end = start + cell.nm;
+      const distance = Math.min(end, nm - down.distance) - Math.max(start, up.distance);
+      if (distance > 0) {
+        const p = weather ? this.sampleInAir(power, altitude, weightAt(power, altitude), cell.air) : cruise;
+        const seconds = distance / FlightPerformance.groundspeed(p, cell) * 3600;
+        segments.push({nm: distance, seconds, lph: p.lph});
+      }
+      start = end;
+    }
+    segments.push(...down.parts.reverse());
 
     const capacity = this.aircraft.usableFuelLitres;
     let index = 0, used = 0, totalSeconds = 0, totalFuel = 0;

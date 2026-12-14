@@ -137,6 +137,113 @@ def test_airport_navaid_and_plate_clicks(fixture_site):
     check_map_ui.check(url, CHANNEL)
 
 
+def weather_file(speed=0, *, scripted=False):
+    """Synthetic ES3 save, including a nonfinite value found in real ocean records."""
+    data = {
+        "SaveProfile": {"PlayerPosition": {"x": -50000, "z": -51000}},
+        "GameTime:GameTime": {"ElapsedTimeInternal": 3.5},
+        "WeatherRailRoad:WeatherController": {"weatherRailRoadActive": scripted},
+        "IntroStep7:Step7": {
+            "introMissionTracker": [
+                {"isMissionActive": True, "introWeatherIndexStart": 2}
+            ]
+        },
+        "MapRegion:SouthOcean": {"unused": float("nan")},
+    }
+    keys = [dict(time=t, value=2, inTangent=0, outTangent=0) for t in (0, 1)]
+    for name in (
+        "Autumn",
+        "Wetlands",
+        "Valley",
+        "Glacial Coast",
+        "Snowy",
+        "HardSlope",
+        "WildFlower",
+        "HardSlope2",
+        "Bleak",
+        "Snowy Dense",
+        "Tundra",
+    ):
+        data[f"MapRegion:{name}"] = {
+            "regionalTemperatureData": {"currentDayTimeTemperature": {"keys": keys}}
+        }
+        data[f"RegionalWindDatas:{name}"] = {"currentRegionWindSpeed": speed}
+    return {
+        "name": "private-weather.DSG",
+        "mimeType": "application/octet-stream",
+        "buffer": json.dumps({k: {"value": v} for k, v in data.items()}).encode(),
+    }
+
+
+def test_saved_weather_import(fixture_site):
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page()
+        page.add_init_script(
+            "Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s}}})"
+        )
+        expect = playwright.expect
+        link = url + "vfr/?route=APT:MTN+V11+APT:OKN&fpl=flight"
+        page.goto(link)
+        status = page.locator("#weather-status")
+        error = page.locator("#weather-error")
+        fuel = page.locator("[data-total=fuel]")
+        picker = page.locator("#weather-file")
+        expect(status).to_contain_text("Using ISA")
+        expect(fuel).to_have_text("60.3 L")
+        page.locator("#copy-plan").click()
+        original = page.evaluate("window.copied")
+        page.wait_for_load_state("networkidle")
+        requests = []
+        page.on("request", lambda req: requests.append(req.url))
+        with page.expect_file_chooser() as dialog:
+            page.get_by_role("button", name="Upload .dsg").press("Enter")
+        dialog.value.set_files(weather_file())
+        expect(status).to_contain_text("12:00")
+        expect(status).to_contain_text("Calm")
+        expect(status).not_to_contain_text("ISA")
+        expect(page.locator("#cruise-lph")).not_to_have_text("26.1 L/h")
+        calm = fuel.text_content()
+        assert calm != "60.3 L"
+        page.locator("#power-help").click()
+        expect(page.locator("#power-profiles dt span").nth(1)).to_contain_text(
+            page.locator("#cruise-lph").inner_text()
+        )
+        page.keyboard.press("Escape")
+        page.locator("#copy-plan").click()
+        assert page.evaluate("window.copied") == original
+        assert not requests
+        assert page.url == link
+        picker.set_input_files(weather_file(5))
+        expect(status).to_contain_text("180° at 10 kt")
+        tailwind = fuel.text_content()
+        assert float(tailwind.split()[0]) < float(calm.split()[0])
+        picker.set_input_files(dict(weather_file(), buffer=b"{}"))
+        expect(error).to_contain_text("Previous weather retained")
+        expect(fuel).to_have_text(tailwind)
+        page.locator("#tab-route").click()
+        page.locator("#route-reverse").click()
+        page.locator("#tab-navlog").click()
+        assert float(fuel.text_content().split()[0]) > float(tailwind.split()[0])
+        page.locator("#tab-flight").click()
+        page.set_viewport_size({"width": 320, "height": 680})
+        picker.set_input_files(weather_file(scripted=True))
+        expect(status).to_contain_text("270° at 10 kt")
+        expect(error).to_be_empty()
+        assert page.locator("#fpl-flight").evaluate(
+            "el=>el.scrollWidth<=el.clientWidth"
+        )
+        page.locator("#weather-remove").click()
+        expect(status).to_contain_text("Using ISA")
+        expect(page.locator("#weather-upload")).to_be_focused()
+        picker.set_input_files(weather_file())
+        expect(status).to_contain_text("Calm")
+        page.reload()
+        expect(status).to_contain_text("Using ISA")
+        browser.close()
+
+
 def test_table_fetch_failures_and_switching_aircraft(fixture_site):
     """A delayed table cannot replace another configuration or disable navigation."""
     url, site = fixture_site

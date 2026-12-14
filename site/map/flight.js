@@ -18,6 +18,20 @@ class FlightPanel {
     };
     if (!this.catalog) return;
     $("flight-controls").hidden = false;
+    this.defaultWeatherText = $("weather-status").textContent;
+    const picker = $("weather-file");
+    $("weather-upload").onclick = () => picker.click();
+    picker.onchange = () => {
+      const file = picker.files[0];
+      picker.value = ""; // Allow importing the same slot after saving again.
+      if (file) this.importWeather(file);
+    };
+    $("weather-remove").onclick = () => {
+      this.weather = null;
+      $("weather-error").textContent = "";
+      this.refresh();
+      $("weather-upload").focus();
+    };
     for (const ac of this.catalog.aircraft) $("flight-aircraft").add(new Option(ac.name, ac.id));
     $("flight-aircraft").onchange = event => {
       const ac = this.catalog.aircraft.find(a => a.id === event.target.value);
@@ -97,10 +111,50 @@ class FlightPanel {
     $("flight-weight").value = this.shownWeight;
   }
 
-  renderTargets(model) {
+  async importWeather(file) {
+    const upload = $("weather-upload"), remove = $("weather-remove");
+    upload.disabled = remove.disabled = true;
+    $("weather-error").textContent = "";
+    try {
+      if (!/\.dsg$/i.test(file.name)) throw new Error();
+      if (file.size > 64 * 1024 * 1024) {
+        $("weather-error").textContent = "This file exceeds the 64 MB limit. Choose a smaller .dsg save.";
+        return;
+      }
+      this.weather = SavedWeather.parse(await file.text());
+    } catch {
+      $("weather-error").textContent = "Couldn’t read weather. Choose a full Deadstick career save (.dsg) made after starting play." +
+        (this.weather ? " Previous weather retained." : "");
+    } finally {
+      upload.disabled = remove.disabled = false;
+    }
+    this.refresh();
+  }
+
+  renderWeather(legs) {
+    const status = $("weather-status");
+    $("weather-remove").hidden = !this.weather;
+    $("weather-upload").textContent = this.weather ? "Replace .dsg" : "Upload .dsg";
+    status.classList.toggle("flight-warning", !this.weather);
+    if (!this.weather) {
+      status.textContent = this.defaultWeatherText;
+      return;
+    }
+    const air = this.weather.reference(legs, this.settings.altitude);
+    const speed = Math.hypot(air.east, air.north);
+    const from = Math.atan2(-air.east, -air.north) * 180 / Math.PI;
+    const wind = speed < .5 ? "Calm" : pad3(from + 360) + "° at " + Math.round(speed) + " kt";
+    const temp = (air.baseC - .003 * this.settings.altitude).toFixed(1).replace("-", "−");
+    const where = legs.at(-1)?.total ? "Midpoint" : "Saved position";
+    status.textContent = "Saved " + this.weather.time + " game time · " + where + " at cruise · " + wind + " · " +
+      temp + " °C" + (this.weather.scripted ? " · Scripted wind estimate" : "");
+    return air;
+  }
+
+  renderTargets(model, air) {
     const {altitude, weight} = this.settings;
     $("power-profiles").replaceChildren(...this.aircraft.profiles.flatMap(profile => {
-      const {rpm, lph} = model.sample(profile.id, altitude, weight);
+      const {rpm, lph} = model.sampleInAir(profile.id, altitude, weight, air);
       const title = element("dt", profile.label);
       title.append(element("span", intFormat.format(Math.round(rpm)) + " RPM · " + lph.toFixed(1) + " L/h"));
       return [title, element("dd", profile.description)];
@@ -188,6 +242,8 @@ class FlightPanel {
 
   refresh() {
     let results = {};
+    const legs = plan.result?.legs || [];
+    const air = this.catalog && this.renderWeather(legs);
     let message = this.invalid || this.error;
     if (!this.catalog) message = "The aircraft catalog is unavailable. Retry on Flight.";
     else if (!message && (plan.tab === "flight" || plan.result?.legs.length)) {
@@ -197,11 +253,12 @@ class FlightPanel {
       if (model) {
         this.loading = null;
         try {
-          results = model.calculate(plan.result?.legs || [], this.settings);
-          if (plan.tab === "flight") this.renderTargets(model);
+          results = model.calculate(legs, this.settings, undefined, this.weather);
+          if (plan.tab === "flight") this.renderTargets(model, air);
           message = results.warning;
-        } catch {
-          message = "Flight is outside the available performance data.";
+        } catch (error) {
+          message = error instanceof RangeError && this.weather ? error.message :
+            "Flight is outside the available performance data.";
         }
       } else {
         if (this.loading !== key) this.load(this.aircraft, digest, key);

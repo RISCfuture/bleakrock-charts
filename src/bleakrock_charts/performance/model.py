@@ -155,7 +155,7 @@ class Model:
 
         result = {}
         v = spec.climb_kt * KNOT
-        m, eff = mixture(rich, 12.8)
+        m, eff = mixture(rich, spec.climb_afr)
         axial, drag = airframe(v)
         n = _root(lambda rpm: load(rpm, axial) - engine(rpm, 1, eff), 1000, 3200)
         excess = thrust(n, axial) - drag
@@ -166,7 +166,7 @@ class Model:
         # Invert the propeller for the required thrust, then find the throttle
         # that balances its torque on the powered branch.
         v = spec.descent_kt * KNOT
-        m, eff = mixture(rich, 13.5)
+        m, eff = mixture(rich, spec.descent_afr)
         axial, drag = airframe(v)
         required = drag - spec.sink_fpm / FPM * force / v
         n = _root(lambda rpm: thrust(rpm, axial) - required, 1050, 2400)

@@ -7,6 +7,10 @@
       "name": "Steed STOL",
       "build": "27120041",
       "usableFuelLitres": 156.385498046875,
+      "verticalAfr": {
+        "climb": 12.8,
+        "descent": 13.5
+      },
       "options": [
         {
           "id": "prop",

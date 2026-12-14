@@ -23,7 +23,7 @@ TOLERANCES = dict(kt=0.1, rpm=20, throttle=1, mixture=0.25, lph=0.20, fpm=5)
 
 def axes(spec):
     altitudes = set(spec.altitudes)
-    for afr in {12.8, 13.5, *(c.target_afr for c in spec.cruise)}:
+    for afr in {spec.climb_afr, spec.descent_afr, *(c.target_afr for c in spec.cruise)}:
         # Add the exact transition out of full rich to the regular grid.
         low, high = min(altitudes), max(altitudes)
         if isa(low)[1] > afr > isa(high)[1]:
@@ -96,6 +96,7 @@ def generate_aircraft(spec, frame, files):
         name=spec.label,
         build=spec.build,
         usableFuelLitres=frame.usable_fuel_litres,
+        verticalAfr=dict(climb=spec.climb_afr, descent=spec.descent_afr),
         options=frame.options,
         profiles=[asdict(c) for c in spec.cruise],
         altitudes=a.tolist(),

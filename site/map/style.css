@@ -222,7 +222,13 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 #power-options input:focus-visible + span { outline: 3px solid #a25110; }
 #power-options input:hover + span { background: var(--pale); }
 #power-options input:checked + span { color: white; background: var(--ink); }
-.cruise-card { margin-top: 1rem; border-top: 1px solid var(--faint); padding-top: .75rem; }
+.weather, .cruise-card { margin-top: .8rem; border-top: 1px solid var(--faint); padding-top: .75rem; }
+.weather h3 { font-size: .93rem; }
+.weather .flight-line { flex-wrap: wrap; gap: .1rem .5rem; }
+.weather-actions { display: flex; gap: .9rem; }
+.weather-actions button { font-size: .84rem; }
+#weather-status { margin: .25rem 0 0; text-wrap: balance; }
+#weather-status:not(.flight-warning) { color: var(--body); font-size: .84rem; font-variant-numeric: tabular-nums; }
 .cruise-card h3 { font-size: .93rem; margin-bottom: .55rem; }
 .cruise-card dl { background: var(--pale); border-radius: 4px; padding: .6rem .8rem; column-gap: 1.7rem; }
 .cruise-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }

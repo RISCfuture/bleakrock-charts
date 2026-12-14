@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const path = require("node:path");
 
 const read = name => fs.readFileSync(path.join(__dirname, "../site/map", name), "utf8");
-const FlightPerformance = vm.runInNewContext(read("performance.js") + "\nFlightPerformance;");
+const {FlightPerformance, SavedWeather} = vm.runInNewContext(
+  read("weather.js") + "\n" + read("performance.js") + "\n({FlightPerformance, SavedWeather});");
 const ac = {
   id: "test-aircraft", profiles: [{id: "fast"}], usableFuelLitres: 20,
   options: [{id: "skis", default: false}], tables: {"0": "clean", "1": "skis"},
@@ -104,6 +105,88 @@ test("infeasible profiles preserve cruise estimates but suppress route performan
   assert.match(model.calculate([leg(airport(1100), fix, 4)], flight).warning, /below/);
   assert.match(model.calculate([leg(airport(1000), airport(), 1)], flight).warning, /field elevation/);
   near(model.calculate([leg(fix, airport(), down / 2)], flight).peak, 500, 1.1);
+});
+
+function save() {
+  const data = {
+    SaveProfile: {value: {NewGame: false, PlayerPosition: {x: -44500, z: -44500}}},
+    "GameTime:GameTime": {value: {ElapsedTimeInternal: 3.5}},
+    "WeatherRailRoad:WeatherController": {value: {weatherRailRoadActive: false}}
+  };
+  for (const [name] of SavedWeather.centers) {
+    const keys = [0, 1].map(time => ({time, value: 5, inTangent: -2, outTangent: 2}));
+    data["MapRegion:" + name] = {value: {regionalTemperatureData: {currentDayTimeTemperature: {keys}}}};
+    data["RegionalWindDatas:" + name] = {value: {currentRegionWindSpeed: 5}};
+  }
+  return data;
+}
+
+test("DSG snapshots evaluate Hermite curves, skip unrelated ES3 NaNs and reject incomplete data", () => {
+  const source = save();
+  const json = JSON.stringify(source).replace(/}$/, ',"battery":NaN,"ocean":-Infinity,"label":"NaN"}');
+  const wx = SavedWeather.parse("\uFEFF" + json);
+  assert.equal(wx.time, "12:00");
+  const air = wx.reference([], 0);
+  near(air.baseC, 5.5);
+  near(air.north, 9.7192);
+  near(air.east, 0);
+  assert.throws(() => SavedWeather.parse("{}"));
+  assert.throws(() => SavedWeather.parse(json.replace('"currentRegionWindSpeed":5', '"currentRegionWindSpeed":NaN')));
+  source["MapRegion:Autumn"].value.regionalTemperatureData.currentDayTimeTemperature.keys.reverse();
+  assert.throws(() => new SavedWeather(source));
+});
+
+test("regional gradient and scripted controller targets produce wind vectors toward the correct quadrant", () => {
+  const data = save();
+  for (const key of data["MapRegion:Wetlands"].value.regionalTemperatureData.currentDayTimeTemperature.keys) key.value = -10;
+  const point = {x: -44500, z: -36000};
+  const wind = new SavedWeather(data).at(point, 5000);
+  near(wind.north, -9.7192);
+  near(wind.east, 0);
+  data["WeatherRailRoad:WeatherController"].value.weatherRailRoadActive = true;
+  const mission = {isMissionActive: true, introWeatherIndexStart: 2, introWeatherIndexEnd: 3};
+  data["IntroStep7:Step7"] = {value: {introMissionTracker: [mission]}};
+  const scripted = new SavedWeather(data).at(point, 5000);
+  near(scripted.east, 9.7192);
+  near(scripted.north, 0);
+  mission.isMissionCompleted = true;
+  near(new SavedWeather(data).at(point, 5000).east, 7 * 1.94384);
+});
+
+test("tailwind, headwind and crosswind change ground time and fuel without changing TAS", () => {
+  const wx = new SavedWeather(save());
+  const south = {...fix, x: -44500, z: -44500}, north = {...south, z: -25980};
+  for (const [course, expected] of [[0, 129.7192], [180, 110.2808], [90, Math.sqrt(120**2 - 9.7192**2)]]) {
+    const trip = model.calculate([{...leg(south, north, 10), course}], flight, undefined, wx);
+    near(trip.cruise.kt, 120);
+    near(trip.total.kt, expected);
+    near(trip.total.seconds, 36000 / expected);
+    near(trip.total.fuel, 1200 / expected);
+  }
+  assert.throws(() => FlightPerformance.groundspeed(mode(60, 0, 60), {along: 0, cross: 70}), /course/);
+});
+
+test("climb and descent use their own wind cells, keeping the original physical rates", () => {
+  const wx = new SavedWeather(save());
+  const south = {...airport(), x: -44500, z: -44500}, north = {...south, z: -25980};
+  const trip = model.calculate([{...leg(south, north, 10), course: 0},
+    {...leg(north, south, 10, 20), course: 180}], flight, undefined, wx);
+  const out = (10 - up - 9.7192 / 60) / 129.7192;
+  const back = (10 - down + 9.7192 / 30) / 110.2808;
+  near(trip.rows[0].seconds, 60 + out * 3600);
+  near(trip.rows[1].seconds, 120 + back * 3600);
+  near(trip.total.fuel, 6 + 120 * (out + back));
+});
+
+test("weather-corrected stock cruise approximates a direct non-ISA solve at the route midpoint", () => {
+  const aircraft = JSON.parse(read("performance/catalog.json")).aircraft[0];
+  const stock = FlightPerformance.defaults(aircraft);
+  const table = JSON.parse(read("performance/" + FlightPerformance.tableKey(aircraft, stock.equipment) + ".json"));
+  const steed = new FlightPerformance(aircraft, table, 6);
+  // Direct solver at 5000 ft with a regional base temperature of 0.4 °C.
+  const sample = steed.sampleInAir("normal", 5000, 640, {baseC: .4});
+  near(sample.kt, 95.45445, .02);
+  near(sample.lph, 25.78607, .02);
 });
 
 test("shipped tables and settings are compatible with the frontend", () => {

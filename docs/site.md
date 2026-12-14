@@ -33,7 +33,7 @@ The site builder generates static HTML, Open Graph and Twitter Card metadata, 12
 
 ## Plan a flight
 
-Select **FPL** in the upper right to open the flight plan. The **Route** tab takes the route as text. Press Enter, select Update route or leave the field to normalize it. The atlas capitalizes the route, gives shared identifiers their type and removes anything it does not recognize. A note lists each removal. **Navlog** lists every fix with the leg between each pair of fixes on its own row. Each leg row shows the airway or Direct, the grid course, the leg distance over the running total, and the minimum altitude. That is the MEA on airways or the highest OROCA crossed when flown direct. A fix shows any MCA or MTA that the airway register publishes for that transition. Drag a fix's handle, or focus it and use the arrow keys, to reorder the route. Use its × to remove it. A pair of fixes that is no longer consecutive is flown direct. The total distance appears below the log. Courses use grid north and assume no wind.
+Select **FPL** in the upper right to open the flight plan. The **Route** tab takes the route as text. Press Enter, select Update route or leave the field to normalize it. The atlas capitalizes the route, gives shared identifiers their type and removes anything it does not recognize. A note lists each removal. **Navlog** lists every fix with the leg between each pair of fixes on its own row. Each leg row shows the airway or Direct, the grid course, the leg distance over the running total, and the minimum altitude. That is the MEA on airways or the highest OROCA crossed when flown direct. A fix shows any MCA or MTA that the airway register publishes for that transition. Drag a fix's handle, or focus it and use the arrow keys, to reorder the route. Use its × to remove it. A pair of fixes that is no longer consecutive is flown direct. The total distance appears below the log. Courses are tracks relative to grid north. With a save loaded, wind affects groundspeed and elapsed time.
 
 Separate route elements with spaces. Fixes with no airway between them are flown direct, so the route never needs `DCT`.
 
@@ -64,7 +64,7 @@ The Steed STOL starts at 5,000 ft, Normal cruise and 640 lb. Enter the loaded we
 | Normal | 2,300 | 97 kt | 26.1 L/h |
 | Power | 2,550 | 108 kt | 36.1 L/h |
 
-Select **?** beside Cruise power to compare RPM and fuel flow targets at the current altitude, weight and equipment configuration. The model assumes ISA, calm winds, a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
+Select **?** beside Cruise power to compare RPM and fuel flow targets at the current altitude, weight, weather and equipment configuration. The model assumes a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
 
 Use **Route** to edit the route. **Navlog** shows each leg’s average horizontal speed, elapsed time and fuel, with running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
 
@@ -72,7 +72,23 @@ Only the first and last waypoints determine climb and descent. Airport endpoints
 
 Fuel totals turn red when predicted burn exceeds usable tank capacity (156.4 L for the Steed). This comparison uses full usable tanks and the unrounded estimate. Intermediate airports are overflights and do not reset the cumulative burn.
 
-These are modeled simulator estimates pending flight-test calibration. They exclude wind, taxi, takeoff roll, reserves, loading limits and runway performance.
+These are modeled simulator estimates pending flight-test calibration. They exclude taxi, takeoff roll, reserves, loading limits and runway performance.
+
+### Import weather from a Deadstick save
+
+**Flight** shows an amber warning while the planner uses ISA and calm winds. Choose **Upload .dsg** and select a full career save made after entering the world. On Windows, paste this folder into the file picker and open your Steam account subfolder.
+
+```text
+%USERPROFILE%\AppData\LocalLow\Mythwright\Deadstick - Bush Pilot Simulator\Saves
+```
+
+The file is read entirely in the browser. The atlas keeps the derived weather in the open page only. Refreshing the page or choosing **Remove** restores ISA. Use **Replace .dsg** after saving again in the game. If a file is incomplete, such as the initial new-game autosave, the current weather stays in effect. Shared links omit the save and weather.
+
+The snapshot uses the saved game time for the whole flight. **Flight** shows the estimated cruise conditions at the route midpoint, or at the saved player position before a route is entered. **Navlog** keeps grid courses and uses wind-corrected groundspeed for time and fuel. The planner evaluates local conditions at intervals of at most 1 NM. Wind changes the distance required for climb and descent as well as the cruise time.
+
+The importer evaluates the saved regional temperature curves and blends regional wind speeds using Deadstick's 40 km influence radius. It estimates direction from the game's temperature gradients at 10 km and 1.5 km. Weather centers use the World2 map centroids because drift since loading the world is missing from the save. During scripted intro weather the planner uses the mission's wind target. Transitions, gusts, mountain drafts and future weather changes are outside this estimate.
+
+The simulator's temperature decreases by 3 °C per 1,000 ft. The planner uses the closest equivalent density within the aircraft table and adjusts fuel flow for the engine's separate intake calculation. Temperatures outside the table's density range have less accurate performance estimates.
 
 ### Share a flight
 
