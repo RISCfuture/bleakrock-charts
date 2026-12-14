@@ -66,7 +66,7 @@ The Steed STOL starts at 5,000 ft, Normal cruise and 640 lb. Enter the loaded we
 
 Select **?** beside Cruise power to compare RPM and fuel flow targets at the current altitude, weight, weather and equipment configuration. The model assumes a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
 
-Use **Route** to edit the route. In **Navlog**, each leg shows its planned course (**CRS**) above the wind-corrected heading (**HDG**). **Wind** gives the direction the wind blows from and its speed in knots. For example, `270°/10 kt` means 10 kt from the west. All three directions use grid north. With calm winds, heading equals course. **GS** is the leg distance divided by elapsed flying time, in knots.
+Use **Route** to edit the route. In **Navlog**, each leg shows the wind-corrected heading (**HDG**) in bold above the planned course (**CRS**). **Wind** gives the direction the wind blows from and its speed in knots. For example, `270°/10 kt` means 10 kt from the west. All three directions use grid north. With calm winds, heading equals course. **GS** is the leg distance divided by elapsed flying time, in knots.
 
 Distance, elapsed time and fuel have running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
 

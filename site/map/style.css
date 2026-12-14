@@ -188,8 +188,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .navlog-fix-row.drop-above th, .navlog-fix-row.drop-above td { box-shadow: inset 0 3px 0 #c4128c; }
 .navlog-fix-row.drop-below th, .navlog-fix-row.drop-below td { box-shadow: inset 0 -3px 0 #c4128c; }
 .navlog-leg .leg-time, .navlog-leg .leg-fuel { color: var(--ink); }
-.navlog-direction span { display: block; }
-.navlog-leg .leg-heading { color: var(--ink); font-weight: 650; }
+.navlog-leg .leg-heading { display: block; color: var(--ink); font-weight: 650; }
 .trip-total { display: flex; flex-wrap: wrap; gap: .55rem .65rem; justify-content: space-between; background: var(--pale); border-radius: 4px; padding: .65rem .8rem; margin-top: .7rem; }
 .trip-total dt { font-size: .73rem; color: var(--body); font-weight: 550; }
 .trip-total dd, .cruise-card dd { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
@@ -314,20 +313,20 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .navlog-leg .navlog-via, .navlog-leg .navlog-direction { padding-left: .75rem; text-align: left; }
   .navlog-leg .navlog-via::before { left: .12rem; }
   .navlog-leg .navlog-direction { grid-area: 2/1/4/2; }
-  .navlog-direction .leg-heading { margin-top: .36rem; }
+  .navlog-direction .navlog-course { display: block; margin-top: .36rem; line-height: inherit; }
   .navlog-leg .navlog-nm { grid-area: 1/2; }
   .navlog-leg .navlog-alt { grid-area: 1/3; }
   .navlog-leg .navlog-nm, .navlog-leg .leg-wind, .navlog-leg .leg-time { text-align: center; }
   .navlog-leg .leg-fuel small { text-transform: none; }
   .navlog-course::before { content: "CRS "; }
   .leg-wind::before { content: "Wind "; }
-  .leg-heading::before { content: "HDG "; }
+  .leg-heading::before { content: "HDG "; font-size: .94em; }
   .leg-speed::before { content: "GS "; }
-  .navlog-course::before, .leg-wind::before, .leg-heading::before, .leg-speed::before { font-weight: 600; font-size: .86em; color: var(--body); }
+  .navlog-course::before, .leg-wind::before, .leg-speed::before { font-weight: 600; font-size: .86em; color: var(--body); }
   .leg-speed::after { content: " kt"; }
   .navlog-nm::after { content: " NM"; }
   .navlog-leg small { display: inline; letter-spacing: normal; font-size: .74rem; }
-  .navlog-leg td:not(.navlog-alt) small::before { content: " / "; }
+  .navlog-leg :is(.navlog-nm, .leg-time, .leg-fuel) small::before { content: " / "; }
   .navlog-alt small::before { content: " "; }
   .navlog-leg .leg-time, .navlog-leg .leg-fuel { font-variant-numeric: tabular-nums; }
 }

@@ -779,8 +779,8 @@ function icon(id) {
 function navlogLeg(leg) {
   const row = element("tr", undefined, "navlog-leg");
   const direction = element("td", undefined, "navlog-direction");
-  direction.append(element("span", NavData.pad3(leg.course) + "°", "navlog-course"),
-    element("span", undefined, "leg-heading"));
+  direction.append(element("span", undefined, "leg-heading"),
+    element("small", NavData.pad3(leg.course) + "°", "navlog-course"));
   const distance = element("td", leg.nm.toFixed(1));
   distance.append(element("small", leg.total.toFixed(1)));
   const altitude = element("td", leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft));
