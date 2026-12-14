@@ -12,7 +12,7 @@
   color: var(--ink);
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); }
 button, select, input { font: inherit; color: inherit; }
 button, select { cursor: pointer; }
 button { border: 0; background: transparent; }
@@ -380,10 +380,10 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .navlog-leg .leg-time, .navlog-leg .leg-fuel { font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 460px) {
-  main:has(.leaflet-popup .airport-card) .zoom-tools { grid-auto-flow: column; }
-  main:has(.leaflet-popup .airport-card) .zoom-tools button + button { border-top: 0; border-left: 1px solid var(--faint); }
-  main:has(.leaflet-popup .airport-card) .zoom-tools button:first-child { border-radius: 6px 0 0 6px; }
-  main:has(.leaflet-popup .airport-card) .zoom-tools button:last-child { border-radius: 0 6px 6px 0; }
+  main:has(.leaflet-popup) .zoom-tools { grid-auto-flow: column; }
+  main:has(.leaflet-popup) .zoom-tools button + button { border-top: 0; border-left: 1px solid var(--faint); }
+  main:has(.leaflet-popup) .zoom-tools button:first-child { border-radius: 6px 0 0 6px; }
+  main:has(.leaflet-popup) .zoom-tools button:last-child { border-radius: 0 6px 6px 0; }
   .fpl-head .copy-link span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .fpl-head .copy-link { min-width: 28px; height: 32px; justify-content: center; }
   .fpl-head .copy-link .icon { width: 17px; height: 17px; }

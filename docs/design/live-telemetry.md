@@ -1,6 +1,6 @@
-# Future task — optional Deadstick telemetry plugin
+# Deadstick telemetry and future weather support
 
-Status is deferred. The atlas continues to use local career save imports.
+The [Bleakrock Connect preview](../../connect/README.md) provides a read-only aircraft feed on loopback. The atlas polls for position, velocity, heading and simulator state after explicit in-game pairing. Live weather is deferred. Weather continues to use local career save imports.
 
 ## Goal
 
@@ -10,7 +10,7 @@ Let a player on the simulator PC connect the GitHub Pages atlas to Deadstick for
 
 - Verify the supported game build. On the Unity thread, use `GetAirportsInWorld()`, `GetCurrentPixelCoord()` and `GetCloudMetarAtPosition()` to request the same cloud classifications the briefing uses. Record the layer base, station, sampling time and briefing validity. Compare with in-game reports, including after sleep, while moving and in scripted weather.
 - Stagger samples, measure frame cost and check for pending or failed GPU reads that could return cached or default clear skies. Respect discovery and briefing availability. Never change save state or issue a briefing on the player's behalf.
-- Start with a read-only HTTP endpoint on loopback. Validate the host and browser origin, pair explicitly, limit messages to selected fields and stop listening when the game closes. Test browser permissions from the deployed HTTPS origin. Mark stale data and handle disconnection gracefully.
+- Extend the paired endpoint with a separate weather request. Test browser permissions from the deployed HTTPS origin and set a weather-specific freshness limit.
 
 ## Later possibilities
 

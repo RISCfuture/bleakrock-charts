@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
@@ -435,6 +436,123 @@ def check_profile(page, base_url):
     page.set_viewport_size({"width": 1200, "height": 800})
 
 
+def check_telemetry(page, base_url):
+    """Use a synthetic simulator on CI. No game or local permissions required."""
+    endpoint = "http://127.0.0.1:26773/v1/*"
+    calls = []
+    sample = {"v": 1, "state": "waiting"}
+
+    def bridge(route):
+        request = route.request
+        action = request.url.rsplit("/", 1)[1]
+        headers = {
+            "Access-Control-Allow-Origin": request.headers.get("origin", "*"),
+            "Access-Control-Allow-Methods": "GET, POST",
+            "Access-Control-Allow-Headers": "Authorization",
+        }
+        if request.method == "OPTIONS":
+            route.fulfill(status=200, headers=headers)
+            return
+        assert request.method == ("GET" if action == "aircraft" else "POST")
+        assert request.headers["authorization"].startswith("Bearer ")
+        calls.append(action)
+        route.fulfill(
+            status=202 if action == "pair" else 200, json=sample, headers=headers
+        )
+
+    page.route(endpoint, bridge)
+    # Navigate away from a nested permalink before downloading the mod.
+    page.goto(base_url + "airport/mtn/")
+    page.get_by_role("button", name="Close details").click()
+    expect(page).to_have_url(base_url + "vfr/")
+    button = page.get_by_role("button", name="Telemetry")
+    strip = page.locator("#instruments")
+    plane = page.locator(".ownship")
+    button.click()
+    expect(strip).to_have_attribute("data-state", "idle")
+    install = page.locator("#sim-install")
+    install.click()
+    dialog = page.get_by_role("dialog", name="Install Bleakrock Connect")
+    expect(dialog).to_contain_text("BleakrockConnect.dll")
+    with page.expect_download() as download:
+        dialog.get_by_role("link", name="Download ZIP").click()
+    package = download.value
+    assert package.suggested_filename == "Bleakrock-Connect.zip"
+    digest = hashlib.sha256(package.path().read_bytes()).hexdigest()[:12]
+    assert package.url == base_url + f"Bleakrock-Connect.zip?v={digest}"
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(install).to_be_focused()
+    assert not calls
+    page.locator("#sim-connect").click()
+    expect(strip).to_have_attribute("data-state", "pairing")
+    expect(install).to_be_hidden()
+    expect(strip).to_have_attribute("data-state", "waiting")
+    expect(plane).to_have_count(0)
+    sample.update(
+        state="ready",
+        x=-49895,
+        z=-50345,
+        eastMps=51.44444,
+        northMps=0,
+        upMps=2.54,
+        heading=95,
+        altitudeM=1524,
+        paused=False,
+        onFoot=False,
+    )
+    expect(page.locator("#sim-speed")).to_have_text("100")
+    expect(page.locator("#sim-track")).to_have_text("090°")
+    expect(page.locator("#sim-heading")).to_have_text("095°")
+    expect(page.locator("#sim-alt")).to_have_text("5,000")
+    expect(page.locator("#sim-vs")).to_have_text("+500")
+    expect(page.locator("#sim-nearest")).to_have_text("MTN")
+    page.locator("#sim-center").click()
+    expect(plane).to_be_in_viewport()
+    before = plane.bounding_box()
+    sample.update(x=sample["x"] + 1852, heading=140)
+    expect(page.locator("#sim-heading")).to_have_text("140°")
+    assert plane.bounding_box()["x"] > before["x"]
+    assert plane.locator("svg").evaluate("s=>s.style.transform") == "rotate(140deg)"
+    for width in [320, 360, 375, 390, 391, 412, 620, 621, 940, 941, 1200]:
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("""() => {
+          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+          return rect(".chart-tools").right < rect(".fpl-button").left &&
+            rect("#map").bottom <= rect("#instruments").top + 1 &&
+            document.body.scrollWidth <= innerWidth &&
+            [...document.querySelectorAll("#sim-data dd")].every(el => el.clientWidth >= el.scrollWidth);
+        }"""), width
+    button.click()
+    expect(strip).to_be_hidden()
+    expect(plane).to_be_visible()
+    page.get_by_role("button", name="IFR enroute").click()
+    expect(plane).to_have_count(1)
+    page.reload()
+    expect(strip).to_have_attribute("data-state", "ready")
+    assert calls.count("pair") == 1
+    sample.update(paused=True, eastMps=0)
+    expect(page.locator("#sim-status")).to_have_text("Paused")
+    expect(page.locator("#sim-track")).to_have_text("—")
+    sample.update(state="stale")
+    expect(plane).to_have_count(0)
+    expect(page.locator("#sim-data")).to_be_hidden()
+    sample.update(state="ready")
+    expect(plane).to_have_count(1)
+    with page.expect_response("http://127.0.0.1:26773/v1/disconnect"):
+        page.locator("#sim-stop").click()
+    expect(plane).to_have_count(0)
+    assert page.evaluate("sessionStorage.getItem('bleakrock.connect.v1')") is None
+    expect(install).to_be_visible()
+    page.locator("#sim-connect").click()
+    expect(strip).to_have_attribute("data-state", "pairing")
+    with page.expect_response("http://127.0.0.1:26773/v1/disconnect"):
+        button.click()
+    expect(strip).to_have_attribute("data-state", "idle")
+    expect(strip).to_be_hidden()
+    page.unroute(endpoint, bridge)
+
+
 def check_layers(page, base_url):
     """Use a synthetic career snapshot. No local game or user data needed."""
     page.goto(base_url + "vfr/?route=APT:MTN+VOR:OKN+NORVA+APT:SPK&fpl=profile")
@@ -707,6 +825,7 @@ def check(base_url, browser_channel):
         check_flight(page, base_url)
         check_profile(page, base_url)
         check_layers(page, base_url)
+        check_telemetry(page, base_url)
         page.goto(base_url + "airport/" + code + "/?chart=ifr")
         page.get_by_role("button", name="Close details").click()
         page.get_by_role("button", name="Copy map view").click()

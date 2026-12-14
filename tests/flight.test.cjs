@@ -13,6 +13,48 @@ const {ProfileTerrain, profileHeight, profileStrikes} = vm.runInNewContext(
 const {NavData, rulerReading, runwayAxis, hazardPixels, stationBadge} = vm.runInNewContext(
   ["navdata.js", "layers.js", "ruler.js"].map(read).join("\n") +
   "\n({NavData, rulerReading, runwayAxis, hazardPixels, stationBadge});");
+const BleakrockLink = vm.runInNewContext(read("connect.js") + "\nBleakrockLink;", {clearTimeout});
+
+test("live aircraft uses horizontal grid track, pilot units and a separate nose heading", () => {
+  const parked = {v:1, state:"ready", x:-49870, z:-50297, altitudeM:304.8, heading:97,
+    eastMps:0, northMps:0, upMps:0, paused:false, onFoot:true};
+  const ground = BleakrockLink.read(parked);
+  assert.equal(ground.track, null);
+  assert.equal(ground.heading, 97);
+  near(ground.feet, 1000);
+  for (const [eastMps, northMps, expected] of [[0,1,0],[1,0,90],[0,-1,180],[-1,0,270]]) {
+    const frame = BleakrockLink.read({...parked, eastMps, northMps, upMps:-2.54});
+    near(frame.track,expected);
+    near(frame.fpm,-500);
+    near(frame.knots,3600/1852);
+    assert.equal(frame.heading,97);
+  }
+  assert.equal(BleakrockLink.read({...parked, northMps:.2}).track, null);
+  for (const change of [{v:2},{x:NaN},{altitudeM:Infinity},{paused:null},{heading:-1},{state:"bad"}]) {
+    assert.equal(BleakrockLink.read({...parked,...change}), null);
+  }
+  for (const state of ["waiting","stale"]) {
+    const result = BleakrockLink.read({...parked,state});
+    assert.equal(result.state, state);
+    assert.equal(result.x, undefined);
+  }
+});
+
+test("a response arriving after disconnect cannot restore a live position", async () => {
+  const events = [];
+  const client = new BleakrockLink(data => events.push(data.state));
+  client.token = "old";
+  let resolve;
+  client.request = async action => {
+    if (action === "aircraft") return new Promise(done => { resolve = done; });
+  };
+  const polling = client.poll();
+  client.disconnect();
+  resolve({state:"ready"});
+  await polling;
+  assert.deepEqual(events, ["idle"]);
+});
+
 const ac = {
   id: "test-aircraft", profiles: [{id: "fast"}], usableFuelLitres: 20,
   options: [{id: "skis", default: false}], tables: {"0": "clean", "1": "skis"},

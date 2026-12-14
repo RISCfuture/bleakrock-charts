@@ -2,6 +2,7 @@ import hashlib
 import html
 import json
 import re
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -48,6 +49,19 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
     for name, query in build_site.OLD_LINKS.items():
         redirect = (out / name).read_text(encoding="utf-8")
         assert f"index.html{query}" in html.unescape(redirect)
+
+
+def test_connect_package_has_only_the_mod_and_current_instructions():
+    package = build_site.SITE / "Bleakrock-Connect.zip"
+    with zipfile.ZipFile(package) as archive:
+        assert sorted(archive.namelist()) == ["Mods/BleakrockConnect.dll", "README.md"]
+        assert archive.read("Mods/BleakrockConnect.dll").startswith(b"MZ")
+        instructions = (build_site.ROOT / "connect/README.md").read_text(
+            encoding="utf-8"
+        )
+        assert (
+            archive.read("README.md").decode().splitlines() == instructions.splitlines()
+        )
 
 
 def test_edition_check_rejects_chart_drift(tmp_path):

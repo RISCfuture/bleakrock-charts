@@ -78,6 +78,12 @@ Fuel totals turn red when predicted burn exceeds usable tank capacity (156.4 L f
 
 These are modeled simulator estimates pending flight-test calibration. They exclude taxi, takeoff roll, reserves, loading limits and runway performance.
 
+### Live aircraft preview
+
+The optional [Bleakrock Connect mod](../connect/README.md) streams aircraft position from Deadstick on the same Windows PC. For a local build use port `8962` in the server command below and open the site through `http://127.0.0.1:8962`. Select the **Telemetry** gauge next to **Layers**, then **Download & install** for the ZIP and setup instructions. After installation launch Deadstick through Steam and select **Connect** in the atlas. Check the origin in the game and press **F8** within 45 seconds. Loading a flight supplies the aircraft even while the pilot is on foot.
+
+The blue marker points along the aircraft's heading on either chart. Use the target button to center it. The bottom strip shows ground speed, ground track, heading, geometric altitude above sea level, vertical speed and the closest airport with distance. Angles use grid north. Track is blank below 1 kt. Hiding the strip keeps the marker. The unplug button disconnects. Missing or stale samples clear the marker. The connection can resume on refresh and stays out of shared links. Weather still uses the separate save import.
+
 ### Layers and ruler
 
 **Layers** sits between the chart selector and Find. Select a background under **Shading**, then add precipitation, airport labels or runway centerlines. Expand **Legend** for the color scale. Its time is the saved game time. Zoom in to separate nearby airport labels. **Reset** clears the map layers and keeps the imported save and Profile settings.

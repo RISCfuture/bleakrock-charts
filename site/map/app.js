@@ -2,8 +2,10 @@
 
 const $ = (id) => document.getElementById(id);
 const layerButtons = [...document.querySelectorAll("[data-chart]")];
-// Resolve relative preview downloads before navigation changes the document URL.
-for (const link of document.querySelectorAll('a[href$="vfr.pdf"]')) link.href = atlasRoot + "vfr.pdf";
+// Resolve downloads before pushState changes the document's directory.
+for (const link of document.querySelectorAll('a[href$="vfr.pdf"], #sim-download')) {
+  link.href = new URL(link.getAttribute("href"), document.baseURI).href;
+}
 const intFormat = new Intl.NumberFormat("en-US");
 let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel, layers, ruler;
 let restoring = false;
@@ -235,7 +237,7 @@ function pinPopup() {
     host.classList.add("pinned");
   }
   const space = $("map").getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
-  const bottom = map.getSize().x <= 460 && panel.querySelector(".airport-card") ? 54 : 12;
+  const bottom = map.getSize().x <= 460 ? 54 : 12;
   panel.style.setProperty("--available", Math.max(96, space - bottom) + "px");
 }
 
@@ -1099,6 +1101,7 @@ async function start() {
     enableRouteDrag();
     restoreRoute(history.state);
     enableControls();
+    new TelemetryPanel();
     window.addEventListener("popstate", event => restoreRoute(event.state));
     map.on("resize", () => {
       if (!popup.isOpen() || !active?.group) return;

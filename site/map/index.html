@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="__BASE__vendor/leaflet.css">
   <link rel="stylesheet" href="__BASE__style.css">
   <link rel="stylesheet" href="__BASE__layers.css">
+  <link rel="stylesheet" href="__BASE__telemetry.css">
   <script defer src="__BASE__vendor/leaflet.js"></script>
   <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
@@ -20,10 +21,15 @@
   <script defer src="__BASE__airport.js"></script>
   <script defer src="__BASE__layers.js"></script>
   <script defer src="__BASE__ruler.js"></script>
+  <script defer src="__BASE__connect.js"></script>
+  <script defer src="__BASE__telemetry.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0H4ZM12 5v2M5.5 8l1.4 1.4M4 14h2M18 14h2M13 13l4-5"/><circle cx="12" cy="14" r="1.6"/></symbol>
+    <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m3 21 4-4m-2-5 7 7m-7-7 2-2m5 9 2-2M6 13a3.6 3.6 0 0 0 5 5M21 3l-4 4m-5-2 7 7m-7-7-2 2m9 5-2 2m-4-8a3.6 3.6 0 0 1 5 5M3 3l18 18"/></symbol>
     <symbol id="i-target" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5"/><path d="M16 1v10m0 10v10M1 16h10m10 0h10"/><circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 16v4h16v-4"/></symbol>
@@ -51,7 +57,8 @@
         <button type="button" data-chart="vfr" aria-label="VFR sectional" aria-pressed="true" disabled>VFR<span> sectional</span></button>
         <button type="button" data-chart="ifr" aria-label="IFR enroute" aria-pressed="false" disabled>IFR<span> enroute</span></button>
       </div>
-      <button type="button" class="surface" id="wx" aria-controls="wx-panel" aria-expanded="false" title="Map layers" disabled>Layers</button>
+      <button type="button" class="icon-button surface" id="wx" aria-label="Layers" aria-controls="wx-panel" aria-expanded="false" title="Layers" disabled><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></button>
+      <button type="button" class="icon-button surface" id="telemetry" aria-label="Telemetry" aria-controls="instruments" aria-expanded="false" title="Telemetry" disabled><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg></button>
       <button class="icon-button surface" type="button" id="find" aria-label="Find a location" title="Find a location" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
       <button class="icon-button surface" type="button" id="ruler" aria-label="Measure distance and bearing" title="Measure distance and bearing" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-ruler"/></svg></button>
     </div>
@@ -248,7 +255,43 @@
     <div class="copy-status" role="status"></div>
     <noscript><div class="notice surface">Enable JavaScript to explore the map, or use Download chart pack for the PDFs.</div></noscript>
   </main>
+  <section id="instruments" aria-label="Aircraft telemetry" hidden>
+    <div id="sim-state" role="status"><strong id="sim-status"></strong><span id="sim-message"></span></div>
+    <button type="button" id="sim-install" class="text-link" aria-haspopup="dialog" aria-controls="sim-install-dialog">
+      <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download &amp; install
+    </button>
+    <dl id="sim-data" hidden>
+      <div><dt>Ground speed</dt><dd><span id="sim-speed"></span> kt</dd></div>
+      <div title="Course over ground, grid north"><dt>Track</dt><dd><span id="sim-track"></span></dd></div>
+      <div title="Aircraft nose direction, grid north"><dt>Heading</dt><dd><span id="sim-heading"></span></dd></div>
+      <div><dt>Altitude MSL</dt><dd><span id="sim-alt"></span> ft</dd></div>
+      <div><dt>Vertical speed</dt><dd><span id="sim-vs"></span> fpm</dd></div>
+      <div><dt>Nearest airport</dt><dd><span id="sim-nearest"></span> <span id="sim-range"></span> NM</dd></div>
+    </dl>
+    <div class="sim-actions">
+      <button id="sim-connect">Connect</button>
+      <button class="icon-button" id="sim-center" title="Center on aircraft" aria-label="Center on aircraft" hidden><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
+      <button class="icon-button" id="sim-stop" title="Disconnect" aria-label="Disconnect" hidden><svg class="icon" aria-hidden="true"><use href="#i-unplug"/></svg></button>
+    </div>
+  </section>
   <footer><span>For simulation only</span><div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div></footer>
+  <dialog id="sim-install-dialog" aria-labelledby="sim-install-title">
+    <div class="dialog-head">
+      <h2 id="sim-install-title">Install Bleakrock Connect</h2>
+      <button class="icon-button" type="button" aria-label="Close installation instructions" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="sim-setup">
+      <p>For the Deadstick demo on Windows x64, build __GAME_BUILD__. Run the atlas and game on the same PC.</p>
+      <a class="download" id="sim-download" href="__BASE__Bleakrock-Connect.zip" download="Bleakrock-Connect.zip">
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download ZIP
+      </a>
+      <ol>
+        <li>Close Deadstick. Install <a href="https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3" target="_blank" rel="noopener noreferrer">MelonLoader 0.7.3</a> (x64) in the game folder if needed.</li>
+        <li>Extract the ZIP into the Deadstick folder. Check that <code>BleakrockConnect.dll</code> is directly inside <code>Mods</code>.</li>
+        <li>Launch Deadstick from Steam. Choose <strong>Connect</strong> in the atlas, check the address in the game, then press <strong>F8</strong> within 45 seconds.</li>
+      </ol>
+    </div>
+  </dialog>
   <dialog id="search-dialog" aria-labelledby="search-title">
     <div class="dialog-head"><h2 id="search-title">Find a location</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <label class="sr-only" for="query">Airport, navaid or waypoint name or identifier</label>

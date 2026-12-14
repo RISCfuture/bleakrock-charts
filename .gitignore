@@ -3,6 +3,7 @@
 charts/
 *.pdf
 *.zip
+!site/map/Bleakrock-Connect.zip
 *.npz
 *.bundle
 terrain.npz

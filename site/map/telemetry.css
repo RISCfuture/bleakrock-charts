@@ -1,0 +1,71 @@
+.ownship { pointer-events: none; }
+.ownship svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px #0c285591); }
+#instruments {
+  display: flex; align-items: center; gap: 1rem; padding: .65rem clamp(.8rem, 1.8vw, 2rem);
+  background: var(--ink); color: white; box-shadow: 0 -2px 8px #10254622;
+  font-variant-numeric: tabular-nums; min-height: 72px;
+}
+#sim-state { flex: 1; display: grid; gap: .15rem; font-size: .91rem; }
+#sim-status { display: flex; align-items: center; gap: .5rem; }
+#sim-status::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: #a0b3cb; }
+#instruments:is([data-state=ready],[data-state=waiting]) #sim-status::before { background: #51e0bb; }
+#instruments:is(.paused,[data-state=pairing],[data-state=stale]) #sim-status::before { background: #ffcb68; }
+#sim-message { font-size: .83rem; color: #dae7f2; }
+#sim-message:empty { display: none; }
+#instruments[data-state=ready] #sim-state { flex: 0 0 5rem; }
+#sim-data { display: grid; flex: 1; grid-template-columns: repeat(6, minmax(0,1fr)); }
+#sim-data div { text-align: center; border-left: 1px solid #ffffff38; }
+#sim-data div:last-child { border-right: 1px solid #ffffff38; }
+#sim-data dt { font-size: .76rem; color: #b9cde1; font-weight: 550; }
+#sim-data dd { font-size: .86rem; color: #c4d7ed; line-height: 1.15; white-space: nowrap; margin-top: .2rem; }
+#sim-data dd span:first-child { font-size: clamp(1.22rem, 2vw, 1.62rem); letter-spacing: -.02em; font-weight: 650; color: white; }
+.sim-actions { display: flex; gap: .38rem; align-items: center; }
+.sim-actions button { border-radius: 5px; }
+.sim-actions .icon-button { border: 1px solid #ffffff45; }
+.sim-actions .icon-button:hover:enabled { background: #ffffff20; }
+.sim-actions button:focus-visible { outline-color: #ffbc58; }
+#sim-connect { background: white; color: var(--ink); padding: .55rem 1rem; font-weight: 650; font-size: .9rem; }
+#sim-connect:hover { background: var(--pale); }
+#sim-install { color: #dae7f2; font-size: .85rem; gap: .4rem; }
+#sim-install:hover { color: white; }
+#sim-install:focus-visible { outline-color: #ffbc58; }
+#sim-install .icon { width: 1.1em; height: 1.1em; }
+#sim-install-dialog { width: min(430px, 100vw - 24px); max-height: calc(100dvh - 24px); }
+.sim-setup { display: grid; gap: 1rem; padding: 1rem; color: var(--body); font-size: .92rem; }
+.sim-setup ol { margin: 0; padding-left: 1.3rem; }
+.sim-setup li { padding-left: .15rem; }
+.sim-setup li + li { margin-top: .6rem; }
+.sim-setup li::marker { color: var(--ink); font-weight: 700; }
+.sim-setup code { color: var(--ink); overflow-wrap: anywhere; }
+@media(max-width: 940px) {
+  #instruments { gap: .5rem; }
+  #sim-data { grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: .6rem; }
+  #sim-data div:nth-child(3) { border-right: 1px solid #ffffff38; }
+}
+@media(max-width: 620px) {
+  #instruments { padding: .45rem .55rem; }
+  #instruments:has(#sim-install:not([hidden])) { display: grid; grid-template-columns: 1fr auto; gap: .15rem .5rem; }
+  #sim-install { grid-row: 2; justify-self: start; font-size: .8rem; }
+  #sim-install:not([hidden]) ~ .sim-actions { grid-area: 1 / 2 / 3 / 3; }
+  #instruments[data-state=ready] { display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
+  #sim-state { font-size: .82rem; }
+  #sim-message, #sim-data dt { font-size: .72rem; }
+  #instruments[data-state=ready] #sim-state { display: flex; align-items: center; gap: .65rem; }
+  #sim-data { grid-area: 2 / 1 / 3 / 3; row-gap: .5rem; }
+  #sim-data div:nth-child(3n+1) { border-left: 0; }
+  #sim-data div:nth-child(3n) { border-right: 0; }
+  #sim-data dd { font-size: .7rem; margin-top: .07rem; }
+  #sim-data dd span:first-child { font-size: 1.08rem; }
+  .sim-actions .icon-button { width: 36px; min-height: 32px; }
+  .sim-actions .icon { width: 18px; height: 18px; }
+}
+@media(max-width: 390px) {
+  .chart-tools { gap: 4px; }
+  .chart-tools .icon-button { width: 36px; }
+  .layer-switch button { padding-inline: .45rem; }
+}
+@media(max-width: 334px) {
+  .chart-tools .icon-button { width: 33px; }
+  .chart-tools .icon { width: 19px; height: 19px; }
+  .layer-switch button { padding-inline: .33rem; }
+}

@@ -1,9 +1,6 @@
-#ruler, #find { width: 46px; }
-#wx { padding-inline: .95rem; font-size: .94rem; font-weight: 700; }
-#wx, #ruler { position: relative; }
-#wx:hover { background: var(--pale); }
-#wx[aria-expanded=true], #ruler[aria-pressed=true] { color: white; background: var(--ink); border-color: var(--ink); }
-#wx.enabled::after { content: ""; position: absolute; height: 3px; bottom: 4px; left: 24%; width: 52%; border-radius: 2px; background: #1aaba3; }
+.chart-tools .icon-button { position: relative; width: 46px; }
+.chart-tools :is([aria-expanded=true], [aria-pressed=true].icon-button):enabled { color: white; background: var(--ink); border-color: var(--ink); }
+.chart-tools .enabled::after { content: ""; position: absolute; height: 3px; bottom: 4px; left: 24%; width: 52%; border-radius: 2px; background: #1aaba3; }
 #wx-panel, #layer-key, #ruler-panel { position: absolute; left: 16px; font-size: .875rem; }
 #wx-panel, #ruler-panel { z-index: 4; top: 68px; width: min(320px, 100% - 32px); }
 #wx-panel { display: flex; flex-direction: column; max-height: calc(100% - 84px); }
@@ -63,8 +60,7 @@
   #wx-panel, #ruler-panel { top: 61px; width: min(320px, 100% - 20px); }
   #wx-panel { max-height: calc(100% - 71px); }
   #layer-key { bottom: 10px; font-size: .72rem; max-width: calc(100% - 68px); }
-  #ruler, #find { width: 42px; }
-  #wx { padding-inline: .68rem; }
+  .chart-tools .icon-button { width: 42px; }
 }
 @media(max-width: 550px) {
   #profile-options { gap: 0 .65rem; font-size: .76rem; }
@@ -74,12 +70,11 @@
   #wx-panel { width: calc(100% - 20px); }
 }
 @media(max-width: 360px) {
-  #ruler, #find { width: 38px; }
+  .chart-tools .icon-button { width: 36px; }
   #wx-status { font-size: .8rem; }
   .wx-import { gap: .16rem; }
   main:has(.airport-card) #layer-key { max-width: calc(100% - 186px); }
   main:has(.airport-card) #toggle-key { padding-inline: .45rem; gap: .3rem; }
-  #wx { padding-inline: .45rem; font-size: .85rem; }
   .chart-tools { gap: 4px; }
   .layer-switch button { padding-inline: .45rem; }
   .fpl-button { padding: 0 .48rem; }
