@@ -144,7 +144,7 @@ class FlightPerformance {
       const gs = FlightPerformance.groundspeed(p, cell);
       const seconds = Math.min(60 * rise / Math.abs(p.fpm), available * 3600 / gs);
       const nm = seconds * gs / 3600;
-      parts.push({nm, seconds, lph: p.lph});
+      parts.push({nm, seconds, lph: p.lph, cell});
       distance += nm;
       height += seconds * Math.abs(p.fpm) / 60;
       available -= nm;
@@ -197,7 +197,7 @@ class FlightPerformance {
       if (distance > 0) {
         const p = weather ? this.sampleInAir(power, altitude, weightAt(power, altitude), cell.air) : cruise;
         const seconds = distance / FlightPerformance.groundspeed(p, cell) * 3600;
-        segments.push({nm: distance, seconds, lph: p.lph});
+        segments.push({nm: distance, seconds, lph: p.lph, cell});
       }
       start = end;
     }
@@ -207,12 +207,15 @@ class FlightPerformance {
     let index = 0, used = 0, totalSeconds = 0, totalFuel = 0;
     const rows = legs.map(leg => {
       let remaining = leg.nm, seconds = 0, fuel = 0;
+      let along = 0, cross = 0;
       while (remaining > 1e-9 && index < segments.length) {
         const part = segments[index];
         const distance = Math.min(part.nm - used, remaining);
         const time = part.seconds * distance / part.nm;
         seconds += time;
         fuel += time * this.clock * part.lph / 3600;
+        along += time * part.cell.along;
+        cross += time * part.cell.cross;
         remaining -= distance;
         used += distance;
         if (used >= part.nm - 1e-10) {
@@ -222,8 +225,20 @@ class FlightPerformance {
       }
       totalSeconds += seconds;
       totalFuel += fuel;
+      // Average wind components over flight time, including partial cells and
+      // phase changes. Air velocity = ground velocity minus wind velocity.
+      const kt = seconds ? leg.nm * 3600 / seconds : null;
+      if (seconds) {
+        along /= seconds;
+        cross /= seconds;
+      }
+      const bearing = (forward, right) =>
+        (leg.course + Math.atan2(right, forward) * 180 / Math.PI + 360) % 360;
+      const windKt = seconds ? Math.hypot(along, cross) : null;
+      const windFrom = windKt > 1e-9 ? bearing(-along, -cross) : null;
+      const heading = seconds && Number.isFinite(leg.course) ? bearing(kt - along, -cross) : null;
       return {seconds, fuel, totalSeconds, totalFuel, overCapacity: totalFuel > capacity,
-        kt: seconds ? leg.nm * 3600 / seconds : null};
+        kt, windKt, windFrom, heading};
     });
     return {cruise, rows, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
       fuel: totalFuel, capacity, overCapacity: totalFuel > capacity, kt: nm * 3600 / totalSeconds}};

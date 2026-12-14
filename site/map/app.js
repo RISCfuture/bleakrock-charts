@@ -746,7 +746,7 @@ function navlogFix(point, index, result) {
   grip.append(handle);
   const cell = element("th", undefined, "navlog-fix");
   cell.scope = "row";
-  cell.colSpan = 7;
+  cell.colSpan = $("navlog").tHead.rows[0].cells.length - 2;
   const pan = button(point.kind === "PT" ? point.name : point.ident, () => map.panTo(coordinate(point.u, point.v)), "fix-link");
   pan.title = "Show on the chart";
   cell.append(pan, element("small", point.kind === "PT" ? "Point" : point.kind === "FIX" ? "Fix" : point.kind));
@@ -778,6 +778,9 @@ function icon(id) {
 
 function navlogLeg(leg) {
   const row = element("tr", undefined, "navlog-leg");
+  const direction = element("td", undefined, "navlog-direction");
+  direction.append(element("span", NavData.pad3(leg.course) + "°", "navlog-course"),
+    element("span", undefined, "leg-heading"));
   const distance = element("td", leg.nm.toFixed(1));
   distance.append(element("small", leg.total.toFixed(1)));
   const altitude = element("td", leg.altitude.ft === null ? "—" : intFormat.format(leg.altitude.ft));
@@ -785,8 +788,8 @@ function navlogLeg(leg) {
   distance.className = "navlog-nm";
   altitude.className = "navlog-alt";
   row.append(element("td"), element("td", leg.via || "Direct", "navlog-via"),
-    element("td", NavData.pad3(leg.course) + "°", "navlog-course"), distance,
-    element("td", undefined, "leg-speed"), element("td", undefined, "leg-time"),
+    direction, element("td", undefined, "leg-wind"),
+    element("td", undefined, "leg-speed"), distance, element("td", undefined, "leg-time"),
     element("td", undefined, "leg-fuel"), altitude, element("td"));
   return row;
 }
@@ -859,6 +862,9 @@ function renderPerformance(result, message) {
     "Trip fuel exceeds the aircraft’s usable capacity of " + total.capacity.toFixed(1) + " L." : "";
   $("navlog").querySelectorAll(".navlog-leg").forEach((row, i) => {
     const leg = result.rows?.[i];
+    row.querySelector(".leg-wind").textContent = leg?.windKt == null ? "—" : leg.windKt < .5 ?
+      "Calm" : NavData.pad3(leg.windFrom) + "°/" + Math.round(leg.windKt) + " kt";
+    row.querySelector(".leg-heading").textContent = leg?.heading == null ? "—" : NavData.pad3(leg.heading) + "°";
     row.querySelector(".leg-speed").textContent = leg?.kt ? Math.round(leg.kt) : "—";
     const time = row.querySelector(".leg-time"), fuel = row.querySelector(".leg-fuel");
     time.textContent = leg ? duration(leg.seconds) : "—";

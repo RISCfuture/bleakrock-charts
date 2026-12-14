@@ -138,6 +138,9 @@ dialog::backdrop { background: #0b23376b; }
 .fpl-button[aria-expanded=true] { background: var(--ink); color: white; border-color: var(--ink); }
 .fpl-button:hover:enabled:not([aria-expanded=true]) { background: var(--pale); }
 .fpl-panel { width: min(532px, calc(100vw - 32px)); min-height: 0; display: flex; flex-direction: column; font-size: .91rem; }
+@media (min-width: 621px) {
+  .fpl-panel:has(#tab-navlog[aria-selected="true"]) { width: min(608px, calc(100vw - 32px)); }
+}
 .fpl-head { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .7rem; border-bottom: 1px solid var(--faint); }
 .fpl-head .copy-link { margin-left: auto; }
 .fpl-head .icon-button { width: 34px; min-height: 34px; }
@@ -185,6 +188,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .navlog-fix-row.drop-above th, .navlog-fix-row.drop-above td { box-shadow: inset 0 3px 0 #c4128c; }
 .navlog-fix-row.drop-below th, .navlog-fix-row.drop-below td { box-shadow: inset 0 -3px 0 #c4128c; }
 .navlog-leg .leg-time, .navlog-leg .leg-fuel { color: var(--ink); }
+.navlog-direction span { display: block; }
+.navlog-leg .leg-heading { color: var(--ink); font-weight: 650; }
 .trip-total { display: flex; flex-wrap: wrap; gap: .55rem .65rem; justify-content: space-between; background: var(--pale); border-radius: 4px; padding: .65rem .8rem; margin-top: .7rem; }
 .trip-total dt { font-size: .73rem; color: var(--body); font-weight: 550; }
 .trip-total dd, .cruise-card dd { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
@@ -296,20 +301,29 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .flight-pair, .cruise-card dl { column-gap: .7rem; }
   .cruise-card dl { padding-inline: .5rem; }
   .cruise-card dt { font-size: .78rem; }
+}
+@media (max-width: 620px) {
   #navlog-key { display: block; color: var(--body); font-size: .74rem; margin-bottom: .35rem; }
   .navlog, .navlog tbody { display: block; }
   .navlog thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .navlog-fix-row { display: grid; grid-template-columns: 30px 1fr 30px; }
   .navlog-fix-row .navlog-fix { white-space: normal; }
-  .navlog-leg { display: grid; grid-template-columns: auto auto 1fr auto; column-gap: .5rem; background: #f5f8f9; padding: .12rem .3rem; }
+  .navlog-leg { display: grid; grid-template-columns: auto 1fr auto; column-gap: .5rem; background: #f5f8f9; padding: .12rem .3rem; }
   .navlog-leg td { padding: .18rem .15rem; align-self: center; }
   .navlog-leg td:first-child, .navlog-leg td:last-child { display: none; }
-  .navlog-leg .navlog-via { padding-left: .75rem; }
+  .navlog-leg .navlog-via, .navlog-leg .navlog-direction { padding-left: .75rem; text-align: left; }
   .navlog-leg .navlog-via::before { left: .12rem; }
-  .navlog-leg .navlog-alt { grid-area: 1/4; }
-  .navlog-leg .leg-speed { grid-column: 1; padding-left: .75rem; text-align: left; }
-  .navlog-leg .leg-time { grid-column: 2 / 4; justify-self: center; }
+  .navlog-leg .navlog-direction { grid-area: 2/1/4/2; }
+  .navlog-direction .leg-heading { margin-top: .36rem; }
+  .navlog-leg .navlog-nm { grid-area: 1/2; }
+  .navlog-leg .navlog-alt { grid-area: 1/3; }
+  .navlog-leg .navlog-nm, .navlog-leg .leg-wind, .navlog-leg .leg-time { text-align: center; }
   .navlog-leg .leg-fuel small { text-transform: none; }
+  .navlog-course::before { content: "CRS "; }
+  .leg-wind::before { content: "Wind "; }
+  .leg-heading::before { content: "HDG "; }
+  .leg-speed::before { content: "GS "; }
+  .navlog-course::before, .leg-wind::before, .leg-heading::before, .leg-speed::before { font-weight: 600; font-size: .86em; color: var(--body); }
   .leg-speed::after { content: " kt"; }
   .navlog-nm::after { content: " NM"; }
   .navlog-leg small { display: inline; letter-spacing: normal; font-size: .74rem; }

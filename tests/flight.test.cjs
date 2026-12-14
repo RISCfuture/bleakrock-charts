@@ -42,8 +42,13 @@ test("aircraft-specific defaults, options and bilinear interpolation on uneven a
 });
 
 test("level flight, zero-length legs and sixfold fuel draw", () => {
-  const cruise = model.calculate([leg(fix, fix, 0), leg(fix, fix, 20)], flight);
+  const cruise = model.calculate([leg(fix, fix, 0), {...leg(fix, fix, 20), course: 115}], flight);
   assert.equal(cruise.rows[0].kt, null);
+  assert.equal(cruise.rows[0].heading, null);
+  assert.equal(cruise.rows[0].windKt, null);
+  assert.equal(cruise.rows[1].windKt, 0);
+  assert.equal(cruise.rows[1].windFrom, null);
+  near(cruise.rows[1].heading, 115);
   near(cruise.total.seconds, 600);
   near(cruise.total.gameSeconds, 3600);
   near(cruise.total.fuel, 20);
@@ -158,12 +163,38 @@ test("tailwind, headwind and crosswind change ground time and fuel without chang
   const south = {...fix, x: -44500, z: -44500}, north = {...south, z: -25980};
   for (const [course, expected] of [[0, 129.7192], [180, 110.2808], [90, Math.sqrt(120**2 - 9.7192**2)]]) {
     const trip = model.calculate([{...leg(south, north, 10), course}], flight, undefined, wx);
+    const [row] = trip.rows;
+    near(row.windKt, 9.7192);
+    near(row.windFrom, 180);
+    near(row.heading, course === 90 ? 90 + Math.asin(9.7192 / 120) * 180 / Math.PI : course);
+    near(row.kt, expected);
     near(trip.cruise.kt, 120);
     near(trip.total.kt, expected);
     near(trip.total.seconds, 36000 / expected);
     near(trip.total.fuel, 1200 / expected);
   }
   assert.throws(() => FlightPerformance.groundspeed(mode(60, 0, 60), {along: 0, cross: 70}), /course/);
+});
+
+test("leg wind is a time-weighted vector and headings wrap across grid north", () => {
+  const route = [{...leg({...fix, x: 0, z: 0}, {...fix, x: 0, z: 3704}, 2), course: 0}];
+  const fly = (first, second) => model.calculate(route, flight, undefined, {
+    at: ({z}) => ({baseC: 5, ...(z < 1852 ? first : second)}),
+    reference: () => ({baseC: 5})
+  }).rows[0];
+  // Equal distances, but the second mile takes longer in the headwind.
+  const row = fly({east: 10, north: 0}, {east: 10, north: -20});
+  const first = Math.sqrt(120 ** 2 - 10 ** 2), second = first - 20;
+  const headwind = 20 * first / (first + second);
+  near(row.kt, 2 / (1 / first + 1 / second));
+  near(row.windKt, Math.hypot(10, headwind));
+  near(row.windFrom, 360 - Math.atan2(10, headwind) * 180 / Math.PI);
+  near(row.heading, 360 - Math.asin(10 / 120) * 180 / Math.PI);
+
+  const balanced = fly({east: 10, north: -20}, {east: -10, north: -20});
+  near(balanced.windKt, 20);
+  assert.equal(balanced.windFrom, 0);
+  assert.equal(balanced.heading, 0);
 });
 
 test("climb and descent use their own wind cells, keeping the original physical rates", () => {
@@ -175,6 +206,12 @@ test("climb and descent use their own wind cells, keeping the original physical 
   const back = (10 - down + 9.7192 / 30) / 110.2808;
   near(trip.rows[0].seconds, 60 + out * 3600);
   near(trip.rows[1].seconds, 120 + back * 3600);
+  near(trip.rows[0].heading, 0);
+  near(trip.rows[1].heading, 180);
+  for (const row of trip.rows) {
+    near(row.windFrom, 180);
+    near(row.windKt, 9.7192);
+  }
   near(trip.total.fuel, 6 + 120 * (out + back));
 });
 

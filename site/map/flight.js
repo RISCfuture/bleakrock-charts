@@ -219,15 +219,8 @@ class FlightPanel {
       status.textContent = this.defaultWeatherText;
       return;
     }
-    const air = this.weather.reference(legs, this.settings.altitude);
-    const speed = Math.hypot(air.east, air.north);
-    const from = Math.atan2(-air.east, -air.north) * 180 / Math.PI;
-    const wind = speed < .5 ? "Calm" : pad3(from + 360) + "° at " + Math.round(speed) + " kt";
-    const temp = (air.baseC - .003 * this.settings.altitude).toFixed(1).replace("-", "−");
-    const where = legs.at(-1)?.total ? "Midpoint" : "Saved position";
-    status.textContent = "Saved " + this.weather.time + " game time · " + where + " at cruise · " + wind + " · " +
-      temp + " °C" + (this.weather.scripted ? " · Scripted wind estimate" : "");
-    return air;
+    status.textContent = "Saved " + this.weather.time + " game time";
+    return this.weather.reference(legs, this.settings.altitude);
   }
 
   renderTargets(model, air) {

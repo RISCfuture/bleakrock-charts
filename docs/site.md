@@ -66,7 +66,9 @@ The Steed STOL starts at 5,000 ft, Normal cruise and 640 lb. Enter the loaded we
 
 Select **?** beside Cruise power to compare RPM and fuel flow targets at the current altitude, weight, weather and equipment configuration. The model assumes a clean healthy aircraft and mixture simulation enabled. The Steed climbs at 62 kt and full throttle, and descends at 75 kt with power adjusted for 500 ft/min.
 
-Use **Route** to edit the route. **Navlog** shows each leg’s average horizontal speed, elapsed time and fuel, with running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
+Use **Route** to edit the route. In **Navlog**, each leg shows its planned course (**CRS**) above the wind-corrected heading (**HDG**). **Wind** gives the direction the wind blows from and its speed in knots. For example, `270°/10 kt` means 10 kt from the west. All three directions use grid north. With calm winds, heading equals course. **GS** is the leg distance divided by elapsed flying time, in knots.
+
+Distance, elapsed time and fuel have running totals under the leg values or after a slash on narrow screens. Trip totals appear below the navlog. Times use minutes and seconds, adding hours for durations of an hour or longer. Elapsed time measures flying time. **Game time** advances six times as fast. Fuel flow is litres per game hour, so ten elapsed minutes at 26 L/h consume 26 L.
 
 Only the first and last waypoints determine climb and descent. Airport endpoints use field elevation. All other endpoints use cruise altitude. Intermediate airports are overflights. If climb and descent overlap, Flight shows the highest reachable altitude. Lower the altitude or extend the route to get estimates. The chart’s MEA, OROCA and crossing restrictions remain independent references. The profile does not check terrain clearance.
 
@@ -86,7 +88,9 @@ On Windows, use **Copy path** in the dialog, then **Choose a .dsg file**. Paste 
 
 The file is read entirely in the browser. The atlas keeps the derived weather in the open page only. Refreshing the page or choosing **Remove** restores ISA. Use **Replace .dsg** after saving again in the game. If a file is incomplete, such as the initial new-game autosave, the current weather stays in effect. Shared links omit the save and weather.
 
-The snapshot uses the saved game time for the whole flight. **Flight** shows the estimated cruise conditions at the route midpoint, or at the saved player position before a route is entered. **Navlog** keeps grid courses and uses wind-corrected groundspeed for time and fuel. The planner evaluates local conditions at intervals of at most 1 NM. Wind changes the distance required for climb and descent as well as the cruise time.
+After import, **Weather** shows just the saved game time. The planner uses that time for the whole flight. The cruise estimates on **Flight** use conditions at the route midpoint, or at the saved player position before a route is entered.
+
+The planner samples wind along the route at intervals of at most 1 NM. **Navlog** averages each leg’s wind vectors by time spent in each sample and uses the resulting wind and average groundspeed to calculate a representative heading. Local corrections can vary along the leg. Time and fuel use each sample’s groundspeed, including during climb and descent.
 
 The importer evaluates the saved regional temperature curves and blends regional wind speeds using Deadstick's 40 km influence radius. It estimates direction from the game's temperature gradients at 10 km and 1.5 km. Weather centers use the World2 map centroids because drift since loading the world is missing from the save. During scripted intro weather the planner uses the mission's wind target. Transitions, gusts, mountain drafts and future weather changes are outside this estimate.
 

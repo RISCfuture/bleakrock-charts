@@ -340,6 +340,10 @@ def check_flight(page, base_url):
     page.goto(base_url + "vfr/?route=APT:MTN+VPTCR+APT:BC+VPLNF&fpl=navlog")
     expect(page.locator(".leg-speed")).to_have_count(3)
     expect(page.locator("#fpl-navlog [data-total=seconds]")).not_to_have_text("—")
+    expect(page.locator(".leg-wind")).to_have_text(["Calm"] * 3)
+    expect(page.locator(".leg-heading")).to_have_text(
+        page.locator(".navlog-course").all_text_contents()
+    )
     for width in (320, 390):
         page.set_viewport_size({"width": width, "height": 740})
         for tab in ("flight", "route", "navlog"):
