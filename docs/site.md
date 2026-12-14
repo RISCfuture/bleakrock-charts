@@ -1,6 +1,8 @@
 # Interactive chart map
 
-The [Bleakrock map](https://riscfuture.github.io/bleakrock-charts/) displays the VFR sectional and IFR low enroute sheet in the same game-grid coordinate system. Pan or zoom, then switch charts to compare the same location. Select a plotted airfield to read its runway data and choose an airport diagram, approach or departure. At a shared symbol you can also select the NDB or VOR/DME to see its identifier and tuning frequency. Only airports with published procedures offer plates.
+The [Bleakrock map](https://riscfuture.github.io/bleakrock-charts/) displays the VFR sectional and IFR low enroute sheet in the same game-grid coordinate system. Pan or zoom, then switch charts to compare the same location. Select a plotted airfield and use its name and identifier to switch between the airport and any colocated NDB or VOR/DME. **Copy link** and **Add to route** use the selected facility.
+
+Airport cards have four tabs. **Info** lists field data, runways and remarks. **Weather** uses an imported save. **Nearby** lists reporting points and published minimum sector altitudes. Under **Plates**, select a chart number or title to open its viewer. Only airports with published procedures have plates.
 
 ## Sharing links
 
@@ -78,7 +80,11 @@ These are modeled simulator estimates pending flight-test calibration. They excl
 
 ### Import weather from a Deadstick save
 
-**Flight** shows an amber warning while the planner uses ISA and calm winds. Select **Upload .dsg** to open the weather import dialog. Choose or drop a full Deadstick career save made after entering the world. Check the filename and game time, then select **Apply weather**. Canceling leaves the current weather unchanged.
+1. In Deadstick, **get a fresh weather briefing before making a manual career save**. Do this again after sleeping. One briefing updates all 33 stations. It records the issue and expiry times for each airport.
+2. In the atlas, open **Weather** on an airport card or **Flight** in the planner, then select **Upload .dsg**. Until you import weather, the planner assumes ISA and calm winds.
+3. Choose or drop the new career save. Check its filename and game time, then select **Apply weather**. The import updates the planner and every airport. Canceling keeps the previous weather.
+
+You can still import regional weather if the briefing is missing or expired. The airport card shows a warning in place of the briefing times. A fresh briefing lets you compare the atlas with the in-game report. It cannot correct wind drift.
 
 On Windows, use **Copy path** in the dialog, then **Choose a .dsg file**. Paste the path into the file picker's address bar, press Enter and open your Steam account subfolder. Supported browsers remember this folder for later imports.
 
@@ -88,11 +94,27 @@ On Windows, use **Copy path** in the dialog, then **Choose a .dsg file**. Paste 
 
 The file is read entirely in the browser. The atlas keeps the derived weather in the open page only. Refreshing the page or choosing **Remove** restores ISA. Use **Replace .dsg** after saving again in the game. If a file is incomplete, such as the initial new-game autosave, the current weather stays in effect. Shared links omit the save and weather.
 
-After import, **Weather** shows just the saved game time. The planner uses that time for the whole flight. The cruise estimates on **Flight** use conditions at the route midpoint, or at the saved player position before a route is entered.
+After import, **Flight** shows just the saved game time. The planner uses that time for the whole flight. The cruise estimates on **Flight** use conditions at the route midpoint, or at the saved player position before a route is entered.
+
+### Airport weather
+
+The airport card shows a snapshot at the saved game time. It stays fixed until you import another save. The atlas displays individual fields and does not generate METARs or TAFs.
+
+- **Briefing age and expiry** use each station's saved timestamps. Deadstick records the issue time at the start of the hour and sets expiry 12 game hours later. A missing or expired briefing still permits estimates from the regional simulation.
+- **Temperature and dew point** use the airport region's curves at save time. The raw briefing in game build 27120041 samples those curves at midnight, so the two displays can differ. QNH is fixed at 1013 hPa in this build.
+- **Visibility** uses the game's aerosol conversion and reporting intervals. The game codes both its 10 km cap and distances rounded up from 9.5 km as `9999`. The card shows **10 km or more** at the cap and **≈10 km** for the rounded range.
+- **Precipitation** uses intensity and the regional temperature at save time. The raw briefing can show a different precipitation type when temperatures cross freezing after midnight. **Thunderstorms** shows **Yes** when precipitation and the lightning flag coincide, **Possible** when the flag is set without known precipitation, and **No** when it is off. A thunderstorm report does not guarantee visible lightning. A dash means a value is unavailable.
+- **Wind** gives the estimated direction from which the wind blows in grid degrees and its speed in knots. For winds that round to at least 1 kt, **Info → Runways** shows components along each surveyed runway end. Arrows point where the air moves relative to a pilot facing down that runway. ↓ HW means headwind, ↑ TW means tailwind and ← XW means crosswind from the right. Components that round to zero are omitted.
+
+The save lacks the moving cloud texture, local cloud base, recent gust samples and wind shear locations. The card omits cloud layers, ceiling, flight category, gusts and shear.
+
+### Winds and temperature in the planner
 
 The planner samples wind along the route at intervals of at most 1 NM. **Navlog** averages each leg’s wind vectors by time spent in each sample and uses the resulting wind and average groundspeed to calculate a representative heading. Local corrections can vary along the leg. Time and fuel use each sample’s groundspeed, including during climb and descent.
 
-The importer evaluates the saved regional temperature curves and blends regional wind speeds using Deadstick's 40 km influence radius. It estimates direction from the game's temperature gradients at 10 km and 1.5 km. Weather centers use the World2 map centroids because drift since loading the world is missing from the save. During scripted intro weather the planner uses the mission's wind target. Transitions, gusts, mountain drafts and future weather changes are outside this estimate.
+**Check the wind in Deadstick before choosing a runway, especially after sleeping.** The game moves the centers of its weather regions while you play. The save omits their current positions, so the atlas uses their initial locations. Differences can reverse a runway's estimated headwind and tailwind. They also affect navlog headings, time and fuel.
+
+The importer evaluates the saved regional temperature curves and blends regional wind speeds using Deadstick's 40 km influence radius. It estimates direction from the game's temperature gradients at 10 km and 1.5 km. During the intro, it uses scripted targets and estimates transitions over the first ten game minutes of an active mission when the save includes its start time. Reloading or postponing a job can change which target is active. The planner omits gusts, mountain drafts and changes after the save.
 
 The simulator's temperature decreases by 3 °C per 1,000 ft. The planner uses the closest equivalent density within the aircraft table and adjusts fuel flow for the engine's separate intake calculation. Temperatures outside the table's density range have less accurate performance estimates.
 

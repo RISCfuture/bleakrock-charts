@@ -142,6 +142,18 @@ def weather_file(speed=0, *, scripted=False):
     data = {
         "SaveProfile": {"PlayerPosition": {"x": -50000, "z": -51000}},
         "GameTime:GameTime": {"ElapsedTimeInternal": 3.5},
+        "WeatherStation:Oakden": {
+            "MetarIssuedTime": 3.458333,
+            "LastValidTime": 3.958333,
+            "METAR": {},
+        },
+        "RegionCloudDatas:Valley": {
+            "generatedCloudData": {
+                "AerosolDensity": 0.7,
+                "RainIntensity": 0.55,
+                "LightningEnabled": True,
+            }
+        },
         "WeatherRailRoad:WeatherController": {"weatherRailRoadActive": scripted},
         "IntroStep7:Step7": {
             "introMissionTracker": [
@@ -165,7 +177,10 @@ def weather_file(speed=0, *, scripted=False):
         "Tundra",
     ):
         data[f"MapRegion:{name}"] = {
-            "regionalTemperatureData": {"currentDayTimeTemperature": {"keys": keys}}
+            "regionalTemperatureData": {
+                "currentDayTimeTemperature": {"keys": keys},
+                "currentDayDewPoint": {"keys": [dict(k, value=-3) for k in keys]},
+            }
         }
         data[f"RegionalWindDatas:{name}"] = {"currentRegionWindSpeed": speed}
     return {
@@ -173,6 +188,148 @@ def weather_file(speed=0, *, scripted=False):
         "mimeType": "application/octet-stream",
         "buffer": json.dumps({k: {"value": v} for k, v in data.items()}).encode(),
     }
+
+
+def test_airport_tabs_and_shared_weather(fixture_site):
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page(
+            viewport={"width": 1200, "height": 800}, reduced_motion="reduce"
+        )
+        expect = playwright.expect
+        page.goto(url + "airport/okn/?fpl=flight")
+        panel = page.locator(".feature")
+        info = panel.get_by_role("tab", name="Info")
+        expect(panel.locator(".runway")).to_have_count(3)
+        expect(panel.locator(".wind-component")).to_have_count(0)
+        tab = panel.get_by_role("tab", name="Weather")
+        tab.click()
+        body = panel.get_by_role("tabpanel")
+        expect(body.locator(".flight-warning")).to_contain_text("Using ISA")
+        upload = panel.locator("#airport-upload")
+        expect(upload).to_have_text("Upload .dsg")
+        expect(body.locator("dl")).to_have_count(0)
+        top = panel.bounding_box()["y"]
+        upload.click()
+        expect(page.locator("#weather-intro")).to_contain_text("weather briefing")
+        expect(page.locator("#weather-intro")).to_contain_text("manual career save")
+        page.locator("#weather-file").set_input_files(weather_file(5))
+        page.locator("#weather-apply").click()
+        expect(page.locator("#weather-status")).to_have_text("Saved 12:00 game time")
+        expect(body.locator("dd")).to_have_text(
+            [
+                "1 h 0 min",
+                "23:00",
+                "180° · 10 kt",
+                "400 m",
+                "Heavy rain",
+                "Yes",
+                "2 / −3 °C",
+                "1013 hPa",
+            ]
+        )
+        expect(body.locator("table")).to_have_count(0)
+        expect(body).to_contain_text("Estimated wind")
+        expect(body).to_contain_text("after sleeping")
+        expect(body).not_to_contain_text("Tomorrow low")
+        assert "METAR" not in body.inner_text() and "TAF" not in body.inner_text()
+        assert abs(panel.bounding_box()["y"] - top) < 1
+        panel_box = panel.bounding_box()
+        planner_box = page.locator("#fpl-panel").bounding_box()
+        assert panel_box["x"] + panel_box["width"] < planner_box["x"]
+        info.click()
+        expect(body.locator(".runway-heading")).to_contain_text("Estimated wind (kt)")
+        expect(body.locator(".runway.with-wind")).to_have_count(3)
+        first = body.locator(".runway").first
+        expect(first.locator("strong")).to_have_text(["01", "19"])
+        expect(first.locator(".wind-component")).to_have_text(
+            ["9TW", "2XW", "9HW", "2XW"]
+        )
+        expect(first.locator(".wind-component").nth(1)).to_have_accessible_name(
+            "2 knots crosswind from the right"
+        )
+        expect(first.locator(".wind-component").last).to_have_accessible_name(
+            "2 knots crosswind from the left"
+        )
+        expect(first).to_contain_text("5,509 × 203 ft")
+        page.locator("#weather-remove").click()
+        expect(first).to_contain_text("01/19")
+        expect(body.locator(".wind-component")).to_have_count(0)
+        page.locator("#weather-upload").click()
+        page.locator("#weather-file").set_input_files(weather_file())
+        page.locator("#weather-apply").click()
+        expect(body.locator(".wind-component")).to_have_count(0)
+        tab.click()
+        expect(body).to_contain_text("Calm")
+        for station, message in (
+            (None, "No briefing for this airport."),
+            ({"MetarIssuedTime": 2, "LastValidTime": 2.5}, "Briefing expired."),
+        ):
+            file = weather_file()
+            data = json.loads(file["buffer"])
+            if station:
+                data["WeatherStation:Oakden"]["value"] = station
+            else:
+                del data["WeatherStation:Oakden"]
+            upload.click()
+            page.locator("#weather-file").set_input_files(
+                dict(file, buffer=json.dumps(data).encode())
+            )
+            page.locator("#weather-apply").click()
+            expect(body.locator(".flight-warning")).to_contain_text(message)
+            expect(body).not_to_contain_text("Valid until")
+            expect(body).to_contain_text("Heavy rain")
+            expect(body).to_contain_text("400 m")
+            expect(page.locator("#weather-status")).to_have_text(
+                "Saved 12:00 game time"
+            )
+        page.locator("#weather-remove").click()
+        expect(upload).to_have_text("Upload .dsg")
+        page.locator("#weather-upload").click()
+        page.locator("#weather-file").set_input_files(weather_file(scripted=True))
+        page.locator("#weather-apply").click()
+        expect(body).to_contain_text("270° · 10 kt")
+        expect(body).to_contain_text("10 km or more")
+        expect(body).to_contain_text("Scripted")
+        expect(body).to_contain_text("Possible")
+        expect(body.locator(".flight-warning")).to_have_count(0)
+        page.locator("#fpl-close").click()
+        page.set_viewport_size({"width": 320, "height": 680})
+        expect(panel).to_be_in_viewport(ratio=0.99)
+        assert body.evaluate("e => e.scrollWidth <= e.clientWidth")
+        info.click()
+        expect(body.locator(".runway.with-wind")).to_have_count(3)
+        assert body.evaluate("e => e.scrollWidth <= e.clientWidth")
+        body.locator(".runway").last.scroll_into_view_if_needed()
+        expect(tab).to_be_in_viewport()
+        assert (
+            panel.bounding_box()["y"] + panel.bounding_box()["height"]
+            < (page.locator(".zoom-tools").bounding_box()["y"])
+        )
+        tab.click()
+        selector = panel.get_by_role("combobox")
+        selector.select_option("VOR/DME")
+        expect(panel.get_by_role("tablist")).to_be_hidden()
+        expect(page).to_have_url(url + "vor/okn/")
+        panel.get_by_role("button", name="Add to route").click()
+        assert page.evaluate("plan.text") == "VOR:OKN"
+        selector.select_option("Airport")
+        expect(tab).to_have_attribute("aria-selected", "true")
+        expect(body).to_contain_text("270° · 10 kt")
+        page.reload()
+        tab.click()
+        expect(body).to_contain_text("Using ISA")
+        page.locator("#fpl").click()
+        page.locator("#tab-flight").click()
+        page.locator("#find").click()
+        page.locator("#query").fill("Ball")
+        page.locator("#search-results button").filter(has_text="Airport").first.click()
+        expect(page.locator("#fpl-panel")).to_be_hidden()
+        expect(page).to_have_url(url + "airport/bl/?route=VOR:OKN")
+        panel.get_by_role("tab", name="Plates").click()
+        expect(body).to_have_text("No published terminal plates.")
+        browser.close()
 
 
 def test_saved_weather_import(fixture_site):

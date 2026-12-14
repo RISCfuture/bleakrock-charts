@@ -197,12 +197,14 @@ def check_reporting_points(page, base_url, features):
 
     page.goto(base_url + "airport/mtn/?chart=ifr")
     panel = page.locator(".feature")
+    panel.get_by_role("tab", name="Nearby").click()
     panel.locator(".checkpoint-row").filter(has_text="VPTCR").click()
     expect(page).to_have_url(base_url + "vp/vptcr/?chart=ifr")
     panel.get_by_role("button", name="Add to route").click()
     assert page.evaluate("plan.text") == "VPTCR"
     panel.locator(".checkpoint-row").filter(has_text="Boyce").click()
     expect(page).to_have_url(base_url + "airport/bc/?chart=ifr&route=VPTCR")
+    panel.get_by_role("tab", name="Nearby").click()
     panel.locator(".checkpoint-row").filter(has_text="VPLNF").click()
     expect(page).to_have_url(base_url + "vp/vplnf/?chart=ifr&route=VPTCR")
 
@@ -224,6 +226,7 @@ def check_reporting_points(page, base_url, features):
     page.get_by_role("button", name="Remove VPTCR from route").click()
     assert page.evaluate("plan.text") == "APT:MTN APT:BC VPLNF"
     page.goto(base_url + "airport/bs/")
+    panel.get_by_role("tab", name="Nearby").click()
     panel.locator(".checkpoint-row").filter(has_text="Crowe").click()
     expect(page).to_have_url(base_url + "airport/cw/")
     panel.get_by_role("button", name="Add to route").click()
@@ -484,22 +487,21 @@ def check(base_url, browser_channel):
             close = page.get_by_role("button", name="Close details")
             panel = page.locator(".leaflet-popup")
             expect(page).to_have_url(base_url + f"airport/{code}/" + suffix)
-            tabs = panel.locator(".facility-options")
-            expect(tabs).to_be_visible()
+            selector = panel.get_by_role("combobox", name="Facilities at this location")
+            expect(selector).to_be_visible()
             page.wait_for_function(
                 "!document.querySelector('.leaflet-pan-anim, .leaflet-zoom-anim')"
             )
-            top = tabs.bounding_box()["y"]
+            top = selector.bounding_box()["y"]
             for label, family in (
                 ("NDB", "ndb"),
                 ("VOR/DME", "vor"),
                 ("Airport", "airport"),
             ):
-                tab = tabs.get_by_role("button", name=label, exact=True)
-                tab.click()
-                expect(tab).to_have_attribute("aria-pressed", "true")
+                selector.select_option(label)
+                expect(selector).to_have_value(label)
                 expect(page).to_have_url(base_url + f"{family}/{code}/" + suffix)
-                assert abs(tabs.bounding_box()["y"] - top) < 1
+                assert abs(selector.bounding_box()["y"] - top) < 1
                 panel.get_by_role("button", name="Copy link").click()
                 assert page.evaluate("window.copied") == page.url
             if airport["remarks"]:
@@ -508,6 +510,13 @@ def check(base_url, browser_channel):
                 )
             else:
                 expect(panel.locator(".airport-remarks")).to_have_count(0)
+            expect(panel.get_by_role("tab")).to_have_text(
+                ["Info", "Weather", "Nearby", "Plates"]
+            )
+            panel.get_by_role("tab", name="Info").press("ArrowRight")
+            expect(panel.get_by_role("tab", name="Weather")).to_be_focused()
+            expect(panel.locator("#airport-upload")).to_be_visible()
+            panel.get_by_role("tab", name="Nearby").click()
             for reference in airport.get("reference_msas", []):
                 summary = panel.get_by_text(
                     f"{reference['radius_nm']} NM MSA · {reference['facility']}",
@@ -519,6 +528,16 @@ def check(base_url, browser_channel):
                         panel.get_by_text(f"{sector['altitude_ft']:,}", exact=True)
                     ).to_be_visible()
                 summary.click()
+            panel.get_by_role("tab", name="Plates").click()
+            items = panel.locator(".airport-plates button")
+            expect(items).to_have_count(len(airport["plates"]))
+            items.last.click()
+            expect(page.locator("#viewer-select")).to_have_value(
+                airport["plates"][-1]["index"]
+            )
+            page.get_by_role("button", name="Close plate").click()
+            expect(page).to_have_url(base_url + f"airport/{code}/" + suffix)
+            assert abs(selector.bounding_box()["y"] - top) < 1
             close.click()
             expect(panel).to_have_count(0)
             click_on_chart(page, assets, layer, station["x"], station["y"])
@@ -540,7 +559,8 @@ def check(base_url, browser_channel):
                 expect(page).to_have_url(base_url + f"{family}/{code}/" + suffix)
                 panel.get_by_role("button", name="Copy link").click()
                 assert page.evaluate("window.copied") == page.url
-                expect(panel.locator(".airport-remarks")).to_have_count(0)
+                expect(panel.locator(".airport-remarks")).to_be_hidden()
+                expect(panel.get_by_role("tablist")).to_be_hidden()
                 close.click()
                 expect(panel).to_have_count(0)
 

@@ -25,6 +25,11 @@ def test_release_index_matches_its_chart_inventory():
         assert all(r.strip() and r.endswith(".") for r in remarks)
         assert not any("spawn" in r.lower() or "player" in r.lower() for r in remarks)
     assert sum(len(a["runways"]) for a in airports) == 37
+    for airport in airports:
+        for runway in airport["runways"]:
+            first, last = map(int, runway["ends"].split("/"))
+            assert round(runway["course_deg"]) // 10 % 36 == first % 36
+            assert (first + 18) % 36 == last % 36
     assert Counter(a["type"] for a in aids) == {"VOR/DME": 5, "NDB": 33}
     assert {a["ident"]: a["frequency"] for a in aids if a["type"] == "VOR/DME"} == {
         "BS": 114.7,
@@ -95,7 +100,13 @@ def test_grouping_uses_extraction_precision_and_resolves_runway_designators():
     assert main["x"] == 0.525 and main["y"] == 0.2
     assert main["airport"]["elevation_ft"] == 1000
     assert main["airport"]["runways"] == [
-        {"ends": "15/33", "length_ft": 10000, "width_ft": 100, "surface": "Paved"}
+        {
+            "ends": "15/33",
+            "course_deg": 155.7,
+            "length_ft": 10000,
+            "width_ft": 100,
+            "surface": "Paved",
+        }
     ]
     assert main["navaids"][0]["ident"] == "EX"
     assert separate["airport"] is None and separate["x"] > main["x"]

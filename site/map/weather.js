@@ -3,16 +3,18 @@
 // Saved snapshots only. Keep the derived weather separate from shareable flight
 // settings. No profile names, game objects or raw career data survive parsing.
 class SavedWeather {
-  // World2, build 27120041. MapRegion.CalculateCentroid averages polygon vertices.
-  // Only the 11 land regions are in WeatherController.mapRegions. Source drift
-  // depends on running time since the world loaded and is absent from saves.
-  static centers = [
-    ["Autumn", -44500, -44500], ["Wetlands", -44500, -10000],
-    ["Valley", -44500, 15000], ["Glacial Coast", -44500, 44500],
-    ["Snowy", 0, 52000], ["HardSlope", 0, 25000], ["WildFlower", 44500, -17500],
-    ["HardSlope2", 44500, 15000], ["Bleak", 44500, 47000],
-    ["Snowy Dense", 0, -12500], ["Tundra", 19500, -49500]
+  // World2, build 27120041. MapRegion.TestWorldPoint assigns each station by
+  // extent (west, east, south, north). The wind solver blends the centroids.
+  // Source drift since world load is absent from saves.
+  static areas = [
+    ["Autumn", -64000, -25000, -64000, -25000], ["Wetlands", -64000, -25000, -25000, 5000],
+    ["Valley", -64000, -25000, 5000, 25000], ["Glacial Coast", -64000, -25000, 25000, 64000],
+    ["Snowy", -25000, 25000, 40000, 64000], ["HardSlope", -25000, 25000, 10000, 40000],
+    ["WildFlower", 25000, 64000, -35000, 0], ["HardSlope2", 25000, 64000, 0, 30000],
+    ["Bleak", 25000, 64000, 30000, 64000], ["Snowy Dense", -25000, 25000, -35000, 10000],
+    ["Tundra", -25000, 64000, -64000, -35000]
   ];
+  static centers = SavedWeather.areas.map(([name, w, e, s, n]) => [name, (w + e) / 2, (s + n) / 2]);
 
   static parse(text) {
     // Easy Save can emit bare nonfinite floats, including in unrelated ocean
@@ -34,17 +36,99 @@ class SavedWeather {
       t*t*((1 + 2*u)*b.value - u*length*b.inTangent);
   }
 
-  static introWind(missions) {
+  static introWeather(missions, jobs, elapsed) {
     // World2 WeatherRailRoad. These are the controller's targets in m/s toward
-    // the given grid bearing. The briefing's upcoming forecast is independent.
-    const targets = [[0, 1], [45, 3], [90, 5], [90, 7], [90, 2], [90, 1]];
+    // the given grid bearing, aerosol density, rain intensity and lightning.
+    const targets = [
+      [0, 1, 0, 0, false], [45, 3, 0, 0, false], [90, 5, .3, 0, true],
+      [90, 7, .7, 1, true], [90, 2, .2, .5, false], [90, 1, .2, 0, false]
+    ];
     if (!Array.isArray(missions)) throw new Error("Missing scripted wind");
     const active = missions.find(m => m.isMissionActive && !m.isMissionCompleted);
     const previous = missions.findLast(m => m.isMissionCompleted);
-    const index = active ? active.introWeatherIndexStart : previous ? previous.introWeatherIndexEnd : 0;
+    // During uninterrupted play, postponing the next job leaves the previous
+    // target in effect. On reload the game can instead jump to its end preset.
+    const next = active ?? missions.find(m => !m.isMissionCompleted);
+    const job = next?.storyID && Array.isArray(jobs) &&
+      jobs.find(j => j?.MissionDetails?.StoryID === next.storyID);
+    const postponed = !active && job?.State === 1;
+    const index = active ? active.introWeatherIndexStart :
+      previous ? (postponed ? previous.introWeatherIndexStart : previous.introWeatherIndexEnd) : 0;
     if (!Number.isInteger(index) || !targets[index]) throw new Error("Unknown scripted wind");
-    const [degrees, speed] = targets[index], angle = degrees * Math.PI / 180;
-    return {east: Math.sin(angle) * speed * 1.94384, north: Math.cos(angle) * speed * 1.94384};
+    const target = targets[index];
+    const prior = targets[previous?.introWeatherIndexStart] ?? target;
+    // An active job blends over 100 real seconds (10 game minutes at 6×).
+    // The game interpolates direction and speed separately, smooths cloud
+    // values and switches the lightning flag at the beginning of the blend.
+    const start = job?.Result?.StartTime;
+    const t = active && job?.State === 3 && Number.isFinite(start) && start > 0 && start <= elapsed ?
+      Math.min(1, (elapsed - start) * 144) : 1;
+    const smooth = t * t * (3 - 2 * t);
+    const blend = (i, factor) => prior[i] + (target[i] - prior[i]) * factor;
+    const degrees = blend(0, t), speed = blend(1, t);
+    const angle = degrees * Math.PI / 180;
+    return {
+      wind: {east: Math.sin(angle) * speed * 1.94384, north: Math.cos(angle) * speed * 1.94384},
+      cloud: {AerosolDensity: blend(2, smooth), RainIntensity: blend(3, smooth), LightningEnabled: target[4]}
+    };
+  }
+
+  static clock(minutes) {
+    const pad = v => String(v).padStart(2, "0");
+    return pad(Math.floor(minutes / 60) % 24) + ":" + pad(minutes % 60);
+  }
+
+  // The station stores fractional days with limited decimal precision. Its
+  // issue and expiry boundaries are whole minutes, including at midnight.
+  static briefing(station, now) {
+    const start = station?.MetarIssuedTime, end = station?.LastValidTime;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+    const issued = Math.round(start * 1440), expires = Math.round(end * 1440);
+    if (issued > now || expires <= issued) return null;
+    return {
+      age: now - issued, expired: now >= expires, until: SavedWeather.clock(expires),
+      tomorrow: Math.floor(expires / 1440) > Math.floor(now / 1440)
+    };
+  }
+
+  // Retain the 10 km cap separately from values rounded up to code 9999.
+  static visibility(density) {
+    if (!Number.isFinite(density) || density < 0) return null;
+    const metres = density <= .0001 ? 10000 : Math.max(100, 100 / density ** 3.912);
+    if (metres >= 10000) return 10000;
+    const step = metres < 500 ? 50 : metres <= 5000 ? 100 : 1000;
+    return Math.min(9999, Math.round(metres / step) * step);
+  }
+
+  static precipitation(rain, c) {
+    if (!Number.isFinite(rain) || rain < 0) return null;
+    if (rain === 0) return "None";
+    const type = c < 0 ? "Snow" : rain < .25 ? "Drizzle" : "Rain";
+    const intensity = rain < .2 ? "Light" : rain > .5 ? "Heavy" : "Moderate";
+    return intensity + " " + type.toLowerCase();
+  }
+
+  static thunderstorms(cloud) {
+    // The briefing reports thunder with precipitation even when the effect
+    // frequency is zero. Some dry presets also enable lightning.
+    if (typeof cloud?.LightningEnabled !== "boolean") return null;
+    if (!cloud.LightningEnabled) return "No";
+    return Number.isFinite(cloud.RainIntensity) && cloud.RainIntensity > 0 ? "Yes" : "Possible";
+  }
+
+  static conditions(data, cloud, day, baseC) {
+    // Older/partial saves may still support flight planning without every
+    // station field. Keep missing optional measurements distinct from zero.
+    let dewC = null;
+    try {
+      const value = SavedWeather.temperature(data.currentDayDewPoint?.keys, day);
+      if (value >= -120 && value <= 65) dewC = value;
+    } catch { /* No usable dew point curve. */ }
+    return {
+      baseC, dewC, visibility: SavedWeather.visibility(cloud?.AerosolDensity),
+      precipitation: SavedWeather.precipitation(cloud?.RainIntensity, baseC),
+      thunderstorms: SavedWeather.thunderstorms(cloud)
+    };
   }
 
   constructor(save) {
@@ -57,10 +141,17 @@ class SavedWeather {
     const {x, z} = profile.PlayerPosition || {};
     if (![x, z].every(Number.isFinite)) throw new Error("Missing position");
     this.position = {x, z};
-    const day = elapsed % 1, mins = Math.floor(day * 1440);
-    const pad = v => String(v).padStart(2, "0");
-    this.time = pad(Math.floor(mins / 60)) + ":" + pad(mins % 60);
-    if (scripted) this.scripted = SavedWeather.introWind(record("IntroStep7:Step7")?.introMissionTracker);
+    const day = elapsed % 1, mins = Math.floor(elapsed * 1440);
+    this.time = SavedWeather.clock(mins);
+    this.briefings = new Map();
+    const prefix = "WeatherStation:";
+    for (const key of Object.keys(save)) {
+      if (key.startsWith(prefix)) this.briefings.set(key.slice(prefix.length), SavedWeather.briefing(record(key), mins));
+    }
+    const intro = scripted && SavedWeather.introWeather(record("IntroStep7:Step7")?.introMissionTracker,
+      record("MissionController:Player(Clone)")?.CurrentMissions, elapsed);
+    this.scripted = intro?.wind;
+    this.local = new Map();
     this.regions = SavedWeather.centers.map(([name, x, z]) => {
       const data = record("MapRegion:" + name)?.regionalTemperatureData;
       const baseC = SavedWeather.temperature(data?.currentDayTimeTemperature?.keys, day);
@@ -68,8 +159,31 @@ class SavedWeather {
       if (!(baseC >= -80 && baseC <= 65) || !Number.isFinite(speed) || speed < 0 || speed > 50) {
         throw new Error("Invalid regional weather");
       }
+      const cloud = intro?.cloud ?? record("RegionCloudDatas:" + name)?.generatedCloudData;
+      this.local.set(name, SavedWeather.conditions(data, cloud, day, baseC));
       return {x, z, baseC, kt: speed * 1.94384};
     });
+  }
+
+  airport(point) {
+    const {x, z, facility} = point;
+    const area = SavedWeather.areas.find(([, w, e, s, n]) => w < x && x < e && s < z && z < n);
+    const {east, north} = this.at(point, facility.elevation_ft);
+    const speed = Math.hypot(east, north);
+    const from = (Math.atan2(-east, -north) * 180 / Math.PI + 360) % 360;
+    // Project the unrounded vector onto the surveyed runway axes. Positive
+    // values mean a headwind and a crosswind from the right, respectively.
+    const runways = facility.runways.flatMap(({ends, course_deg}) => {
+      if (!Number.isFinite(course_deg)) return [];
+      const angle = course_deg * Math.PI / 180;
+      const head = -east * Math.sin(angle) - north * Math.cos(angle);
+      const cross = -east * Math.cos(angle) + north * Math.sin(angle);
+      return ends.split("/").map((end, i) => ({end, head: i ? -head : head, cross: i ? -cross : cross}));
+    });
+    return {
+      ...this.local.get(area?.[0]), briefing: this.briefings.get(facility.name),
+      speed, from, calm: speed < .5, runways, qnh: 1013 // Game station uses standard pressure at sea level.
+    };
   }
 
   blend(x, y, z) {

@@ -2,7 +2,7 @@
 
 // Flight inputs live in browser history. Only explicit edits change the device defaults.
 class FlightPanel {
-  constructor(catalog, build, onUpdate, onEdit) {
+  constructor(catalog, build, onUpdate, onEdit, onWeatherChange) {
     this.catalog = catalog?.v === 1 && catalog.aircraft?.some(a => a.build === String(build)) ?
       {...catalog, aircraft: catalog.aircraft.filter(a => a.build === String(build))} : null;
     this.onUpdate = onUpdate;
@@ -16,15 +16,16 @@ class FlightPanel {
         this.refresh();
       }
     };
-    if (!this.catalog) return;
-    $("flight-controls").hidden = false;
+    // Airport cards share this session's import, even if aircraft tables fail.
+    this.onWeatherChange = onWeatherChange;
     this.defaultWeatherText = $("weather-status").textContent;
     this.enableWeatherImport();
     $("weather-remove").onclick = () => {
-      this.weather = null;
-      this.refresh();
+      this.setWeather(null);
       $("weather-upload").focus();
     };
+    if (!this.catalog) return;
+    $("flight-controls").hidden = false;
     for (const ac of this.catalog.aircraft) $("flight-aircraft").add(new Option(ac.name, ac.id));
     $("flight-aircraft").onchange = event => {
       const ac = this.catalog.aircraft.find(a => a.id === event.target.value);
@@ -104,6 +105,12 @@ class FlightPanel {
     $("flight-weight").value = this.shownWeight;
   }
 
+  setWeather(weather) {
+    this.weather = weather;
+    this.refresh();
+    this.onWeatherChange();
+  }
+
   enableWeatherImport() {
     const dialog = $("weather-dialog"), picker = $("weather-file"), choose = $("weather-choose");
     const apply = $("weather-apply"), copy = $("weather-copy"), error = $("weather-error");
@@ -120,18 +127,18 @@ class FlightPanel {
       apply.disabled = true;
       choose.classList.remove("dragging");
     };
-    $("weather-upload").onclick = () => {
+    this.openWeather = () => {
       reset();
       dialog.showModal();
     };
+    $("weather-upload").onclick = this.openWeather;
     dialog.onclose = reset;
     $("weather-cancel").onclick = () => dialog.close();
     $("weather-form").onsubmit = event => {
       event.preventDefault();
       if (!pending) return;
-      this.weather = pending;
       dialog.close();
-      this.refresh();
+      this.setWeather(pending);
     };
     copy.onclick = async () => {
       const path = $("weather-path");

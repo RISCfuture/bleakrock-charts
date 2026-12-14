@@ -160,6 +160,138 @@ test("regional gradient and scripted controller targets produce wind vectors tow
   near(new SavedWeather(data).at(point, 5000).east, 7 * 1.94384);
 });
 
+test("airport weather uses the station region and the saved clock, independently of blended flight temperatures", () => {
+  const data = save();
+  const sample = {name: "Jones", elevation_ft: 1840, runways: [{ends: "05/23", course_deg: 56.969}]};
+  const point = {x: -50689, z: -57363, facility: sample};
+  const raw = data["MapRegion:Autumn"].value.regionalTemperatureData;
+  raw.currentDayDewPoint = {keys: raw.currentDayTimeTemperature.keys.map(k => ({...k, value: -15}))};
+  data["WeatherStation:Jones"] = {value: {MetarIssuedTime: 3.291667, LastValidTime: 3.791667, METAR: {}}};
+  data["RegionCloudDatas:Autumn"] = {value: {generatedCloudData: {
+    AerosolDensity: .05, RainIntensity: .6, LightningEnabled: true
+  }}};
+  const wx = new SavedWeather(data);
+  const local = wx.airport(point);
+  near(local.baseC, 5.5);
+  near(local.dewC, -14.5);
+  assert.equal(local.visibility, 10000);
+  assert.equal(local.precipitation, "Heavy rain");
+  assert.equal(local.thunderstorms, "Yes");
+  assert.equal(local.qnh, 1013);
+  assert.equal(local.briefing.age, 300);
+  assert.equal(local.briefing.until, "19:00");
+  const elsewhere = wx.airport({...point, z: 15000, facility: {...sample, name: "Oakden"}});
+  assert.equal(elsewhere.dewC, null);
+  assert.equal(elsewhere.precipitation, null);
+  assert.equal(elsewhere.thunderstorms, null);
+  assert.equal(elsewhere.visibility, null);
+  assert.equal(elsewhere.briefing, undefined);
+});
+
+test("briefing expiry is relative to the save, including late issues and midnight", () => {
+  const station = {MetarIssuedTime: 1.875, LastValidTime: 2.375};
+  assert.equal(SavedWeather.briefing(station, 46 * 60).tomorrow, true);
+  const after = SavedWeather.briefing(station, 49 * 60 + 5);
+  assert.equal(after.age, 245);
+  assert.equal(after.tomorrow, false);
+  assert.equal(after.until, "09:00");
+  assert.equal(after.expired, false);
+  assert.equal(SavedWeather.briefing(station, 57 * 60).expired, true);
+  assert.equal(SavedWeather.briefing({MetarIssuedTime: 0, LastValidTime: 0}, 100), null);
+});
+
+test("all 33 airports have one game weather region and 74 opposing surveyed runway courses", () => {
+  const NavData = vm.runInNewContext(read("navdata.js") + "\nNavData;");
+  const nav = new NavData(JSON.parse(read("features.json")));
+  const wx = new SavedWeather(save());
+  const airports = [...nav.byIdent.values()].flat().filter(p => p.kind === "APT");
+  assert.equal(airports.length, 33);
+  let ends = 0;
+  for (const apt of airports) {
+    assert.equal(SavedWeather.areas.filter(([,w,e,s,n]) => w < apt.x && apt.x < e && s < apt.z && apt.z < n).length, 1);
+    const local = wx.airport(apt);
+    assert.equal(local.runways.length, apt.facility.runways.length * 2);
+    ends += local.runways.length;
+    for (let i = 0; i < local.runways.length; i += 2) {
+      const [a, b] = local.runways.slice(i, i + 2);
+      near(a.head, -b.head);
+      near(a.cross, -b.cross);
+      near(Math.hypot(a.head, a.cross), local.speed);
+    }
+  }
+  assert.equal(ends, 74);
+  const js = wx.airport(nav.resolve("APT:JS"));
+  near(js.from, 180);
+  near(js.runways[0].head, -js.speed * Math.cos(56.969 * Math.PI / 180));
+  assert.ok(js.runways[0].cross > 0);
+});
+
+test("visibility intervals, precipitation and scripted target overrides", () => {
+  for (const [metres, expected] of [[220, 200], [623, 600], [5700, 6000], [9600, 9999], [12000, 10000]]) {
+    assert.equal(SavedWeather.visibility((100 / metres) ** (1 / 3.912)), expected);
+  }
+  assert.equal(SavedWeather.precipitation(.15, 4), "Light drizzle");
+  assert.equal(SavedWeather.precipitation(.35, -2), "Moderate snow");
+  const data = save();
+  data["WeatherRailRoad:WeatherController"].value.weatherRailRoadActive = true;
+  data["IntroStep7:Step7"] = {value: {introMissionTracker: [{isMissionActive: true, introWeatherIndexStart: 3}]}};
+  const wx = new SavedWeather(data).airport({x: -50689, z: -57363, facility: {
+    name: "Jones", elevation_ft: 1840, runways: [{ends: "09/27", course_deg: 90}]
+  }});
+  near(wx.from, 270);
+  near(wx.runways[0].head, -7 * 1.94384);
+  near(wx.runways[0].cross, 0);
+  assert.equal(wx.precipitation, "Heavy rain");
+  assert.equal(wx.thunderstorms, "Yes");
+  assert.equal(wx.visibility, 400);
+});
+
+test("Patel's heavy snow and Eastell's moderate snow are available without a briefing", () => {
+  const data = save();
+  const NavData = vm.runInNewContext(read("navdata.js") + "\nNavData;");
+  const nav = new NavData(JSON.parse(read("features.json")));
+  for (const area of ["Bleak", "Snowy Dense"]) {
+    const keys = data["MapRegion:" + area].value.regionalTemperatureData.currentDayTimeTemperature.keys;
+    for (const key of keys) key.value = -4;
+  }
+  // Day 53 at Patel had a thunderstorm code even with no visible flashes.
+  data["RegionCloudDatas:Bleak"] = {value: {generatedCloudData: {
+    RainIntensity: 1, LightningEnabled: true, LightingFrequency: 0, AerosolDensity: .65
+  }}};
+  data["RegionCloudDatas:Snowy Dense"] = {value: {generatedCloudData: {
+    RainIntensity: .5, LightningEnabled: false, AerosolDensity: .15
+  }}};
+  const saved = new SavedWeather(data);
+  const pt = saved.airport(nav.resolve("APT:PT"));
+  assert.equal(pt.briefing, undefined);
+  assert.equal(pt.precipitation, "Heavy snow");
+  assert.equal(pt.thunderstorms, "Yes");
+  assert.equal(pt.visibility, 500);
+  const esl = saved.airport(nav.resolve("APT:ESL"));
+  assert.equal(esl.precipitation, "Moderate snow");
+  assert.equal(esl.thunderstorms, "No");
+  assert.equal(esl.visibility, 10000);
+  assert.equal(SavedWeather.thunderstorms({LightningEnabled: true, RainIntensity: 0}), "Possible");
+});
+
+test("scripted weather holds between jobs and blends during the first ten game minutes", () => {
+  const previous = {storyID: "first", isMissionCompleted: true, introWeatherIndexStart: 0, introWeatherIndexEnd: 1};
+  const next = {storyID: "second", introWeatherIndexStart: 1, isMissionActive: false};
+  const job = {State: 1, MissionDetails: {StoryID: "second"}, Result: {StartTime: 3}};
+  const sample = minutes => SavedWeather.introWeather([previous, next], [job], 3 + minutes / 1440);
+  near(sample(0).wind.north, 1.94384);
+  next.isMissionActive = true;
+  job.State = 3;
+  near(sample(5).wind.east, 2 * 1.94384 * Math.sin(Math.PI / 8));
+  near(sample(5).wind.north, 2 * 1.94384 * Math.cos(Math.PI / 8));
+  near(sample(12).wind.east, 3 * 1.94384 * Math.SQRT1_2);
+  previous.introWeatherIndexStart = 2;
+  next.introWeatherIndexStart = 3;
+  near(sample(2.5).cloud.RainIntensity, .15625);
+  near(sample(5).cloud.AerosolDensity, .5);
+  near(sample(12).cloud.RainIntensity, 1);
+});
+
 test("tailwind, headwind and crosswind change ground time and fuel without changing TAS", () => {
   const wx = new SavedWeather(save());
   const south = {...fix, x: -44500, z: -44500}, north = {...south, z: -25980};

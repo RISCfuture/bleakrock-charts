@@ -87,21 +87,51 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .feature-head .icon-button { width: 30px; min-height: 30px; margin: -.25rem -.45rem -.25rem 0; }
 .feature-head .icon { width: 17px; height: 17px; }
 .feature-head .ident { margin-left: .42rem; color: var(--body); font: 600 .74rem/1 ui-monospace, monospace; vertical-align: middle; }
-.facility-options { display: flex; flex-wrap: wrap; gap: .25rem; margin: .7rem 0; }
-.facility-options button { padding: .32rem .56rem; border: 1px solid var(--faint); border-radius: 4px; font-size: .8rem; font-weight: 620; }
-.facility-options button[aria-pressed=true] { color: #135954; background: #e1efed; border-color: var(--teal); }
+.feature-head, .airport-tabs { flex: none; }
+.airport-card { display: contents; }
+.facility-picker { position: relative; min-width: 0; border-radius: 3px; }
+.facility-picker h2 { display: flex; align-items: baseline; gap: .42rem; padding-block: .18rem; }
+.facility-picker .ident { margin: 0; letter-spacing: 0; vertical-align: baseline; }
+.facility-picker h2::after { content: ""; align-self: center; border: .29rem solid transparent; border-top: .36rem solid currentColor; border-bottom: 0; }
+.facility-picker select { position: absolute; inset: -.28rem 0; width: 100%; height: calc(100% + .56rem); opacity: 0; }
+.facility-picker:hover { color: var(--teal); }
+.facility-picker h2:focus { outline: none; }
+.facility-picker:has(select:focus-visible) { outline: 3px solid #a25110; outline-offset: 2px; }
+.airport-tabs { display: flex; justify-content: space-between; gap: 2px; margin: .65rem 0; }
+.airport-tabs button { flex: auto; font-weight: 650; font-size: .85rem; padding: .42rem .28rem; border-radius: 4px; }
+.airport-tabs button[aria-selected=true] { background: var(--ink); color: white; }
+.airport-tabs button:hover:not([aria-selected=true]), .airport-plates button:hover { background: var(--pale); }
+#airport-panel:focus-visible, #airport-panel :focus-visible { outline-offset: -3px; }
+#airport-panel > :first-child { margin-top: 0; }
+#airport-panel > p:not([class]) { margin: 0; color: var(--body); }
+#airport-panel > .flight-warning { color: #5a3500; margin-bottom: .55rem; }
+.feature-body.radio-body { margin-top: .65rem; }
+.airport-plates { list-style: none; padding: 0; margin: 0; }
+.airport-plates li + li { border-top: 1px solid var(--faint); }
+.airport-plates button { display: grid; align-items: center; grid-template-columns: 3.3rem 1fr auto; gap: .4rem; width: 100%; text-align: left; color: var(--link); padding: .6rem .2rem; }
+.airport-plates strong { font-variant-numeric: tabular-nums; }
+.airport-plates button::after { content: ""; border: solid currentColor; border-width: 0 1.5px 1.5px 0; width: .36rem; height: .36rem; transform: rotate(-45deg); margin-right: .2rem; }
+.airport-snapshot { display: flex; align-items: center; justify-content: space-between; gap: .25rem; font-size: .84rem; border-bottom: 1px solid var(--faint); padding-bottom: .2rem; }
+.airport-snapshot .text-link { font-size: inherit; }
+#airport-panel .airport-snapshot ~ dl { font-variant-numeric: tabular-nums; margin-top: .48rem; row-gap: .17rem; }
+.airport-weather-note { display: block; color: var(--body); margin-top: .4rem; text-wrap: pretty; }
 .feature dl { display: grid; grid-template-columns: auto 1fr; gap: .28rem .8rem; align-items: baseline; margin: .7rem 0 .2rem; }
 .feature dt { color: var(--body); }
 .feature dd { text-align: right; font-weight: 610; overflow-wrap: anywhere; }
-.feature h3, .plate-picker label { display: block; font-size: .85rem; font-weight: 680; margin: .8rem 0 .3rem; }
+.feature h3 { display: block; font-size: .85rem; font-weight: 680; margin: .8rem 0 .3rem; }
 .feature .runway { padding-block: .32rem; margin: 0; border-top: 1px solid var(--faint); display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .5rem; }
 .runway span { color: var(--body); }
+.feature .runway-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.runway-heading small { color: var(--body); font-weight: 500; font-size: .76rem; }
+.runway.with-wind { display: grid; grid-template-columns: 2ch 4.05rem 4.05rem 1fr; align-items: center; gap: .08rem .44rem; font-variant-numeric: tabular-nums; }
+.runway-detail { text-align: right; font-size: .85rem; }
+.wind-component { display: flex; align-items: center; gap: .18rem; font-size: .81rem; font-weight: 620; }
+.wind-component .icon { width: .9rem; height: .9rem; color: var(--link); stroke-width: 2.3; }
+.wind-component small { font-size: .68rem; font-weight: 500; }
 .feature .airport-remarks { margin: .25rem 0 .6rem; padding-left: 1.05rem; list-style: square; }
 .airport-remarks li + li { margin-top: .2rem; }
 .airport-remarks li::marker { color: var(--teal); font-size: .82em; }
-.plate-picker { border-top: 1px solid var(--faint); margin-top: .4rem; }
 select, input { border: 1px solid var(--rule); border-radius: 4px; background: white; padding: .48rem .35rem; max-width: 100%; }
-.plate-picker select { width: 100%; }
 .msa-reference { border-top: 1px solid var(--faint); margin-top: .65rem; padding-top: .45rem; }
 .msa-reference summary { cursor: pointer; font-weight: 650; }
 .action { background: var(--ink); color: white; border-radius: 4px; padding: .48rem .8rem; font-weight: 650; margin-top: .45rem; }
@@ -232,13 +262,14 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .weather .flight-line { flex-wrap: wrap; gap: .1rem .5rem; }
 .weather-actions { display: flex; gap: .9rem; }
 .weather-actions button { font-size: .84rem; }
-#weather-upload { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .42rem .65rem; }
-#weather-upload .icon { width: 1.15em; height: 1.15em; }
+:is(#weather-upload, #airport-upload).action { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .42rem .65rem; font-size: .84rem; }
+:is(#weather-upload, #airport-upload) .icon { width: 1.15em; height: 1.15em; }
 #weather-status { margin: .25rem 0 0; text-wrap: balance; }
 #weather-status:not(.flight-warning) { color: var(--body); font-size: .84rem; font-variant-numeric: tabular-nums; }
 #weather-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); font-size: .91rem; }
 #weather-form { padding: .9rem 1rem 1rem; }
 #weather-form p { color: var(--body); }
+#weather-intro + p { margin-top: .45rem; }
 #weather-form h3 { font-size: .92rem; }
 #weather-form .flight-line { margin-top: .65rem; }
 #weather-path { display: block; padding: .55rem .65rem; margin: 0 0 .5rem; background: var(--pale); line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
@@ -349,6 +380,10 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .navlog-leg .leg-time, .navlog-leg .leg-fuel { font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 460px) {
+  main:has(.leaflet-popup .airport-card) .zoom-tools { grid-auto-flow: column; }
+  main:has(.leaflet-popup .airport-card) .zoom-tools button + button { border-top: 0; border-left: 1px solid var(--faint); }
+  main:has(.leaflet-popup .airport-card) .zoom-tools button:first-child { border-radius: 6px 0 0 6px; }
+  main:has(.leaflet-popup .airport-card) .zoom-tools button:last-child { border-radius: 0 6px 6px 0; }
   .fpl-head .copy-link span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .fpl-head .copy-link { min-width: 28px; height: 32px; justify-content: center; }
   .fpl-head .copy-link .icon { width: 17px; height: 17px; }
@@ -381,7 +416,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
   .zoom-tools { grid-auto-flow: column; }
   .zoom-tools button + button { border-top: 0; border-left: 1px solid var(--faint); }
   .feature { min-height: 56px; --limit: max(118px, calc(100dvh - 150px)); padding-block: .55rem; }
-  .facility-options { margin: .4rem 0; }
+  .airport-tabs { margin: .3rem 0; }
   .masthead { min-height: 45px; }
   .chart-tools { top: 6px; left: 6px; }
   .fpl-tools { top: 6px; right: 6px; }

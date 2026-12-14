@@ -13,6 +13,7 @@ let fixEntries = [];
 // The current flight plan: normalized text, its parse and the FPL tab shown.
 const plan = {text: "", result: null, tab: null, layer: null};
 const planTabs = ["route", "navlog", "flight", "profile"];
+const cardSpace = 340; // 310 px card with space for the map and planner margins.
 
 // VHF frequencies as printed on the charts: 122.8, 114.5, 109.55.
 function mhz(value) {
@@ -201,13 +202,21 @@ function panelShell(title, ident) {
   return panel;
 }
 
-function showPopup(panel, at) {
-  // A new location gets Leaflet's normal placement and initial auto-pan.
+function preparePopup() {
+  // A new location or viewport gets Leaflet's normal placement and auto-pan.
   const previous = popup.getElement();
   if (previous) {
     previous.classList.remove("pinned");
     previous.style.removeProperty("height");
   }
+  // Leave space for the open flight planner when both cards fit side by side.
+  const planner = $("fpl-panel").getBoundingClientRect();
+  const reserve = planner.width && planner.left >= cardSpace ? map.getSize().x - planner.left + 12 : 10;
+  popup.options.autoPanPaddingBottomRight = [reserve, 8];
+}
+
+function showPopup(panel, at) {
+  preparePopup();
   popup.setLatLng(at).setContent(panel).openOn(map);
   const focus = panel.querySelector("h2");
   focus.tabIndex = -1;
@@ -224,7 +233,8 @@ function pinPopup() {
     host.classList.add("pinned");
   }
   const space = $("map").getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
-  panel.style.setProperty("--available", Math.max(96, space - 12) + "px");
+  const bottom = map.getSize().x <= 460 && panel.querySelector(".airport-card") ? 54 : 12;
+  panel.style.setProperty("--available", Math.max(96, space - bottom) + "px");
 }
 
 function facts(rows) {
@@ -243,8 +253,6 @@ function showPlate(index) {
   const dialog = $("plate-dialog");
   $("plate-heading").textContent = plateAirport.name + " terminal plates";
   $("viewer-select").value = plate.index;
-  const popupSelect = $("airport-plate");
-  if (popupSelect) popupSelect.value = plate.index;
   const image = $("plate-image");
   image.hidden = true;
   $("plate-status").textContent = "Loading plate…";
@@ -266,6 +274,8 @@ function showPlate(index) {
 }
 
 function openPlate(airport, index) {
+  const plates = $("airport-tab-plates");
+  if (plates && plates.getAttribute("aria-selected") !== "true") plates.click();
   plateAirport = airport;
   plateOptions($("viewer-select"), airport.plates);
   showPlate(index);
@@ -294,54 +304,40 @@ function serves(panel, point) {
   panel.append(element("small", "Grid bearings from each airport."));
 }
 
-function renderAirport(panel, airport) {
+function renderAirportInfo(panel, airport) {
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
     ["UNICOM", mhz(airport.unicom) + " MHz"],
     ["Fuel", airport.fuel ? "Available" : "None"],
     ["Runway lighting", airport.lighting ? "Yes" : "No"]
-  ]), element("h3", airport.runways.length === 1 ? "Runway" : "Runways"));
-  for (const rwy of airport.runways) {
-    const row = element("p", undefined, "runway");
-    row.append(element("strong", rwy.ends), element("span",
-      intFormat.format(rwy.length_ft) + " × " + intFormat.format(rwy.width_ft) + " ft · " + rwy.surface));
-    panel.append(row);
-  }
+  ]));
+  renderRunways(panel, airport);
   if (airport.remarks?.length) {
     const remarks = element("ul", undefined, "airport-remarks");
     for (const remark of airport.remarks) remarks.append(element("li", remark));
     panel.append(element("h3", "Airport remarks"), remarks);
   }
+}
+
+function renderNearby(panel, airport) {
   const nearby = nav.checkpoints.map(point => ({
     point, link: point.checkpoint.airports.find(link => link.ident === airport.ident)
   })).filter(row => row.link).sort((a,b) => a.link.bearing - b.link.bearing);
   checkpointList(panel, "VFR reporting points · from field", nearby);
   serves(panel, navPoint(airport));
-  if (airport.plates.length) {
-    const picker = element("div", undefined, "plate-picker");
-    const select = element("select");
-    select.id = "airport-plate";
-    const label = element("label", "Terminal plates");
-    label.htmlFor = select.id;
-    plateOptions(select, airport.plates);
-    picker.append(label, select, button("View plate", () => openPlate(airport, select.value), "action"));
-    panel.append(picker);
-    for (const msa of airport.reference_msas || []) {
-      const details = element("details");
-      details.className = "msa-reference";
-      details.append(element("summary", msa.radius_nm + " NM MSA · " + msa.facility));
-      const bearing = (deg) => String(deg).padStart(3, "0") + "°";
-      details.append(element("small", "Clockwise grid bearings from " + msa.facility + " · ft MSL"));
-      details.append(facts(msa.sectors.map((s) => [
-        s.end_deg - s.start_deg === 360 ? "All bearings" : bearing(s.start_deg) + "–" + bearing(s.end_deg),
-        intFormat.format(s.altitude_ft)
-      ])));
-      panel.append(details);
-    }
-  } else {
-    const note = element("small", "No published terminal plates.");
-    panel.append(note);
+  for (const msa of airport.reference_msas || []) {
+    const details = element("details");
+    details.className = "msa-reference";
+    details.append(element("summary", msa.radius_nm + " NM MSA · " + msa.facility));
+    const bearing = (deg) => String(deg).padStart(3, "0") + "°";
+    details.append(element("small", "Clockwise grid bearings from " + msa.facility + " · ft MSL"));
+    details.append(facts(msa.sectors.map((s) => [
+      s.end_deg - s.start_deg === 360 ? "All bearings" : bearing(s.start_deg) + "–" + bearing(s.end_deg),
+      intFormat.format(s.altitude_ft)
+    ])));
+    panel.append(details);
   }
+  if (!panel.childElementCount) panel.append(element("p", "No reporting points or published MSA for this airport."));
 }
 
 function navPoint(facility) {
@@ -430,39 +426,33 @@ function navigatePoint(point) {
 }
 
 function openFacility(entry, facility, at = entry.position) {
+  // Respect explicit shared FPL links. On a new selection, give the card
+  // priority if the open planner would cover it on a narrow map.
+  if (!restoring && plan.tab && $("fpl-panel").getBoundingClientRect().left < cardSpace) showPlan(null);
   if (active) active.marker.getElement().classList.remove("active");
   active = entry;
   entry.marker.getElement().classList.add("active");
   const {group} = entry;
   const panel = panelShell(facility.name, facility.ident);
-  const choices = element("div", undefined, "facility-options");
-  choices.setAttribute("role", "group");
-  choices.setAttribute("aria-label", "Facilities at this location");
-  const body = element("div", undefined, "feature-body");
   const facilities = [group.airport, ...group.navaids].filter(Boolean);
+  const card = group.airport && airportCard(group.airport);
+  const radio = element("div", undefined, "feature-body radio-body");
   function selectFacility(choice) {
     selected = choice;
     recordRoute();
-    for (const [i, control] of Array.from(choices.children).entries()) {
-      control.setAttribute("aria-pressed", String(facilities[i] === choice));
+    panel.setAttribute("aria-label", choice.name + " " + (choice.type || "Airport"));
+    radio.hidden = choice === group.airport;
+    if (card) card.hidden = !radio.hidden;
+    if (!radio.hidden) {
+      radio.replaceChildren(facts([
+        ["Station type", choice.type], ["Identifier", choice.ident],
+        ["Frequency", choice.type === "NDB" ? choice.frequency + " kHz" : mhz(choice.frequency) + " MHz"]
+      ]));
     }
-    body.replaceChildren();
-    body.scrollTop = 0;
-    if (choice === group.airport) renderAirport(body, choice);
-    else body.append(facts([
-      ["Station type", choice.type], ["Identifier", choice.ident],
-      ["Frequency", choice.type === "NDB" ? choice.frequency + " kHz" : mhz(choice.frequency) + " MHz"]
-    ]));
   }
-  for (const choice of facilities) {
-    choices.append(button(choice.type || "Airport", () => {
-      if (choice !== selected) {
-        pinPopup();
-        selectFacility(choice);
-      }
-    }));
-  }
-  panel.append(choices, body, routeAction(() => navPoint(selected)));
+  if (facilities.length > 1) facilityPicker(panel, facilities, facility, selectFacility);
+  if (card) panel.append(card);
+  panel.append(radio, routeAction(() => navPoint(selected)));
   headCopy(panel);
   selectFacility(facility);
   showPopup(panel, at);
@@ -975,6 +965,11 @@ function showPlan(tab) {
     $("tab-" + name).tabIndex = on ? 0 : -1;
     $("fpl-" + name).hidden = !on;
   }
+  if (active && popup.isOpen()) {
+    const planner = $("fpl-panel").getBoundingClientRect();
+    const dx = popup.getElement().getBoundingClientRect().right - planner.left + 12;
+    if (planner.left >= cardSpace && dx > 0) map.panBy([dx, 0], {animate: false});
+  }
   flightPanel.refresh();
 }
 
@@ -1082,12 +1077,19 @@ async function start() {
     routes = new AtlasRoutes(entries, features.world_bounds_m, assets, nav);
     plan.layer = L.layerGroup().addTo(map);
     profilePanel = new ProfilePanel(features.game_build);
-    flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true));
+    flightPanel = new FlightPanel(catalog, features.game_build, renderPerformance, () => recordRoute(true), refreshAirportWeather);
     enablePlanner();
     enableRouteDrag();
     restoreRoute(history.state);
     enableControls();
     window.addEventListener("popstate", event => restoreRoute(event.state));
+    map.on("resize", () => {
+      if (!popup.isOpen() || !active?.group) return;
+      preparePopup();
+      popup.getElement().querySelector(".feature").style.removeProperty("--available");
+      popup.update();
+      pinPopup();
+    });
     map.on("moveend", () => {
       if (active && popup.isOpen()) pinPopup();
       if (!restoring && !selected) recordRoute(true);

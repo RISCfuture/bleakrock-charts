@@ -96,9 +96,12 @@ def runways(site, registered_ends):
         # The Unity object's name can be unrelated to its displayed runway numbers.
         heading = (round(r["heading"]) // 10) % 36
         ends = sorted((heading or 36, (heading + 18) % 36 or 36))
+        # Use the surveyed course in the direction of the first displayed end.
+        offset = 0 if ends[0] == (heading or 36) else 180
         result.append(
             {
                 "ends": "/".join(f"{n:02}" for n in ends),
+                "course_deg": round((r["heading"] + offset) % 360, 3),
                 "length_ft": round(r["length_m"] * FT_PER_M),
                 "width_ft": round(r["width_m"] * FT_PER_M),
                 "surface": r["surface"],

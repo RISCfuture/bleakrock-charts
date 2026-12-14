@@ -105,6 +105,7 @@ def write_frontend(output, repository, index):
         "profile.js",
         "profile_view.js",
         "flight.js",
+        "airport.js",
         "app.js",
     ):
         digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:12]
