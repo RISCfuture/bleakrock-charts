@@ -26,6 +26,7 @@ function profileInterval(target) {
 class ProfilePanel {
   constructor(build) {
     this.build = build;
+    strikeSymbol($("profile-strike-key"), 0, 0);
     this.layer = L.layerGroup();
     this.chart = $("profile-chart");
     this.readout = $("profile-readout");

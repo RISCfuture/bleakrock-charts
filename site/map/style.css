@@ -259,7 +259,6 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .profile-path-key::before, .profile-terrain-key::before { content: ""; width: 1.3rem; }
 .profile-path-key::before { border-top: 3px solid #c4128c; }
 .profile-terrain-key::before { height: .75rem; background: linear-gradient(to top,#cfdfb0 40%,#f3d58c 40% 65%,#b68f40 65%); clip-path: polygon(0 100%,29% 27%,45% 60%,70% 0,100% 100%); }
-.profile-strike-key::before { content: "×"; color: #dc101e; font-size: 1.24rem; font-weight: 750; line-height: 1; }
 #profile-chart svg { display: block; width: 100%; font-size: .72rem; fill: var(--body); font-variant-numeric: tabular-nums; cursor: crosshair; touch-action: pan-y; }
 #profile-chart .station { fill: var(--ink); font-weight: 700; }
 #profile-chart .profile-flight { stroke: #c4128c; stroke-width: 3; }
