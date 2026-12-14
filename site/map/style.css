@@ -227,8 +227,23 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .weather .flight-line { flex-wrap: wrap; gap: .1rem .5rem; }
 .weather-actions { display: flex; gap: .9rem; }
 .weather-actions button { font-size: .84rem; }
+#weather-upload { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .42rem .65rem; }
+#weather-upload .icon { width: 1.15em; height: 1.15em; }
 #weather-status { margin: .25rem 0 0; text-wrap: balance; }
 #weather-status:not(.flight-warning) { color: var(--body); font-size: .84rem; font-variant-numeric: tabular-nums; }
+#weather-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); font-size: .91rem; }
+#weather-form { padding: .9rem 1rem 1rem; }
+#weather-form p { color: var(--body); }
+#weather-form h3 { font-size: .92rem; }
+#weather-form .flight-line { margin-top: .65rem; }
+#weather-path { display: block; padding: .55rem .65rem; margin: 0 0 .5rem; background: var(--pale); line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
+#weather-choose { display: flex; flex-direction: column; align-items: center; gap: .15rem; width: 100%; margin-top: .9rem; padding: .85rem; border: 1px dashed var(--link); border-radius: 5px; color: var(--link); }
+#weather-choose:hover, #weather-choose.dragging { background: var(--pale); border-color: var(--teal); }
+#weather-choose > * { pointer-events: none; }
+#weather-filename { font-weight: 650; overflow-wrap: anywhere; max-width: 100%; }
+#weather-hint { font-size: .82rem; color: var(--body); }
+.weather-footer { padding-top: .85rem; border-top: 1px solid var(--faint); }
+.weather-footer .action { margin: 0; }
 .cruise-card h3 { font-size: .93rem; margin-bottom: .55rem; }
 .cruise-card dl { background: var(--pale); border-radius: 4px; padding: .6rem .8rem; column-gap: 1.7rem; }
 .cruise-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }

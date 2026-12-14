@@ -180,6 +180,8 @@ def test_saved_weather_import(fixture_site):
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch(channel=CHANNEL)
         page = browser.new_page()
+        # Exercise the standard input used on browsers without a picker ID.
+        page.add_init_script("window.showOpenFilePicker = undefined")
         page.add_init_script(
             "Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s}}})"
         )
@@ -190,6 +192,9 @@ def test_saved_weather_import(fixture_site):
         error = page.locator("#weather-error")
         fuel = page.locator("[data-total=fuel]")
         picker = page.locator("#weather-file")
+        upload = page.locator("#weather-upload")
+        modal = page.locator("#weather-dialog")
+        apply = page.locator("#weather-apply")
         expect(status).to_contain_text("Using ISA")
         expect(fuel).to_have_text("60.3 L")
         page.locator("#copy-plan").click()
@@ -197,9 +202,19 @@ def test_saved_weather_import(fixture_site):
         page.wait_for_load_state("networkidle")
         requests = []
         page.on("request", lambda req: requests.append(req.url))
+        page.get_by_role("button", name="Upload .dsg").press("Enter")
+        expect(modal).to_be_visible()
+        expect(apply).to_be_disabled()
+        expect(page.locator("#weather-choose")).to_be_focused()
         with page.expect_file_chooser() as dialog:
-            page.get_by_role("button", name="Upload .dsg").press("Enter")
+            page.locator("#weather-choose").press("Enter")
         dialog.value.set_files(weather_file())
+        expect(page.locator("#weather-filename")).to_have_text("private-weather.DSG")
+        expect(page.locator("#weather-hint")).to_contain_text("12:00")
+        expect(status).to_contain_text("Using ISA")
+        apply.click()
+        expect(modal).to_be_hidden()
+        expect(upload).to_be_focused()
         expect(status).to_contain_text("12:00")
         expect(status).to_contain_text("Calm")
         expect(status).not_to_contain_text("ISA")
@@ -215,12 +230,25 @@ def test_saved_weather_import(fixture_site):
         assert page.evaluate("window.copied") == original
         assert not requests
         assert page.url == link
+        upload.click()
         picker.set_input_files(weather_file(5))
+        expect(apply).to_be_enabled()
+        expect(fuel).to_have_text(calm)
+        page.locator("#weather-cancel").click()
+        expect(fuel).to_have_text(calm)
+        upload.click()
+        expect(apply).to_be_disabled()
+        picker.set_input_files(weather_file(5))
+        apply.click()
         expect(status).to_contain_text("180° at 10 kt")
         tailwind = fuel.text_content()
         assert float(tailwind.split()[0]) < float(calm.split()[0])
+        upload.click()
         picker.set_input_files(dict(weather_file(), buffer=b"{}"))
         expect(error).to_contain_text("Previous weather retained")
+        expect(apply).to_be_disabled()
+        page.keyboard.press("Escape")
+        expect(modal).to_be_hidden()
         expect(fuel).to_have_text(tailwind)
         page.locator("#tab-route").click()
         page.locator("#route-reverse").click()
@@ -228,7 +256,18 @@ def test_saved_weather_import(fixture_site):
         assert float(fuel.text_content().split()[0]) > float(tailwind.split()[0])
         page.locator("#tab-flight").click()
         page.set_viewport_size({"width": 320, "height": 680})
-        picker.set_input_files(weather_file(scripted=True))
+        upload.click()
+        page.locator("#weather-choose").evaluate(
+            """(el, contents) => {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(new File([contents], "example.dsg"));
+            el.dispatchEvent(new DragEvent("drop", {dataTransfer}));
+        }""",
+            weather_file(scripted=True)["buffer"].decode(),
+        )
+        expect(apply).to_be_enabled()
+        assert modal.evaluate("el=>el.scrollWidth<=el.clientWidth")
+        apply.click()
         expect(status).to_contain_text("270° at 10 kt")
         expect(error).to_be_empty()
         assert page.locator("#fpl-flight").evaluate(
@@ -237,10 +276,72 @@ def test_saved_weather_import(fixture_site):
         page.locator("#weather-remove").click()
         expect(status).to_contain_text("Using ISA")
         expect(page.locator("#weather-upload")).to_be_focused()
+        upload.click()
         picker.set_input_files(weather_file())
+        apply.click()
         expect(status).to_contain_text("Calm")
         page.reload()
         expect(status).to_contain_text("Using ISA")
+        browser.close()
+
+
+def test_weather_picker_location(fixture_site):
+    """Both actions use the same browser-managed location across page loads."""
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page(viewport={"width": 320, "height": 680})
+        page.add_init_script("""
+            Object.defineProperty(navigator, 'clipboard', {value:{
+                writeText: async s => { window.copied = s; }
+            }});
+            window.showOpenFilePicker = async options => {
+                window.picked = options;
+                if (window.failure) throw new DOMException('Picker unavailable', window.failure);
+                return [{getFile: async () => new File([window.saveText], 'test.dsg')}];
+            };
+        """)
+        page.goto(url + "vfr/?fpl=flight")
+        expect = playwright.expect
+        copy_path = page.get_by_role("button", name="Copy path")
+        upload = page.locator("#weather-upload")
+        choose = page.locator("#weather-choose")
+        apply = page.locator("#weather-apply")
+        status = page.locator("#weather-status")
+        upload.click()
+        copy_path.click()
+        path = r"%USERPROFILE%\AppData\LocalLow\Mythwright\Deadstick - Bush Pilot Simulator\Saves"
+        assert page.evaluate("window.copied") == path
+        assert page.locator("#fpl-flight").evaluate(
+            "el=>el.scrollWidth<=el.clientWidth"
+        )
+        page.evaluate("s => window.saveText = s", weather_file()["buffer"].decode())
+        fallback_dialogs = []
+        page.on("filechooser", lambda _: fallback_dialogs.append(True))
+        choose.click()
+        apply.click()
+        expect(status).to_contain_text("Saved 12:00")
+        expect(copy_path).to_be_hidden()
+        options = page.evaluate("window.picked")
+        assert options["id"] == "deadstick-saves"
+        assert options["types"][0]["accept"]["application/octet-stream"] == [".dsg"]
+        page.evaluate("window.picked = null; window.failure = 'AbortError'")
+        upload.click()
+        choose.click()
+        assert page.evaluate("window.picked") == options
+        expect(apply).to_be_disabled()
+        expect(status).to_contain_text("Saved 12:00")
+        assert not fallback_dialogs
+        page.reload()
+        expect(status).to_contain_text("Using ISA")
+        page.evaluate("window.failure = 'SecurityError'")
+        upload.click()
+        with page.expect_file_chooser() as dialog:
+            choose.click()
+        assert page.evaluate("window.picked") == options
+        dialog.value.set_files(weather_file())
+        apply.click()
+        expect(status).to_contain_text("Saved 12:00")
         browser.close()
 
 

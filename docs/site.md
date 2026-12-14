@@ -76,7 +76,9 @@ These are modeled simulator estimates pending flight-test calibration. They excl
 
 ### Import weather from a Deadstick save
 
-**Flight** shows an amber warning while the planner uses ISA and calm winds. Choose **Upload .dsg** and select a full career save made after entering the world. On Windows, paste this folder into the file picker and open your Steam account subfolder.
+**Flight** shows an amber warning while the planner uses ISA and calm winds. Select **Upload .dsg** to open the weather import dialog. Choose or drop a full Deadstick career save made after entering the world. Check the filename and game time, then select **Apply weather**. Canceling leaves the current weather unchanged.
+
+On Windows, use **Copy path** in the dialog, then **Choose a .dsg file**. Paste the path into the file picker's address bar, press Enter and open your Steam account subfolder. Supported browsers remember this folder for later imports.
 
 ```text
 %USERPROFILE%\AppData\LocalLow\Mythwright\Deadstick - Bush Pilot Simulator\Saves

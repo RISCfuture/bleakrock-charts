@@ -19,16 +19,9 @@ class FlightPanel {
     if (!this.catalog) return;
     $("flight-controls").hidden = false;
     this.defaultWeatherText = $("weather-status").textContent;
-    const picker = $("weather-file");
-    $("weather-upload").onclick = () => picker.click();
-    picker.onchange = () => {
-      const file = picker.files[0];
-      picker.value = ""; // Allow importing the same slot after saving again.
-      if (file) this.importWeather(file);
-    };
+    this.enableWeatherImport();
     $("weather-remove").onclick = () => {
       this.weather = null;
-      $("weather-error").textContent = "";
       this.refresh();
       $("weather-upload").focus();
     };
@@ -111,30 +104,116 @@ class FlightPanel {
     $("flight-weight").value = this.shownWeight;
   }
 
-  async importWeather(file) {
-    const upload = $("weather-upload"), remove = $("weather-remove");
-    upload.disabled = remove.disabled = true;
-    $("weather-error").textContent = "";
-    try {
-      if (!/\.dsg$/i.test(file.name)) throw new Error();
-      if (file.size > 64 * 1024 * 1024) {
-        $("weather-error").textContent = "This file exceeds the 64 MB limit. Choose a smaller .dsg save.";
+  enableWeatherImport() {
+    const dialog = $("weather-dialog"), picker = $("weather-file"), choose = $("weather-choose");
+    const apply = $("weather-apply"), copy = $("weather-copy"), error = $("weather-error");
+    const filename = $("weather-filename"), hint = $("weather-hint");
+    let pending = null, revision = 0;
+    const reset = () => {
+      revision++;
+      pending = null;
+      picker.value = "";
+      filename.textContent = "Choose a .dsg file";
+      hint.textContent = "or drop it here";
+      copy.textContent = "Copy path";
+      error.textContent = "";
+      apply.disabled = true;
+      choose.classList.remove("dragging");
+    };
+    $("weather-upload").onclick = () => {
+      reset();
+      dialog.showModal();
+    };
+    dialog.onclose = reset;
+    $("weather-cancel").onclick = () => dialog.close();
+    $("weather-form").onsubmit = event => {
+      event.preventDefault();
+      if (!pending) return;
+      this.weather = pending;
+      dialog.close();
+      this.refresh();
+    };
+    copy.onclick = async () => {
+      const path = $("weather-path");
+      try {
+        await navigator.clipboard.writeText(path.textContent);
+        copy.textContent = "Copied";
+      } catch {
+        window.getSelection().selectAllChildren(path);
+        copy.textContent = "Path selected";
+      }
+    };
+
+    // Parse locally, but don't replace the active weather until Apply. Ignore
+    // late reads after another selection or the dialog being dismissed.
+    const preview = async file => {
+      if (!file || !dialog.open) return;
+      reset();
+      const selection = revision;
+      if (!/\.dsg$/i.test(file.name) || file.size > 64 * 1024 * 1024) {
+        error.textContent = "Choose one .dsg career save up to 64 MB.";
         return;
       }
-      this.weather = SavedWeather.parse(await file.text());
-    } catch {
-      $("weather-error").textContent = "Couldn’t read weather. Choose a full Deadstick career save (.dsg) made after starting play." +
-        (this.weather ? " Previous weather retained." : "");
-    } finally {
-      upload.disabled = remove.disabled = false;
-    }
-    this.refresh();
+      filename.textContent = file.name;
+      hint.textContent = "Reading weather…";
+      try {
+        const data = await file.text();
+        if (revision !== selection || !dialog.open) return;
+        pending = SavedWeather.parse(data);
+        hint.textContent = "Saved at " + pending.time + " game time · Choose another";
+        apply.disabled = false;
+      } catch {
+        if (revision !== selection || !dialog.open) return;
+        hint.textContent = "Choose another file";
+        error.textContent = "Couldn’t read weather. Choose a full Deadstick career save." +
+          (this.weather ? " Previous weather retained." : "");
+      }
+    };
+    picker.onchange = () => preview(picker.files[0]);
+    choose.ondragover = event => {
+      event.preventDefault();
+      choose.classList.add("dragging");
+    };
+    choose.ondragleave = () => choose.classList.remove("dragging");
+    choose.ondrop = event => {
+      event.preventDefault();
+      const files = event.dataTransfer.files;
+      if (files.length === 1) preview(files[0]);
+      else {
+        reset();
+        error.textContent = "Drop one .dsg file at a time.";
+      }
+    };
+    choose.onclick = async () => {
+      if (typeof window.showOpenFilePicker !== "function") return picker.click();
+      // A shared picker ID lets supporting browsers remember the saves folder.
+      const selection = revision;
+      let handle;
+      try {
+        [handle] = await window.showOpenFilePicker({
+          id: "deadstick-saves",
+          types: [{description: "Deadstick career saves", accept: {"application/octet-stream": [".dsg"]}}]
+        });
+      } catch (e) {
+        if (e.name !== "AbortError" && dialog.open && selection === revision) picker.click();
+        return;
+      }
+      try {
+        const file = await handle.getFile();
+        if (selection === revision) preview(file);
+      } catch {
+        if (selection === revision) {
+          reset();
+          error.textContent = "Couldn’t open that save. Choose the file again.";
+        }
+      }
+    };
   }
 
   renderWeather(legs) {
     const status = $("weather-status");
     $("weather-remove").hidden = !this.weather;
-    $("weather-upload").textContent = this.weather ? "Replace .dsg" : "Upload .dsg";
+    $("weather-upload").querySelector("span").textContent = this.weather ? "Replace .dsg" : "Upload .dsg";
     status.classList.toggle("flight-warning", !this.weather);
     if (!this.weather) {
       status.textContent = this.defaultWeatherText;

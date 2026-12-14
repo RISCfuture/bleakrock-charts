@@ -20,6 +20,7 @@
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-target" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5"/><path d="M16 1v10m0 10v10M1 16h10m10 0h10"/><circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 16v4h16v-4"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -137,13 +138,13 @@
               <div class="flight-line">
                 <h3 id="weather-label">Weather</h3>
                 <div class="weather-actions">
-                  <input type="file" id="weather-file" accept=".dsg" hidden aria-label="Deadstick career save">
-                  <button type="button" id="weather-upload" class="text-link" title="Choose a Deadstick career save. The file stays on this device.">Upload .dsg</button>
                   <button type="button" id="weather-remove" class="text-link" aria-label="Remove saved weather" hidden>Remove</button>
+                  <button type="button" id="weather-upload" class="action" aria-haspopup="dialog" aria-controls="weather-dialog">
+                    <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>Upload .dsg</span>
+                  </button>
                 </div>
               </div>
               <p class="flight-warning" id="weather-status" role="status">Using ISA and calm winds until you upload a Deadstick save.</p>
-              <p class="flight-warning" id="weather-error" role="alert"></p>
             </section>
           </div>
           <p class="flight-warning" id="flight-message" role="status"></p>
@@ -202,6 +203,33 @@
       <div id="equipment-options"></div>
       <p class="flight-note">Include installed equipment in the takeoff weight.</p>
       <div class="flight-line"><button class="text-link" type="button" id="stock-equipment">Reset to stock</button><button class="action" type="submit">Apply</button></div>
+    </form>
+  </dialog>
+  <dialog id="weather-dialog" aria-labelledby="weather-title" aria-describedby="weather-intro">
+    <div class="dialog-head">
+      <h2 id="weather-title">Import weather</h2>
+      <button class="icon-button" type="button" aria-label="Close weather import" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <form id="weather-form">
+      <p id="weather-intro">Choose a Deadstick career save. The initial autosave may lack weather data.</p>
+      <div class="flight-line">
+        <h3>Windows saves folder</h3>
+        <button type="button" id="weather-copy" class="text-link" aria-live="polite">Copy path</button>
+      </div>
+      <code id="weather-path">%USERPROFILE%\AppData\LocalLow\Mythwright\Deadstick - Bush Pilot Simulator\Saves</code>
+      <p>Paste the path into the file picker’s address bar, press Enter, then open your Steam account folder.</p>
+      <input type="file" id="weather-file" accept=".dsg" hidden aria-label="Deadstick career save">
+      <button type="button" id="weather-choose" autofocus>
+        <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>
+        <span id="weather-filename">Choose a .dsg file</span>
+        <span id="weather-hint" role="status">or drop it here</span>
+      </button>
+      <p class="flight-warning" id="weather-error" role="alert"></p>
+      <p class="flight-note">Your save stays on this device. Reloading the page clears the weather.</p>
+      <div class="flight-line weather-footer">
+        <button type="button" id="weather-cancel" class="text-link">Cancel</button>
+        <button type="submit" id="weather-apply" class="action" disabled>Apply weather</button>
+      </div>
     </form>
   </dialog>
   <dialog id="copy-dialog" aria-labelledby="copy-title">
