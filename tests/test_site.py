@@ -5,9 +5,11 @@ import re
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 import pytest
+from PIL import Image
 
 from tools import atlas_routes, build_site
 
@@ -21,7 +23,11 @@ class AssetLinks(HTMLParser):
         attrs = dict(attributes)
         if tag == "script" and "src" in attrs:
             self.paths.append(attrs["src"])
-        if tag == "link" and attrs.get("rel") == "stylesheet":
+        if tag == "link" and attrs.get("rel") in {
+            "stylesheet",
+            "manifest",
+            "apple-touch-icon",
+        }:
             self.paths.append(attrs["href"])
 
 
@@ -31,6 +37,23 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
     build_site.write_frontend(out, "example/forked-charts", index)
     markup = (out / "index.html").read_text(encoding="utf-8")
     assert "https://github.com/example/forked-charts" in markup
+    icon = re.search(r'<link rel="icon" href="([^"]+)"', markup)[1]
+    mark = re.search(r'class="brand-mark" src="([^"]+)"', markup)[1]
+    missing = (out / "404.html").read_text(encoding="utf-8")
+    for uri, name in ((icon, "icon.svg"), (mark, "mark.svg")):
+        assert uri in missing
+        assert uri.startswith("data:image/svg+xml,")
+        assert unquote(uri.split(",", 1)[1]) == " ".join(
+            (out / name).read_text().split()
+        )
+    plain, tile = (
+        ElementTree.parse(out / name).getroot() for name in ("mark.svg", "icon.svg")
+    )
+    assert tile[0].tag.endswith("rect") and float(tile[0].get("rx")) > 0
+    assert [p.attrib for p in plain] == [p.attrib for p in tile[1:]]
+    assert all(p.tag.endswith("path") for p in plain)
+    assert f'© {index["effective"][:4]} <a href="https://tim.codes/"' in markup
+    assert ">Tim Morgan</a>" in markup
     assert "__EDITION__" not in markup and "__GAME_BUILD__" not in markup
     symbols = set(re.findall(r'<symbol id="i-([a-z-]+)"', markup))
     assert "circle-question-mark" in symbols and "Lucide Icons" in markup
@@ -59,6 +82,64 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
     for name, query in build_site.OLD_LINKS.items():
         redirect = (out / name).read_text(encoding="utf-8")
         assert f"index.html{query}" in html.unescape(redirect)
+
+
+@pytest.mark.parametrize(
+    "repo,app_id", [("forked-charts", "/forked-charts/"), ("example.github.io", "/")]
+)
+def test_install_assets_and_widget(tmp_path, repo, app_id):
+    index = build_site.read_index()
+    build_site.write_frontend(tmp_path, f"Example/{repo}", index)
+    app = json.loads((tmp_path / "manifest.json").read_text())
+    assert app["id"] == app_id and app["display"] == "standalone"
+    assert app["scope"] == app["start_url"] == "./"
+    assert {i["sizes"] for i in app["icons"]} >= {"192x192", "512x512"}
+    (widget,) = app["widgets"]
+    card = json.loads((tmp_path / widget["ms_ac_template"]).read_text())
+    data = json.loads((tmp_path / widget["data"]).read_text())
+    assert data["edition"] == index["edition"]
+    assert data["links"] == {
+        "VFR": "./vfr/",
+        "IFR": "./ifr/",
+        "FPL": "./vfr/?fpl=route",
+    }
+    assert {a["url"] for row in card["body"] for a in row.get("actions", [])} == {
+        "${" + name + "}" for name in data["links"]
+    }
+    assert (tmp_path / "widget.js").is_file()
+    for i in app["icons"] + widget["screenshots"]:
+        with Image.open(tmp_path / i["src"]) as img:
+            assert i["sizes"] == f"{img.width}x{img.height}"
+            assert img.format == "PNG"
+    for name in ("apple-touch-icon", "icon-192", "icon-512", "icon-maskable"):
+        with (
+            Image.open(tmp_path / f"{name}.png") as png,
+            Image.open(tmp_path / f"{name}.webp") as webp,
+        ):
+            assert png.mode == webp.mode and png.size == webp.size
+            assert png.tobytes() == webp.tobytes()
+            if name in {"apple-touch-icon", "icon-maskable"}:
+                assert png.mode == "RGB" and png.getpixel((0, 0)) == (16, 39, 71)
+            else:
+                assert png.mode == "RGBA" and png.getpixel((0, 0))[-1] == 0
+            if name == "apple-touch-icon":
+                assert png.size == (180, 180)
+
+
+def test_maskable_icon_keeps_folded_corners_inside_safe_circle(tmp_path):
+    build_site.write_frontend(tmp_path, "example/atlas", build_site.read_index())
+    app = json.loads((tmp_path / "manifest.json").read_text())
+    (icon,) = [i for i in app["icons"] if i.get("purpose") == "maskable"]
+    with Image.open(tmp_path / icon["src"]) as tile:
+        center = tile.width / 2
+        navy = tile.getpixel((0, 0))
+        assert tile.getpixel((center, center)) != navy
+        for y in range(tile.height):
+            for x in range(tile.width):
+                if (x + 0.5 - center) ** 2 + (y + 0.5 - center) ** 2 > (
+                    0.4 * tile.width
+                ) ** 2:
+                    assert tile.getpixel((x, y)) == navy
 
 
 def test_connect_package_has_only_the_mod_and_current_instructions():
@@ -109,6 +190,10 @@ def test_every_destination_and_alias_has_share_metadata(tmp_path):
             assert "__" not in html_page
             assert f'https://example.github.io/my-charts/{route.path}/"' in html_page
             assert 'property="og:title"' in html_page
+            assert (
+                'rel="apple-touch-icon"' in html_page and 'rel="manifest"' in html_page
+            )
+            assert 'name="apple-mobile-web-app-title" content="Bleakrock"' in html_page
             assert 'name="twitter:card" content="summary_large_image"' in html_page
             assert (
                 html_page.count("https://example.github.io/my-charts/" + route.image)

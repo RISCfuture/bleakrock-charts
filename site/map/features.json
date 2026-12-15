@@ -1,11 +1,11 @@
 {
-  "edition": "v1.6.0",
-  "effective": "2026-12-12",
+  "edition": "v1.6.1",
+  "effective": "2026-12-15",
   "game_build": "27120041",
   "pdfs": {
-    "Bleakrock-VFR-Sectional.pdf": "ee7091d3d83491aeb54238f1a62607d786da86bb7a12adafb0342b4f2849bcb3",
-    "Bleakrock-IFR-Enroute.pdf": "ae44fb1e927af6a1599f04f76f212f42db81ad6d08c7f21701c25f9b3c75f67c",
-    "Bleakrock-Terminal-Charts.pdf": "72fcbdc6c95a36562c87bd59cd55ff451fe7e57ce9343ca2cca188be5c322711"
+    "Bleakrock-VFR-Sectional.pdf": "789872fee24b015181adea99e8c7ea14e9a5693d4f1cd25a18c500889b4d2dca",
+    "Bleakrock-IFR-Enroute.pdf": "3f8c78f10a7772c83dd9406d8644d60c6f4e362d8b9ae85e453f55e0aefda78d",
+    "Bleakrock-Terminal-Charts.pdf": "bd315a6b696a38ebe741aa851909981f351336d78be5339016d76cdd0a3ec63d"
   },
   "frame": [
     286.0,

@@ -67,7 +67,6 @@ function drawPlateAircraft(sample = diagramAircraft) {
     return;
   }
   if (!diagramLayer) {
-    image.parentElement.style.position = "relative";
     diagramLayer = document.createElement("div");
     diagramLayer.id = "plate-aircraft";
     diagramLayer.setAttribute("aria-hidden", "true");

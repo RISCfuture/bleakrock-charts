@@ -17,6 +17,7 @@ from fractions import Fraction
 from reportlab.lib.colors import HexColor
 from reportlab.pdfbase import pdfmetrics
 
+from bleakrock_charts.branding import copyright_link, draw_mark, update_link
 from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.fonts import register_faces
 from bleakrock_charts.frequencies import mhz  # noqa: F401  (re-exported for plates)
@@ -25,7 +26,7 @@ W, H = 396, 612
 MARGIN = 18  # 0.25 in from the trim to any lettering or linework
 L, R = MARGIN, W - MARGIN
 TOP = 568.5  # heading rule; plate bodies start below it
-BOTTOM = 25.5  # footer rule; plate bodies end above it
+BOTTOM = 33  # two rows of marginal information above the quarter-inch trim
 REGULAR, BOLD, ITALIC, BOLD_ITALIC = (
     "BleakrockTerminal-" + face for face in ("Regular", "Bold", "Italic", "BoldItalic")
 )
@@ -182,10 +183,15 @@ def footer(c, page, edition=None):
     c.setStrokeGray(0.12)
     c.setLineWidth(0.45)
     c.line(L, BOTTOM, R, BOTTOM)
-    y = 19.5
-    ink(c, L, y, "DEADSTICK  •  SIMULATION ONLY", 5.6, BOLD)
-    ink(c, W / 2 - 4, y, edition.line(), 5.2, REGULAR, "center")
-    right = "COURSES °GRID  •  ALT FT MSL"
-    ink(c, R - 14, y, right, 5.2, REGULAR, "right")
-    ink(c, R, y, page, 6.2, REGULAR, "right")
+    upper, lower = 27.5, 19.5
+    draw_mark(c, L, MARGIN, 13)
+    ink(c, L + 18, upper, "DEADSTICK  •  SIMULATION ONLY", 5.6, BOLD)
+    copyright_link(c, L + 18, lower, REGULAR, 6, edition)
+    middle = L + 128
+    ink(c, middle, upper, edition.line(), 5.8)
+    ink(c, middle, lower, "Updates", 5.8, BOLD)
+    update_link(c, middle + 26, lower, REGULAR, 6)
+    ink(c, R - 18, upper, "COURSES °GRID", 5.6, REGULAR, "right")
+    ink(c, R - 18, lower, "ALT FT MSL", 5.6, REGULAR, "right")
+    ink(c, R, 22.5, page, 8, BOLD, "right")
     c.restoreState()

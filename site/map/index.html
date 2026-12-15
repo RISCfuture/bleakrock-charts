@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <meta name="application-name" content="Bleakrock Chart Atlas">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Bleakrock">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="__BASE__manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="__BASE__apple-touch-icon.png">
   __METADATA__
   __LUCIDE_LICENSE__
   <link rel="icon" href="__FAVICON__">
@@ -46,7 +53,7 @@
     __LUCIDE_SYMBOLS__
   </svg>
   <header class="masthead">
-    <h1><svg class="brand-mark" aria-hidden="true"><use href="#i-crosshair"/></svg><strong>Bleakrock</strong><span>Chart atlas</span></h1>
+    <h1><img class="brand-mark" src="__MARK__" width="36" height="36" alt=""><strong>Bleakrock</strong><span>Chart atlas</span></h1>
     <a class="download" href="__REPOSITORY_URL__/releases/download/__EDITION__/Bleakrock-Pilot-Chart-Pack.zip" aria-label="Download chart pack" title="Download chart pack">
       <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download chart pack</span>
     </a>
@@ -330,7 +337,10 @@
       <button class="icon-button" id="sim-stop" title="Disconnect" aria-label="Disconnect" hidden><svg class="icon" aria-hidden="true"><use href="#i-unplug"/></svg></button>
     </div>
   </section>
-  <footer><span>For simulation only</span><div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div></footer>
+  <footer>
+    <div><span>For simulation only</span><span>© __COPYRIGHT_YEAR__ <a href="https://tim.codes/" target="_blank" rel="noopener">Tim Morgan</a></span></div>
+    <div><a href="__REPOSITORY_URL__/releases/tag/__EDITION__">Edition __EDITION__</a><span class="game-build">Game build __GAME_BUILD__</span></div>
+  </footer>
   <dialog id="sim-install-dialog" aria-labelledby="sim-install-title">
     <div class="dialog-head">
       <h2 id="sim-install-title">Install Bleakrock Connect</h2>
@@ -366,7 +376,10 @@
       <a class="text-link" id="plate-pdf" target="_blank" rel="noopener">Open PDF<span class="sr-only"> in a new tab</span></a>
     </div>
     <div class="copy-status" role="status"></div>
-    <div class="plate-paper" tabindex="0" aria-label="Plate preview"><p id="plate-status" role="status"></p><img id="plate-image" alt=""></div>
+    <div class="plate-paper" tabindex="0" aria-label="Plate preview">
+      <p id="plate-status" role="status"></p>
+      <div class="plate-sheet"><img id="plate-image" alt=""><div id="plate-links"></div></div>
+    </div>
   </dialog>
   <dialog id="power-dialog" aria-labelledby="power-title">
     <div class="dialog-head"><h2 id="power-title">Cruise power</h2>

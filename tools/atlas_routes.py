@@ -175,11 +175,14 @@ def destinations(index):
     return routes
 
 
-def write_routes(output, repository, index, template, missing):
+def site_url(repository):
     owner, repo = repository.split("/")
     base = f"https://{owner.lower()}.github.io/"
-    if repo.lower() != f"{owner.lower()}.github.io":
-        base += repo + "/"
+    return base if repo.lower() == f"{owner.lower()}.github.io" else base + repo + "/"
+
+
+def write_routes(output, repository, index, template, missing):
+    base = site_url(repository)
     routes = destinations(index)
     for route in routes:
         html = template.replace("__METADATA__", route.metadata(base))
@@ -202,11 +205,11 @@ def write_routes(output, repository, index, template, missing):
     return routes
 
 
-def make_card(route, picture, target):
+def make_card(route, picture, target, mark):
     """Render lettering separately from the existing PDF artwork."""
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-    card = Image.new("RGB", (1200, 630), "#102546")
+    card = Image.new("RGB", (1200, 630), "#102747")
     draw = ImageDraw.Draw(card)
 
     def line(x, y, value, size, color="#ffffff", max_width=480, bold=True):
@@ -221,10 +224,8 @@ def make_card(route, picture, target):
         draw.text((x, y), value, fill=color, font=font, anchor="lt")
 
     teal = "#82e2d0"
-    draw.ellipse((51, 51, 91, 91), outline=teal, width=4)
-    draw.line((71, 42, 71, 100), fill=teal, width=3)
-    draw.line((42, 71, 100, 71), fill=teal, width=3)
-    line(119, 55, "BLEAKROCK", 36)
+    card.paste(mark, (50, 34), mark)
+    line(131, 55, "BLEAKROCK", 36)
     line(52, 208, route.label.upper(), 32, teal)
     line(48, 271, route.title, 76)
     # Keep long procedure names and map descriptions legible.
@@ -271,6 +272,8 @@ def publish_media(charts, output, index, routes):
         ):
             raise ValueError("Plate links disagree with terminal book bookmarks")
     (output / "previews").mkdir(exist_ok=True)
+    with Image.open(output / "mark.png") as source:
+        mark = source.resize((68, 68), Image.Resampling.LANCZOS)
     for key, name in (
         ("vfr", "VFR-Sectional"),
         ("ifr", "IFR-Enroute"),
@@ -290,7 +293,7 @@ def publish_media(charts, output, index, routes):
                         output / f"plates/{route.page}.pdf", output / (path + ".pdf")
                     )
                 with Image.open(output / f"plates/{route.page}.webp") as image:
-                    make_card(route, image.convert("RGB"), output / route.image)
+                    make_card(route, image.convert("RGB"), output / route.image, mark)
                 continue
             # Intersections are charted only on the low enroute sheet.
             on_ifr = route.path == "ifr" or route.path.startswith("fix/")
@@ -309,4 +312,5 @@ def publish_media(charts, output, index, routes):
                 route,
                 Image.frombytes("RGB", (pix.width, pix.height), pix.samples),
                 output / route.image,
+                mark,
             )

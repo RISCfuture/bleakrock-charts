@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="8 12 84 84">
+  <!-- Folded Range. The keyline frames the snow on paper and disappears on navy. -->
+  <path fill="#102747" stroke="#102747" stroke-width="4.5" stroke-linejoin="round"
+        d="M12 56 L30 35 L36 42 L48 23 L62 41 L72 26 L88 35 L88 72 L63 84 L37 73 L12 84 Z"/>
+  <path fill="#ffffff" d="M12 56 L30 35 L36 42 L48 23 L62 41 L72 26 L88 35 L88 60 L63 70 L37 62 L12 74 Z"/>
+  <path fill="#addef4" d="M37 40.417 L48 23 L62 41 L63 39.5 L63 62 L37 62 Z"/>
+  <path fill="#158779" d="M30 48 L37 56 L48 39 L62 56 L73 41 L73 78 L63 84 L37 73 L30 76 Z"/>
+  <path fill="#54e3bf" d="M12 68 L30 48 L37 56 L37 73 L12 84 Z"/>
+  <path fill="#48afdc" d="M63 54.636 L73 41 L88 51 L88 72 L63 84 Z"/>
+</svg>

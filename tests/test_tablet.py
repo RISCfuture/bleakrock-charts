@@ -1,6 +1,7 @@
 """Offline tablet packaging and connector checks with no game or LAN access."""
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -17,7 +18,15 @@ def make_bundle(tmp_path):
     site.mkdir()
     for name in atlas_bundle.ROOT_FILES:
         (site / name).write_bytes(b"test")
-    (site / "index.html").write_bytes(b'<html lang="en"></html>')
+    (site / "index.html").write_bytes(
+        b'<html lang="en"><link rel="manifest" href="./manifest.json?v=123">'
+        b'<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=abc"></html>'
+    )
+    (site / "manifest.json").write_text(
+        (Path(__file__).resolve().parents[1] / "site/map/manifest.json").read_text()
+    )
+    for asset in ("widget-data.json", "widget.js", "widget.json"):
+        (site / asset).write_bytes(b"public only")
     (site / "ifr").mkdir()
     (site / "ifr/index.html").write_bytes(
         b'<html lang="en"><a href="../Bleakrock-Connect.zip?v=abc" download="Bleakrock-Connect.zip">Download ZIP</a></html>'
@@ -37,6 +46,14 @@ def test_offline_bundle_is_repeatable_and_marks_only_tablet_html(tmp_path):
             "ifr/index.html",
             atlas_bundle.CONNECT_ASSET,
         }
+        manifest = json.loads(z.read("manifest.json"))
+        assert manifest["id"] == "/" and "widgets" not in manifest
+        for icon in manifest["icons"]:
+            assert icon["type"] == "image/webp"
+            assert icon["src"].endswith(".webp") and icon["src"] in z.namelist()
+        for asset in ("manifest.json", "apple-touch-icon.webp"):
+            version = hashlib.sha256(z.read(asset)).hexdigest()[:12]
+            assert f"./{asset}?v={version}".encode() in z.read("index.html")
         assert z.read(atlas_bundle.CONNECT_ASSET) == b"mod package"
         assert (
             b'href="../Bleakrock-Connect.bin?v=abc" download="Bleakrock-Connect.zip"'

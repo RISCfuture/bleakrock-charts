@@ -1,0 +1,24 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {"type": "TextBlock", "size": "Medium", "weight": "Bolder", "text": "Deadstick · ${edition}"},
+    {"type": "TextBlock", "spacing": "Small", "text": "${coverage}", "wrap": true},
+    {"type": "TextBlock", "spacing": "Small", "size": "Small", "isSubtle": true, "text": "For simulation only"},
+    {
+      "type": "ActionSet",
+      "spacing": "Medium",
+      "actions": [
+        {"type": "Action.OpenUrl", "title": "VFR sectional", "url": "${VFR}"},
+        {"type": "Action.OpenUrl", "title": "IFR enroute", "url": "${IFR}"}
+      ]
+    },
+    {
+      "type": "ActionSet",
+      "actions": [
+        {"type": "Action.OpenUrl", "title": "Flight planner", "url": "${FPL}"}
+      ]
+    }
+  ]
+}

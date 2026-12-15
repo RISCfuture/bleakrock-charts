@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
@@ -17,6 +18,11 @@ ROOT_FILES = {
     "connect.js",
     "features.json",
     "map-assets.json",
+    "manifest.json",
+    "apple-touch-icon.webp",
+    "icon-192.webp",
+    "icon-512.webp",
+    "icon-maskable.webp",
     "vfr.pdf",
     "ifr.pdf",
     "terminal.pdf",
@@ -25,16 +31,34 @@ ROOT_FILES = {
 TYPES = {".html", ".css", ".js", ".json", ".bin", ".webp", ".pdf"}
 
 
+def tablet_manifest(site: Path) -> bytes:
+    """The PC hosts the app at / over HTTP, without Windows widget services."""
+    manifest = json.loads((site / "manifest.json").read_text(encoding="utf-8"))
+    manifest["id"] = "/"
+    manifest.pop("widgets", None)
+    for icon in manifest["icons"]:
+        icon["src"] = icon["src"].removesuffix(".png") + ".webp"
+        icon["type"] = "image/webp"
+    return json.dumps(manifest, indent=2).encode("utf-8") + b"\n"
+
+
 def build(site: Path, output: Path) -> Path:
     if not all((site / name).is_file() for name in ROOT_FILES | {CONNECT_ZIP}):
         raise ValueError("Build the complete atlas first")
     output.mkdir(parents=True, exist_ok=True)
     archive = output / "atlas-v1.zip"
+    manifest = tablet_manifest(site)
+    app_assets = {
+        b"manifest.json": manifest,
+        b"apple-touch-icon.webp": (site / "apple-touch-icon.webp").read_bytes(),
+    }
     with ZipFile(archive, "w", allowZip64=False) as bundle:
         for path in sorted(site.rglob("*")):
             name = path.relative_to(site).as_posix()
             if path.is_symlink():
                 raise ValueError(f"Unexpected symlink {name}")
+            if name in {"widget.js", "widget.json", "widget-data.json"}:
+                continue
             if not path.is_file() or (
                 path.suffix not in TYPES and name not in {"vendor/LICENSE", CONNECT_ZIP}
             ):
@@ -44,7 +68,17 @@ def build(site: Path, output: Path) -> Path:
             data = path.read_bytes()
             if name == CONNECT_ZIP:
                 name = CONNECT_ASSET
+            elif name == "manifest.json":
+                data = manifest
             elif path.suffix == ".html":
+                data = data.replace(b"apple-touch-icon.png", b"apple-touch-icon.webp")
+                for asset, content in app_assets.items():
+                    digest = hashlib.sha256(content).hexdigest()[:12].encode()
+                    data = re.sub(
+                        re.escape(asset) + rb"\?v=[a-f0-9]+",
+                        asset + b"?v=" + digest,
+                        data,
+                    )
                 data = data.replace(
                     f"{CONNECT_ZIP}?v=".encode(), f"{CONNECT_ASSET}?v=".encode()
                 )

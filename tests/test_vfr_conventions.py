@@ -431,6 +431,14 @@ def test_margin_title_block_prints_the_edition_line(kind):
     text = page.get_text()
     assert "REV 1.4.0  EFF 15 DEC 26  BUILD 27120041" in text
     assert printed_editions(text) == [edition]
+    assert "© 2026 Tim Morgan" in text
+    updates = "https://riscfuture.github.io/bleakrock-charts/"
+    assert updates in text
+    links = {link["uri"]: link["from"] for link in page.get_links()}
+    assert set(links) == {"https://tim.codes/", updates}
+    (name,) = page.search_for("Tim Morgan")
+    assert links["https://tim.codes/"].x0 == pytest.approx(name.x0, abs=0.1)
+    assert links["https://tim.codes/"].x1 == pytest.approx(name.x1, abs=0.1)
 
 
 def test_margin_without_an_edition_prints_a_preview_of_the_build():

@@ -36,6 +36,15 @@ class AtlasAssetsTests(unittest.TestCase):
         with pymupdf.open() as book:
             for title in ("Airport index", "Airport diagram", "Departure"):
                 book.new_page(width=120, height=180).insert_text((5, 30), title)
+            book.set_metadata({"author": "Tim Morgan", "subject": "Chart updates"})
+            for page in book:
+                page.insert_link(
+                    {
+                        "kind": pymupdf.LINK_URI,
+                        "from": pymupdf.Rect(10, 150, 110, 160),
+                        "uri": "https://riscfuture.github.io/bleakrock-charts/",
+                    }
+                )
             book.set_toc(
                 [
                     [1, "Airport index", 1],
@@ -102,6 +111,12 @@ class AtlasAssetsTests(unittest.TestCase):
             with pymupdf.open(self.output / plate["pdf"]) as extracted:
                 self.assertEqual(len(extracted), 1)
                 self.assertEqual(extracted[0].get_text().strip(), title)
+                self.assertEqual(extracted.metadata["author"], "Tim Morgan")
+                self.assertEqual(extracted.metadata["subject"], "Chart updates")
+                self.assertEqual(
+                    extracted[0].get_links()[0]["uri"],
+                    "https://riscfuture.github.io/bleakrock-charts/",
+                )
             with Image.open(self.output / plate["image"]) as image:
                 self.assertEqual(image.size, (240, 360))
         self.assertFalse((self.output / "plates/1.pdf").exists())

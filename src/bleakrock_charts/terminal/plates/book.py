@@ -3,6 +3,7 @@
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 
+from bleakrock_charts.branding import credit_document
 from bleakrock_charts.edition import ChartEdition
 from bleakrock_charts.terminal.msa import (
     REFERENCE_BUFFER_NM,
@@ -182,7 +183,7 @@ def build_book(file, data, ground, terrain, apps, deps):
         None, None, str(data["build"])
     )
     c.setTitle("Bleakrock • Airport diagrams and terminal procedures")
-    c.setAuthor("Deadstick simulator chart project")
+    credit_document(c, edition)
     c.bookmarkPage("index")
     c.addOutlineEntry("Airport index", "index", 0)
     # Index lettering uses the plate faces and stays 0.25 in inside the trim.

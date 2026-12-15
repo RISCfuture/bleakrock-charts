@@ -4,6 +4,18 @@ The [Bleakrock map](https://riscfuture.github.io/bleakrock-charts/) displays the
 
 Airport cards have four tabs. **Info** lists field data, runways and remarks. **Weather** uses an imported save. **Nearby** lists reporting points and published minimum sector altitudes. Under **Plates**, select a chart number or title to open its viewer. Only airports with published procedures have plates.
 
+## Add the atlas as an app
+
+**iPhone and iPad.** Open the [public atlas](https://riscfuture.github.io/bleakrock-charts/) in Safari for ordinary planning. For live instruments on a second device, open the address from the gaming PC’s **F7** panel instead. In Safari, choose **Share → Add to Home Screen**, leave **Open as Web App** enabled if offered, and tap **Add**. [Apple’s iPad guide](https://support.apple.com/guide/ipad/open-as-web-app-ipad8f1f7a29/ipados) shows the steps.
+
+The Home Screen icon for live use depends on the PC keeping the same local address and serving the atlas. If the address changes, scan the new QR code and replace the icon. Pair from inside the Home Screen app if prompted. The public atlas and the PC address have separate settings and sessions.
+
+**Windows.** Open the public atlas in Microsoft Edge and use the [install icon in the address bar](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/ux). The installed app offers shortcuts to **VFR sectional**, **IFR enroute** and **Flight planner** from its taskbar menu.
+
+On Windows 11 systems that support [Edge web app widgets](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/widgets), open **Win + W → Add widgets** and look for **Bleakrock charts**. The widget shows the edition, airport and plate counts, and the same three shortcuts. Availability depends on the Windows widget host and Edge installation. The widget uses public chart information only.
+
+Installing the public atlas still requires an internet connection to load charts. For offline use, see [Connect’s tablet setup](../connect/README.md#connect-an-ipad-or-a-second-computer).
+
 ## Sharing links
 
 These paths follow [https://riscfuture.github.io/bleakrock-charts/](https://riscfuture.github.io/bleakrock-charts/). They always open the current atlas edition. Use a [tagged release](https://github.com/RISCfuture/bleakrock-charts/releases) to refer to a particular edition.
@@ -218,6 +230,21 @@ Open [the local map](http://127.0.0.1:8000/). The build verifies the three PDF h
 
 Pages tests the built site in Chrome before deployment. Pull requests run the same check against a fixture site built from synthetic PDFs and the committed feature index (`python -m pytest tests/test_tools_check_map_ui.py`). To run the browser checks locally, install the pinned driver with `python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-ui.txt` and run `python tools/check_map_ui.py --url http://127.0.0.1:8000/ --browser-channel chrome`. For Microsoft Edge, use `--browser-channel msedge`. The check clicks chart symbols and printed radio labels on both layers, switches plates and opens a single-page PDF.
 
+### App icons and Windows widget
+
+[Folded Range](../src/bleakrock_charts/data/app-icon.svg) is the source for the atlas, share cards and printed charts. Its navy outline keeps the snowy peaks visible on white. Keep the SVG as flat, solid-color paths with a square viewBox so the PDF renderer can reproduce the artwork at any size.
+
+| Artwork | Where it appears |
+| --- | --- |
+| Transparent mark (`mark.svg`, `mark.png`) | Masthead, missing-page screen, share cards and PDF margins |
+| Rounded navy tile (`icon.svg`, `icon-192.png`, `icon-512.png`) | Favicon, installed app and Windows widget preview |
+| Opaque 180 px tile (`apple-touch-icon.png`) | iPhone and iPad Home Screen, with corners applied by the OS |
+| Inset 512 px tile (`icon-maskable.png`) | Launchers that apply their own masks, with both lower folds inside the safe circle |
+
+The builder sets the [manifest](../site/map/manifest.json) identity to the GitHub Pages project path and builds the widget’s data from the current index and shortcut URLs. The PC bundle uses lossless WebP install icons and a root-scoped manifest for Connect 0.3.
+
+[The widget worker](../site/map/widget.js) renders an [Adaptive Card](../site/map/widget.json) on installation, resume and worker updates. It has no fetch handler and leaves tile caching to the atlas. If the card layout changes, refresh [the picker preview](../site/map/widget.png) with a 300 × 304 medium card on a transparent background.
+
 ## Update the facilities for a new chart edition
 
 The small file [features.json](../site/map/features.json) registers each facility against the chart frame and associates its plates with terminal-book page numbers. The release tag, effective date, Steam build and source PDF hashes travel with it. Regenerate it after changing the surveyed facilities, chart framing or terminal pagination.
@@ -231,7 +258,8 @@ The small file [features.json](../site/map/features.json) registers each facilit
    python tools/build_site.py --charts charts --output _site
    ```
 
-3. Inspect airport and radio hit targets on both layers and open the new or revised plates. Commit the feature index with the edition. Pages generates the tiles and individual plates during deployment.
+3. Run `python tools/export_overlay_data.py --ground path/to/ground.json --book charts/Bleakrock-Terminal-Charts.pdf` with the matching ground survey. This registers the moving aircraft against the actual diagram and procedure frames, including changes to the chart margins.
+4. Inspect airport and radio hit targets on both layers and open the new or revised plates. Commit the feature index with the edition. Pages generates the tiles and individual plates during deployment.
 
 For the browser interface, edit [the map frontend](../site/map/). For tile density, image encoding and plate export, edit [the asset builder](../tools/map_assets.py).
 

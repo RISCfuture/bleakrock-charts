@@ -397,6 +397,18 @@ def test_index_and_airport_sheets_keep_a_quarter_inch_margin(synthetic_book, tmp
             assert _ink_margin(page) >= MARGIN - 0.05
 
 
+def test_every_plate_credits_the_author_and_links_to_updates(synthetic_book):
+    url = "https://riscfuture.github.io/bleakrock-charts/"
+    assert synthetic_book.metadata["author"] == "Tim Morgan"
+    for page in synthetic_book:
+        assert "© 2026 Tim Morgan" in page.get_text()
+        for text, target in (("Tim Morgan", "https://tim.codes/"), (url, url)):
+            (label,) = page.search_for(text)
+            (link,) = [item for item in page.get_links() if item.get("uri") == target]
+            assert (link["from"] & label).width >= label.width - 0.1
+            assert abs(link["from"].width - label.width) < 0.1
+
+
 def test_every_page_heading_and_footer_keep_the_margin(synthetic_book):
     for page in synthetic_book:
         for block in page.get_text("dict")["blocks"]:

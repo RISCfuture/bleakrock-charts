@@ -9,7 +9,7 @@ import subprocess
 import sys
 from html import escape
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 if __package__:
     from . import atlas_routes
@@ -19,6 +19,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site" / "map"
 FEATURES = SITE / "features.json"
+MARK = ROOT / "src/bleakrock_charts/data/app-icon.svg"
 PDFS = {
     "Bleakrock-VFR-Sectional.pdf",
     "Bleakrock-IFR-Enroute.pdf",
@@ -66,6 +67,22 @@ def verify_edition(index, charts, edition=None, game_build=None):
             )
 
 
+def app_icon(*, rounded=True, maskable=False):
+    """Put Folded Range on navy, preserving its original 100-unit icon canvas."""
+    # Allow the OS to apply its own corners. The extra inset for maskable
+    # icons keeps both lower tips within the central 80%-diameter circle.
+    x, y, side = (-14, -10, 128) if maskable else (0, 0, 100)
+    radius = 22 if rounded else 0
+    paths = (
+        MARK.read_text(encoding="utf-8").split(">", 1)[1].strip().removesuffix("</svg>")
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="{x} {y} {side} {side}">\n'
+        f'  <rect x="{x}" y="{y}" width="{side}" height="{side}" rx="{radius}" fill="#102747"/>\n'
+        f"  {paths}</svg>\n"
+    )
+
+
 def atlas_template(filename):
     """Inline the selected Lucide icons so nested and offline pages need no icon requests."""
     page = (SITE / filename).read_text(encoding="utf-8")
@@ -76,8 +93,8 @@ def atlas_template(filename):
         svg = path.read_text(encoding="utf-8")
         icons[path.stem] = svg[svg.index("<svg") :].strip()
 
-    def image(name):
-        svg = icons[name].replace("currentColor", "#102546")
+    def image(svg):
+        svg = svg.replace("currentColor", "#102546")
         return "data:image/svg+xml," + quote(" ".join(svg.split()))
 
     symbols = []
@@ -87,8 +104,58 @@ def atlas_template(filename):
     return (
         page.replace("__LUCIDE_LICENSE__", f"<!-- {license_text.strip()} -->")
         .replace("__LUCIDE_SYMBOLS__", "\n".join(symbols))
-        .replace("__FAVICON__", image("crosshair"))
-        .replace("__SELECT_CHEVRON__", image("chevron-down"))
+        .replace("__MARK__", image(MARK.read_text(encoding="utf-8")))
+        .replace("__FAVICON__", image(app_icon()))
+        .replace("__SELECT_CHEVRON__", image(icons["chevron-down"]))
+    )
+
+
+def write_app_metadata(output, repository, index):
+    """One install identity per Pages project, even when added from a deep link."""
+    import pymupdf
+    from PIL import Image
+
+    shutil.copyfile(MARK, output / "mark.svg")
+    (output / "icon.svg").write_text(app_icon(), encoding="utf-8", newline="\n")
+    for name, size, svg, transparent in (
+        ("mark", 512, MARK.read_bytes(), True),
+        ("apple-touch-icon", 180, app_icon(rounded=False).encode(), False),
+        ("icon-192", 192, app_icon().encode(), True),
+        ("icon-512", 512, app_icon().encode(), True),
+        ("icon-maskable", 512, app_icon(rounded=False, maskable=True).encode(), False),
+    ):
+        with pymupdf.open(stream=svg, filetype="svg") as icon:
+            scale = size / icon[0].rect.width
+            pixels = icon[0].get_pixmap(
+                matrix=pymupdf.Matrix(scale, scale), alpha=transparent
+            )
+            # MuPDF returns premultiplied alpha. Convert before saving to avoid
+            # dark edges on the snow and on the rounded corners.
+            mode = "RGBa" if transparent else "RGB"
+            image = Image.frombytes(mode, (size, size), pixels.samples)
+            if transparent:
+                image = image.convert("RGBA")
+        image.save(output / f"{name}.png")
+        if name != "mark":
+            # Connect 0.3 serves WebP, its only supported image format.
+            image.save(output / f"{name}.webp", lossless=True)
+
+    path = output / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    # Unlike start_url and scope, id resolves against the origin.
+    manifest["id"] = urlsplit(atlas_routes.site_url(repository)).path
+    path.write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    airports = [g["airport"] for g in index["groups"] if g["airport"]]
+    plates = sum(len(a["plates"]) for a in airports)
+    data = {
+        "edition": index["edition"],
+        "coverage": f"{len(airports)} airports · {plates} terminal plates",
+        "links": {s["short_name"]: s["url"] for s in manifest["shortcuts"]},
+    }
+    (output / "widget-data.json").write_text(
+        json.dumps(data) + "\n", encoding="utf-8", newline="\n"
     )
 
 
@@ -104,6 +171,7 @@ def write_frontend(output, repository, index):
         (output / "features.json").write_text(
             json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n"
         )
+    write_app_metadata(output, repository, index)
     page = atlas_template("index.html")
     if index.get("preview"):
         page = page.replace(
@@ -123,6 +191,8 @@ def write_frontend(output, repository, index):
         "__AIRCRAFT_DIGEST__", hashlib.sha256(catalog.read_bytes()).hexdigest()[:12]
     )
     for name in (
+        "manifest.json",
+        "apple-touch-icon.png",
         "style.css",
         "navdata.js",
         "routes.js",
@@ -157,12 +227,13 @@ def write_frontend(output, repository, index):
         "airport.js",
         "app.js",
     ):
-        digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:12]
+        digest = hashlib.sha256((output / name).read_bytes()).hexdigest()[:12]
         page = page.replace(f"__BASE__{name}", f"__BASE__{name}?v={digest}")
     page = page.replace("__REPOSITORY_URL__", f"https://github.com/{repository}")
     page = page.replace("__EDITION__", index["edition"])
     page = page.replace("__GAME_BUILD__", str(index["game_build"]))
     page = page.replace("__EFFECTIVE__", index.get("effective", ""))
+    page = page.replace("__COPYRIGHT_YEAR__", index.get("effective", "")[:4])
     routes = atlas_routes.write_routes(
         output,
         repository,

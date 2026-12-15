@@ -2,8 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const layerButtons = [...document.querySelectorAll("[data-chart]")];
-// Resolve downloads before pushState changes the document's directory.
-for (const link of document.querySelectorAll('a[href$="vfr.pdf"], #sim-download')) {
+// Downloads and install metadata must survive pushState changing the document's directory.
+for (const link of document.querySelectorAll('a[href$="vfr.pdf"], #sim-download, link[rel="manifest"], link[rel="apple-touch-icon"]')) {
   link.href = new URL(link.getAttribute("href"), document.baseURI).href;
 }
 const intFormat = new Intl.NumberFormat("en-US");
@@ -252,6 +252,17 @@ function plateOptions(select, plates) {
   select.replaceChildren(...plates.map((p) => new Option(p.index + " · " + p.title, p.index)));
 }
 
+function plateLink({url, label, box}) {
+  const link = element("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.setAttribute("aria-label", label);
+  const [left, top, width, height] = box.map(value => value * 100 + "%");
+  Object.assign(link.style, {left, top, width, height});
+  return link;
+}
+
 function showPlate(index) {
   const plate = plateAirport.plates.find((item) => item.index === index);
   const files = assets.plates.find((item) => item.page === plate.page);
@@ -260,6 +271,7 @@ function showPlate(index) {
   $("viewer-select").value = plate.index;
   const image = $("plate-image");
   image.hidden = true;
+  $("plate-links").replaceChildren();
   drawPlateAircraft();
   $("plate-status").textContent = "Loading plate…";
   // Both actions refer to the displayed chart number, never its book page.
@@ -270,11 +282,12 @@ function showPlate(index) {
   image.onload = () => {
     $("plate-status").textContent = "";
     image.hidden = false;
+    $("plate-links").replaceChildren(...(files.links || []).map(plateLink));
     drawPlateAircraft();
   };
   image.onerror = () => { $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate."; };
-  image.src = atlasRoot + files.image;
-  image.parentElement.scrollTop = 0;
+  image.src = atlasRoot + files.image + "?v=" + encodeURIComponent(assets.edition);
+  image.closest(".plate-paper").scrollTop = 0;
   if (!dialog.open) dialog.showModal();
   shownPlate = plate;
   recordRoute();
@@ -1138,3 +1151,8 @@ async function start() {
 }
 
 start();
+
+if (document.documentElement.dataset.connect !== "lan" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register(atlasRoot + "widget.js", {scope: atlasRoot})
+    .catch(error => console.warn("Chart widget unavailable.", error));
+}

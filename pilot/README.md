@@ -1,6 +1,8 @@
 # Bleakrock pilot chart pack
 
-For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.6.0  EFF 12 DEC 26  BUILD 27120041`. The effective date is the UTC date of publication.
+For *Deadstick – Bush Pilot Simulator Demo*, Steam build **27120041**. Use the sectional to find a pass or recognize an airfield, the low enroute sheet to plan a radio route, and the terminal book to brief a departure or approach. These independent, simulation-only charts use FAA sectional and enroute conventions and Jeppesen-style terminal plates. Each sheet and plate prints its revision, effective date and game build, `REV 1.6.1  EFF 15 DEC 26  BUILD 27120041`. The effective date is the UTC date of publication.
+
+© 2026 [Tim Morgan](https://tim.codes/) · [Chart updates and interactive atlas](https://riscfuture.github.io/bleakrock-charts/)
 
 | Open | What to look for |
 |---|---|

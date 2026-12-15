@@ -9,6 +9,7 @@ from reportlab.pdfgen.canvas import Canvas
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from bleakrock_charts.branding import credit_document
 from bleakrock_charts.cartography.aviation_symbols import (
     FLOOR_700_TINT,
     FLOOR_1200_TINT,
@@ -1150,7 +1151,7 @@ def render_chart(
     """``maxima`` is terrain.npz ``max_elevation`` (closed-cell native maxima).
     When given, sectional spot heights and MEFs use native summit values.
     ``published`` (a dict) receives the IFR sheet's OROCA figures for the atlas."""
-    from bleakrock_charts.cartography.margins import margin
+    from bleakrock_charts.cartography.margins import chart_edition, margin
 
     bounds = chart_bounds(data, design)
     scale = 250000
@@ -1163,7 +1164,7 @@ def render_chart(
         else "Low Altitude Enroute Chart"
     )
     c.setTitle(title)
-    c.setAuthor("Deadstick community chart generator")
+    credit_document(c, chart_edition(data))
     px = (round(mp.width * dpi / 72), round(mp.height * dpi / 72))
     base = make_base(
         elev,

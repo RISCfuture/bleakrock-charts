@@ -1,4 +1,4 @@
-# Bleakrock charts for Deadstick
+# <img src="src/bleakrock_charts/data/app-icon.svg" width="42" height="42" align="absmiddle" alt=""> Bleakrock charts for Deadstick
 
 Plan a flight across Bleakrock with a VFR sectional, a low-altitude IFR enroute chart and a bookmarked terminal book. The charts use the terrain, runways and radio facilities in *Deadstick – Bush Pilot Simulator Demo*. The airways, Class E areas and instrument procedures were designed for the simulator.
 
@@ -28,8 +28,8 @@ Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/b
 
 ```sh
 python -m pip install -e .
-bleakrock-charts terminal --out charts --edition v1.6.0 --effective 2026-12-12
-bleakrock-charts enroute --out charts --dpi 200 --edition v1.6.0 --effective 2026-12-12
+bleakrock-charts terminal --out charts --edition v1.6.1 --effective 2026-12-15
+bleakrock-charts enroute --out charts --dpi 200 --edition v1.6.1 --effective 2026-12-15
 ```
 
 Windows Steam library discovery includes secondary drives. Supply `--game "path/to/Deadstick"` to either command for a custom location. The first run builds a local extraction cache and needs several GB of memory and temporary storage. Running terminal first lets the IFR sheet use the published approach list for its airport colors. Every sheet and plate prints its edition line (revision, effective date and game build). `--edition` takes the release tag and `--effective` the UTC date the release will be published. Omit both for a draft marked `PREVIEW  NOT FOR RELEASE`. Use `bleakrock-charts survey --help` to save a reusable ground survey and `--help` on either generator for cache and rendering options.

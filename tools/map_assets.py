@@ -100,6 +100,39 @@ def render_layer(page, frame, target):
     return width, height
 
 
+def plate_links(page):
+    """Keep printed links clickable when the viewer scales a plate image."""
+    links = []
+    words = page.get_text("words")
+    for link in page.get_links():
+        url = link.get("uri", "")
+        if not url.startswith("https://"):
+            continue
+        rect = link["from"] & page.rect
+        if rect.is_empty:
+            continue
+        # Adjacent footer rows can overlap at the font's ascenders and
+        # descenders. Test word centers to keep just the linked text.
+        label = " ".join(
+            word
+            for x0, y0, x1, y1, word, *_ in words
+            if pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2) in rect
+        )
+        links.append(
+            {
+                "url": url,
+                "label": label or url,
+                "box": [
+                    rect.x0 / page.rect.width,
+                    rect.y0 / page.rect.height,
+                    rect.width / page.rect.width,
+                    rect.height / page.rect.height,
+                ],
+            }
+        )
+    return links
+
+
 def render_plates(source, stage):
     plates = []
     (stage / "plates").mkdir()
@@ -113,12 +146,18 @@ def render_plates(source, stage):
             image = f"plates/{number}.webp"
             with pymupdf.open() as single:
                 single.insert_pdf(document, from_page=number - 1, to_page=number - 1)
+                # insert_pdf copies page links, but no document credits.
+                single.set_metadata(
+                    {k: document.metadata[k] for k in ("author", "subject")}
+                )
                 single.save(stage / pdf, garbage=4, deflate=True, no_new_id=True)
             scale = PLATE_WIDTH / page.rect.width
             pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
             raster = Image.frombytes("RGB", (pix.width, pix.height), pix.samples_mv)
             raster.save(stage / image, lossless=True, method=3)
-            plates.append({"page": number, "pdf": pdf, "image": image})
+            plates.append(
+                {"page": number, "pdf": pdf, "image": image, "links": plate_links(page)}
+            )
     return plates
 
 

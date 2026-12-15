@@ -2,6 +2,7 @@
 
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from bleakrock_charts.branding import ATLAS, copyright_link, draw_mark, update_link
 from bleakrock_charts.cartography.drawing import (
     BLUE,
     BROWN,
@@ -188,7 +189,8 @@ def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
     y -= 20
     text(c, L, y, "DEADSTICK   /   BUSH PILOT SIMULATOR", 8.8, theme, "Helvetica-Bold")
     y -= 41
-    text(c, L - 1, y, "BLEAKROCK", 38, INK, "Helvetica-Bold")
+    draw_mark(c, L, y - 4, 32)
+    text(c, L + 38, y, "BLEAKROCK", 33, INK, "Helvetica-Bold")
     y -= 20
     text(
         c,
@@ -551,6 +553,11 @@ def margin(c, mp, data, kind, fiction, features, scale, high_spot=None):
         "Helvetica-Bold",
     )
     text(c, R, mp.bottom - 4, "SIMULATION ONLY", 8, theme, align="right")
+    credit_y = mp.bottom - 16
+    copyright_link(c, L, credit_y, "Helvetica", 8, chart_edition(data))
+    url_x = R - stringWidth(ATLAS, "Helvetica", 7.5)
+    text(c, url_x - 4, credit_y, "Updates", 7.5, INK, "Helvetica-Bold", "right")
+    update_link(c, url_x, credit_y, "Helvetica", 7.5)
     if y < mp.bottom + 15:
         raise ValueError(
             f"Marginal content exceeds the {kind.upper()} sheet height by {mp.bottom + 15 - y:.0f} points."

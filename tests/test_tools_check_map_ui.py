@@ -45,8 +45,16 @@ def fixture_charts(directory, index):
     )
     with pymupdf.open() as book:
         for number in range(1, pages + 1):
-            book.new_page(width=396, height=612).insert_text(
-                (20, 40), f"Fixture page {number}"
+            page = book.new_page(width=396, height=612)
+            page.insert_text((20, 40), f"Fixture page {number}")
+            page.insert_text((36, 584), "Simulation only", fontsize=6)
+            page.insert_text((36, 592), "Tim Morgan", fontsize=6)
+            page.insert_link(
+                {
+                    "kind": pymupdf.LINK_URI,
+                    "uri": "https://tim.codes/",
+                    "from": pymupdf.Rect(36, 586, 69, 594),
+                }
             )
         book.set_toc(
             [[1, "Airport index", 1]]
@@ -135,6 +143,82 @@ def require_browser():
 def test_airport_navaid_and_plate_clicks(fixture_site):
     url, _ = fixture_site
     check_map_ui.check(url, CHANNEL)
+
+
+def test_credit_links_follow_the_printed_plate_on_resize(fixture_site):
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page()
+        page.goto(url + "plate/23-1/")
+        preview = page.locator("#plate-image")
+        credit = page.locator("#plate-links").get_by_role(
+            "link", name="Tim Morgan", exact=True
+        )
+        for width in (1280, 375):
+            page.set_viewport_size({"width": width, "height": 720})
+            credit.scroll_into_view_if_needed()
+            assert credit.get_attribute("href") == "https://tim.codes/"
+            image, box = preview.bounding_box(), credit.bounding_box()
+            assert (box["x"] - image["x"]) / image["width"] == pytest.approx(
+                36 / 396, abs=0.001
+            )
+            assert (box["y"] - image["y"]) / image["height"] == pytest.approx(
+                586 / 612, abs=0.001
+            )
+            credit.click(trial=True)
+        browser.close()
+
+
+def test_app_links_and_widget_after_navigation(fixture_site):
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page()
+        page.goto(url + "airport/mtn/")
+        page.locator("#airport-panel").wait_for()
+        page.get_by_role("button", name="Close details").click()
+        page.locator("[data-chart=ifr]").click()
+        assert page.url == url + "ifr/"
+        for rel, asset in [
+            ("manifest", "manifest.json"),
+            ("apple-touch-icon", "apple-touch-icon.png"),
+        ]:
+            target = page.locator(f'link[rel="{rel}"]').evaluate("el => el.href")
+            assert target.startswith(url + asset + "?v=")
+        manifest = page.context.new_cdp_session(page).send("Page.getAppManifest")
+        assert not manifest["errors"]
+        assert manifest["url"].startswith(url + "manifest.json?")
+        app = json.loads(manifest["data"])
+        page.wait_for_function(
+            "async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated'",
+            timeout=10000,
+        )
+        scope = page.evaluate("async () => (await navigator.serviceWorker.ready).scope")
+        assert scope == url
+
+        # Exercise the real worker and site data without installing an OS widget in CI.
+        rendered = page.context.service_workers[0].evaluate(
+            """async definition => {
+              const widget = {definition: {...definition, msAcTemplate: definition.ms_ac_template}};
+              let result, done;
+              Object.defineProperty(self, "widgets", {value: {
+                updateByTag: (tag, payload) => {result = {tag, ...JSON.parse(payload.data)};}
+              }});
+              const event = Object.assign(new Event("widgetinstall"), {
+                widget, waitUntil: promise => {done = promise;}
+              });
+              self.dispatchEvent(event);
+              await done;
+              return result;
+            }""",
+            app["widgets"][0],
+        )
+        assert rendered["tag"] == app["widgets"][0]["tag"]
+        assert rendered["VFR"] == url + "vfr/" and rendered["IFR"] == url + "ifr/"
+        page.goto(rendered["FPL"])
+        playwright.expect(page.locator("#fpl-route")).to_be_visible()
+        browser.close()
 
 
 def weather_file(speed=0, *, scripted=False):
