@@ -1,0 +1,113 @@
+#wx-panel { width: min(342px, 100% - 32px); }
+#wx-options legend { font-size: .8rem; font-weight: 700; color: var(--teal); padding: 0 .55rem 0 0; }
+/* Keep the hour scale and the altitude scale next to the chart. */
+main { --map-edge: 16px; --time-space: 0px; }
+main:has(#outlook-row:not([hidden])) { --time-space: 68px; }
+.wx-slider {
+  position: absolute; z-index: 1; left: var(--map-edge); display: grid;
+  align-items: center; font-size: .79rem; font-weight: 600; color: var(--body);
+}
+.wx-slider input { margin: 0; cursor: pointer; accent-color: var(--teal); touch-action: none; }
+.wx-slider output { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 720; }
+.wx-slider button {
+  font-size: .78rem; font-weight: 700; color: var(--teal); padding: .26rem .36rem;
+  border-radius: 4px; background: var(--pale); white-space: nowrap;
+}
+.wx-slider button:disabled { background: transparent; opacity: 1; color: var(--body); }
+.wx-slider button:hover:enabled { color: white; background: var(--teal); }
+#level-row {
+  top: calc(var(--map-edge) + 60px); width: 4.75rem; padding: .5rem .23rem .35rem;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center; grid-template-rows: auto auto minmax(0,1fr) auto;
+  height: clamp(145px, 43%, 320px); gap: .18rem;
+}
+#level-row label { font-size: .7rem; }
+#level-readout { font-size: .96rem; }
+#overlay-level { writing-mode: vertical-lr; direction: rtl; width: 34px; height: 100%; min-height: 0; }
+#level-auto {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; min-width: 0; padding-inline: 0; font-size: .75rem;
+}
+#level-auto .icon { width: 12px; height: 12px; }
+#level-auto:disabled .icon { display: none; }
+#outlook-row {
+  bottom: var(--map-edge); width: min(410px, 100% - 92px);
+  grid-template-columns: auto minmax(0,1fr) auto; gap: .04rem .55rem;
+  padding: .42rem .75rem .35rem;
+}
+#outlook-row > div { display: flex; justify-content: space-between; grid-column: 1 / -1; gap: .2rem; }
+#outlook-row label { color: var(--ink); }
+#outlook-time { height: 26px; width: 100%; min-width: 0; }
+#outlook-end { font-size: .74rem; }
+#layer-key { bottom: calc(var(--map-edge) + var(--time-space)); }
+main:has(#level-row:not([hidden])) #map-key { max-height: max(36px, calc(57dvh - var(--time-space) - 270px)); }
+#profile-options [popover]:not(:popover-open) { display: none; }
+#moving-follow[aria-pressed="true"] { background: var(--ink); color: white; }
+.wx-cloud { filter: drop-shadow(0 2px 2px #091d3990); }
+main:has(.wx-cloud) .leaflet-tile-pane { filter: brightness(.76) saturate(.75); }
+main:has(.wx-cloud.infrared) .leaflet-tile-pane { filter: brightness(.54) saturate(.57); }
+#profile-options { gap: .45rem; }
+#profile-options [popovertarget] {
+  display: inline-flex; align-items:center; gap: .35rem; min-height: 33px; padding: 0 .57rem;
+  font-weight: 650; border-radius: 5px; border: 1px solid var(--rule);
+}
+#profile-options [popovertarget] .icon { width: 15px; height: 15px; }
+#profile-options [popovertarget]:hover, #profile-options [popovertarget]:has(+ :popover-open) { background: var(--pale); }
+#profile-options [popovertarget][data-count]:not([data-count=""])::before {
+  content: attr(data-count); background: var(--teal); color: white; font-size: .72rem;
+  text-align: center; border-radius: 50%; width: 1.1rem; line-height: 1.1rem;
+}
+#profile-options [popover] {
+  position: fixed; inset: auto; margin: 0; padding: .3rem; color: var(--ink);
+  min-width: 174px; overflow: auto; overscroll-behavior: contain;
+}
+#profile-options [popover] label { display: flex; min-height: 34px; padding-inline: .45rem; border-radius: 4px; }
+#profile-options [popover] label:hover:has(:enabled) { background: var(--pale); }
+@media(min-width:621px) {
+  main:has(#fpl-panel:not([hidden])) #outlook-row { width: clamp(258px, 43vw, 410px); }
+  main:has(#fpl-panel:not([hidden])) #layer-key { left: var(--map-edge); right: auto; max-width: min(395px, 43vw); }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools { grid-auto-flow: column; }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools button { border-radius: 0; border-top: 0; }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools button + button { border-left: 1px solid var(--faint); }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools button:first-child { border-radius: 6px 0 0 6px; }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools button:last-child { border-radius: 0 6px 6px 0; }
+  .fpl-tools { max-height: calc(100% - 85px); }
+  main:has(#outlook-row:not([hidden])) .fpl-tools { max-height: calc(100% - 100px); }
+}
+@media(max-width:620px) {
+  main { --map-edge: 10px; }
+  #outlook-row { width: calc(100% - 71px); padding-inline: .55rem; }
+  main:has(#outlook-row:not([hidden])) .fpl-tools { max-height: calc(100% - 89px); }
+  main:has(.leaflet-popup) #outlook-row { bottom: 56px; }
+  main:has(.leaflet-popup) #layer-key { display: none; }
+  main:has(#fpl-panel:not([hidden])) .zoom-tools { visibility: hidden; }
+  main:has(#fpl-panel:not([hidden])) #outlook-row { width: calc(100% - 20px); }
+  #profile-options [popovertarget] { padding-inline: .42rem; gap: .22rem; }
+  #profile-options [popover] label { min-height: 38px; }
+}
+@media(max-height:610px) {
+  #level-row { height: clamp(128px, 38%, 205px); }
+  main:has(#level-row:not([hidden])) #layer-key { left: 94px; max-width: calc(100% - 168px); }
+}
+.aircraft-layers { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .45rem; }
+.aircraft-layers .wx-check { font-size: .83rem; }
+.sim-import { margin-top: .7rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; font-size: .86rem; font-weight: 550; }
+.sim-import button { font-size: inherit; }
+.sim-import .help-row { margin-right: auto; }
+.wind-symbol { filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white); }
+.surface-wind { display: inline-flex; align-items: center; gap: 2px; }
+.surface-wind .wind-symbol { background: white; border-radius: 2px; height: 20px; width: 20px; filter: none; }
+.lightning-strike .icon { fill: #861065; stroke: white; stroke-width: 1.5; filter: drop-shadow(0 0 2px white); }
+.precip-symbol { fill: none; stroke: #071f35; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#map-key .icon, .wx-label .icon { width: 15px; height: 15px; }
+.wx-label .icon + .icon { margin-left: -.25em; }
+@media(max-width:620px) {
+  main:has(#fpl-panel:not([hidden]) #fpl-profile:not([hidden])) #layer-key { display: none; }
+}
+@media(max-width:520px) {
+  .sim-import { display: grid; grid-template-columns: 1fr auto; row-gap: .15rem; }
+  .sim-import .help-row { grid-column: 1 / -1; }
+  .sim-import button { justify-self: start; }
+  #profile-options { gap: .35rem; font-size: .78rem; }
+  #profile-options label { min-height: 28px; }
+}

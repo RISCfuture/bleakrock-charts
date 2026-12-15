@@ -20,7 +20,7 @@ button:disabled { opacity: .45; cursor: default; }
 a { color: var(--link); text-underline-offset: .17em; }
 :focus-visible { outline: 3px solid #a25110; outline-offset: 2px; }
 .icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.icon, .brand-mark { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon, .brand-mark { display: block; flex: none; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon { width: 22px; height: 22px; }
 .brand-mark { width: 33px; height: 33px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -92,7 +92,7 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .facility-picker { position: relative; min-width: 0; border-radius: 3px; }
 .facility-picker h2 { display: flex; align-items: baseline; gap: .42rem; padding-block: .18rem; }
 .facility-picker .ident { margin: 0; letter-spacing: 0; vertical-align: baseline; }
-.facility-picker h2::after { content: ""; align-self: center; border: .29rem solid transparent; border-top: .36rem solid currentColor; border-bottom: 0; }
+.facility-picker h2 .icon { align-self: center; width: 16px; height: 16px; }
 .facility-picker select { position: absolute; inset: -.28rem 0; width: 100%; height: calc(100% + .56rem); opacity: 0; }
 .facility-picker:hover { color: var(--teal); }
 .facility-picker h2:focus { outline: none; }
@@ -110,11 +110,10 @@ footer div { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; 
 .airport-plates li + li { border-top: 1px solid var(--faint); }
 .airport-plates button { display: grid; align-items: center; grid-template-columns: 3.3rem 1fr auto; gap: .4rem; width: 100%; text-align: left; color: var(--link); padding: .6rem .2rem; }
 .airport-plates strong { font-variant-numeric: tabular-nums; }
-.airport-plates button::after { content: ""; border: solid currentColor; border-width: 0 1.5px 1.5px 0; width: .36rem; height: .36rem; transform: rotate(-45deg); margin-right: .2rem; }
-.airport-snapshot { display: flex; align-items: center; justify-content: space-between; gap: .25rem; font-size: .84rem; border-bottom: 1px solid var(--faint); padding-bottom: .2rem; }
-.airport-snapshot .text-link { font-size: inherit; }
+.airport-plates .icon { width: 16px; height: 16px; }
+.airport-snapshot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; font-size: .84rem; border-bottom: 1px solid var(--faint); padding-bottom: .2rem; }
+.airport-snapshot .weather-sources { justify-content: space-between; width: 100%; }
 #airport-panel .airport-snapshot ~ dl { font-variant-numeric: tabular-nums; margin-top: .48rem; row-gap: .17rem; }
-.airport-weather-note { display: block; color: var(--body); margin-top: .4rem; text-wrap: pretty; }
 .feature dl { display: grid; grid-template-columns: auto 1fr; gap: .28rem .8rem; align-items: baseline; margin: .7rem 0 .2rem; }
 .feature dt { color: var(--body); }
 .feature dd { text-align: right; font-weight: 610; overflow-wrap: anywhere; }
@@ -214,7 +213,6 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .navlog .grip { cursor: grab; touch-action: none; }
 .navlog .grip:hover, .navlog .navlog-remove .icon-button:hover { background: var(--pale); color: var(--ink); }
 .navlog .icon { width: 16px; height: 16px; }
-.navlog .grip .icon { fill: currentColor; stroke: none; }
 .navlog-fix-row.dragging { opacity: .45; }
 .navlog-fix-row.drop-above th, .navlog-fix-row.drop-above td { box-shadow: inset 0 3px 0 #c4128c; }
 .navlog-fix-row.drop-below th, .navlog-fix-row.drop-below td { box-shadow: inset 0 -3px 0 #c4128c; }
@@ -229,7 +227,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .flight-label { display: block; margin-bottom: .3rem; font-weight: 650; padding: 0; }
 .flight-line, .flight-field { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
 .flight-line select { flex: 1; }
-#configure { border: 1px solid var(--rule); border-radius: 4px; width: 44px; min-height: 38px; letter-spacing: .12em; }
+#configure { border: 1px solid var(--rule); border-radius: 4px; width: 44px; min-height: 38px; display: grid; place-items: center; }
 #configure:hover { background: var(--pale); }
 .flight-pair, .cruise-card dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem 1rem; }
 .flight-pair { margin: .9rem 0 0; }
@@ -241,8 +239,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .flight-field span, .flight-field select { color: var(--body); font-size: .8rem; white-space: nowrap; padding-right: .6rem; }
 .flight-field select { flex: none; border-radius: 0; border-left: 1px solid var(--faint); }
 .power-label { display: flex; align-items: center; gap: .15rem; margin: .55rem 0 .1rem; font-weight: 650; }
-#power-help { display: grid; place-items: center; width: 32px; height: 32px; position: relative; color: var(--link); font-size: .76rem; }
-#power-help::before { content: ""; border: 1.5px solid currentColor; border-radius: 50%; width: 16px; height: 16px; position: absolute; }
+#power-help { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--link); }
+#power-help .icon { width: 20px; height: 20px; }
 #power-help:hover { color: var(--teal); background: var(--pale); border-radius: 4px; }
 #power-dialog { width: min(390px, calc(100vw - 24px)); font-size: .92rem; }
 #power-profiles { padding: 0 1rem; }
@@ -260,8 +258,17 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .weather, .cruise-card { margin-top: .8rem; border-top: 1px solid var(--faint); padding-top: .75rem; }
 .weather h3 { font-size: .93rem; }
 .weather .flight-line { flex-wrap: wrap; gap: .1rem .5rem; }
-.weather-actions { display: flex; gap: .9rem; }
-.weather-actions button { font-size: .84rem; }
+.weather-sources {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .15rem .9rem;
+  font-size: .84rem;
+}
+.weather-sources .text-link, #weather-remove { font-size: .84rem; }
+.weather-sources .connect-setup .icon { width: 1.1em; height: 1.1em; }
+.weather .weather-sources, #weather-remove { margin-left: auto; }
+#weather-form .weather-sources { justify-content: center; gap: .1rem .5rem; margin-top: .35rem; color: var(--body); }
+@media (max-width: 420px) {
+  .weather .weather-sources { width: 100%; justify-content: space-between; }
+}
 :is(#weather-upload, #airport-upload).action { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .42rem .65rem; font-size: .84rem; }
 :is(#weather-upload, #airport-upload) .icon { width: 1.15em; height: 1.15em; }
 #weather-status { margin: .25rem 0 0; text-wrap: balance; }
@@ -284,7 +291,6 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 .cruise-card dl { background: var(--pale); border-radius: 4px; padding: .6rem .8rem; column-gap: 1.7rem; }
 .cruise-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
 .cruise-card dt { color: var(--body); font-size: .84rem; }
-.flight-note { font-size: .8rem; color: var(--body); margin-top: .75rem; }
 .profile-key, #profile-readout { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem 1rem; color: var(--body); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .profile-key span { display: inline-flex; align-items: center; gap: .35rem; }
 .profile-path-key::before, .profile-terrain-key::before { content: ""; width: 1.3rem; }
@@ -296,7 +302,6 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 #profile-readout { justify-content: space-between; gap: .35rem; background: var(--pale); padding: .46rem .65rem; border-radius: 4px; }
 #profile-readout:empty { display: none; }
 #profile-readout strong { color: var(--ink); }
-#profile-estimate { margin-top: .45rem; font-size: .75rem; }
 .profile-strike { pointer-events: none; }
 .profile-strike svg { display: block; }
 .profile-corridor { filter: drop-shadow(0 0 1px white); }
@@ -426,7 +431,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Consolas, monospace; background:
 @media (forced-colors: none) {
   select:not([multiple]) {
     appearance: none;
-    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1.5 1.75 4.5 4.5 4.5-4.5' fill='none' stroke='%23102546' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right .65rem center / 12px 8px no-repeat;
+    background: white var(--select-chevron) right .55rem center / 17px 17px no-repeat;
     padding-right: 2rem;
   }
 }

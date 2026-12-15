@@ -20,13 +20,25 @@ function fieldColor(field, value) {
     (field === "humidity" ? RH_BINS : VIS_BINS).find(bin => value < bin[0])?.[1] : null;
 }
 
+const WEATHER_ICONS = {drizzle:"cloud-drizzle", rain:"droplet", snow:"snowflake", thunder:"zap"};
+
 function precip(region) {
   if (!region?.precipitation || region.precipitation === "None") return null;
   const [intensity, type] = region.precipitation.split(" ");
   const thunder = region.thunderstorms === "Yes";
-  const symbol = {snow: "❄", rain: "●", drizzle: "⁝"}[type];
-  return {color: RAIN_COLORS[intensity], glyph: (thunder ? "ϟ " : "") + symbol,
+  const symbols = [WEATHER_ICONS[type]];
+  if (thunder) symbols.unshift(WEATHER_ICONS.thunder);
+  return {color: RAIN_COLORS[intensity], symbols,
     text: region.precipitation + (thunder ? " · Thunder" : "")};
+}
+
+// Draw the same symbols in the map pattern and the profile's shallow rain band.
+function precipSymbols(parent, symbols, cx, cy, size) {
+  const start = cx - symbols.length * size / 2;
+  symbols.forEach((name, i) => profileSvg("use", {
+    href: "#i-" + name, x: start + size * i, y: cy - size / 2, width: size, height: size,
+    class: "precip-symbol"
+  }, parent));
 }
 
 function runwayAxis(runway, sign) {
@@ -79,7 +91,7 @@ function hazardImage(terrain, stride, altitude, caution) {
   return canvas.toDataURL();
 }
 
-function profileBands(svg, sections, box, x, vis, rain) {
+function profileBands(svg, sections, box, x, vis, rain, gridRain = false, thunder = false) {
   const {y, height} = box;
   let lastShortLabel = -Infinity;
   for (const {start, end, region} of sections) {
@@ -102,13 +114,13 @@ function profileBands(svg, sections, box, x, vis, rain) {
         class: "profile-vis"}, svg);
       const value = shortVisibility(region.visibility);
       title(rect, value);
-      label(value, y + (rain ? 25 : 13), region.visibility < 5000);
+      label(value, y + (rain || gridRain ? 25 : 13) + (thunder ? 9 : 0), region.visibility < 5000);
     }
     // A strip, not a cloud column. The save has no vertical precipitation bounds.
     if (wet) {
       const rect = profileSvg("rect", {x: left, y, width, height: 10, fill: wet.color, class: "profile-precip"}, svg);
       title(rect, wet.text);
-      label(wet.glyph, y + 9);
+      if (width >= wet.symbols.length * 11) precipSymbols(svg, wet.symbols, left + width / 2, y + 5, 11);
     }
   }
 }
@@ -120,7 +132,7 @@ function stationBadge(mode, region, costs) {
   }
   if (mode === "present") {
     const wet = precip(region);
-    return wet && {text: wet.glyph, title: wet.text, color: wet.color};
+    return wet && {symbols: wet.symbols, title: wet.text, color: wet.color};
   }
   if (mode === "fuel" && Number.isFinite(costs?.fuel)) {
     const text = "$" + costs.fuel.toFixed(2);
@@ -143,7 +155,7 @@ class AtlasLayers {
     this.update();
     this.lastZoom = map.getZoom();
     map.on("moveend", () => {
-      if (this.lastZoom !== map.getZoom() || $("wx-airports").value) this.draw();
+      if (this.lastZoom !== map.getZoom() || $("wx-airports").value || $("wx-wind").checked) this.draw();
       this.lastZoom = map.getZoom();
     });
   }
@@ -166,17 +178,56 @@ class AtlasLayers {
     $("wx-close").onclick = () => { this.toggle(false); $("wx").focus(); };
     $("wx-upload").onclick = flightPanel.openWeather;
     $("profile-upload").onclick = flightPanel.openWeather;
-    $("profile-options").onchange = () => this.updateProfile();
+    $("profile-options").onchange = () => this.update();
+    const placements = [];
+    for (const button of $("profile-options").querySelectorAll("[popovertarget]")) {
+      const menu = button.popoverTargetElement;
+      const place = () => {
+        if (!menu.matches(":popover-open")) return;
+        const box = button.getBoundingClientRect();
+        const down = innerHeight - box.bottom, up = box.top;
+        const above = down < menu.scrollHeight + 14 && up > down;
+        menu.style.maxHeight = Math.max(60, (above ? up : down) - 14) + "px";
+        menu.style.left = Math.max(6, Math.min(box.left, innerWidth - menu.offsetWidth - 6)) + "px";
+        menu.style.top = (above ? box.top - menu.offsetHeight - 5 : box.bottom + 5) + "px";
+      };
+      menu.addEventListener("toggle", place);
+      window.addEventListener("resize", place);
+      $("fpl-profile").addEventListener("scroll", place);
+      placements.push(place);
+    }
+    this.menuResize = new ResizeObserver(() => placements.forEach(place => place()));
+    this.menuResize.observe($("fpl-panel"));
     $("wx-remove").onclick = () => { flightPanel.setWeather(null); $("wx-upload").focus(); };
-    $("wx-reset").onclick = () => { $("wx-options").reset(); this.update(); };
+    $("wx-reset").onclick = () => {
+      $("wx-options").reset();
+      this.manualAltitude = false;
+      $("outlook-time").value = 0;
+      this.pausedOptions = {};
+      this.update();
+    };
+    $("overlay-level").oninput = () => {
+      this.manualAltitude = true;
+      this.draw();
+    };
+    $("level-auto").onclick = () => {
+      this.manualAltitude = false;
+      this.draw();
+    };
+    $("outlook-time").oninput = () => this.update();
+    $("outlook-now").onclick = () => {
+      $("outlook-time").value = 0;
+      this.update();
+    };
     $("wx-options").onsubmit = e => e.preventDefault();
     $("wx-options").onchange = event => {
-      if (event.target.id === "wx-field" && event.target.value === "terrain") profilePanel.failed = false;
+      delete this.pausedOptions[event.target.id];
+      if (event.target.id === "wx-field" && ["terrain","turbulence"].includes(event.target.value)) profilePanel.failed = false;
       this.update();
     };
     $("wx-opacity").oninput = () => this.draw();
     document.addEventListener("pointerdown", event => {
-      if (!$("wx-panel").hidden && !event.target.closest("#wx-panel, #wx, dialog")) {
+      if (!$("wx-panel").hidden && !event.target.closest("#wx-panel, #wx, .wx-slider, dialog, #atlas-tip")) {
         this.toggle(false);
         if (event.target.closest("#map")) {
           this.dismissed = true;
@@ -185,7 +236,7 @@ class AtlasLayers {
       }
     });
     document.addEventListener("keydown", event => {
-      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || document.querySelector("dialog[open], :popover-open")) return;
       if (!$("wx-panel").hidden || ruler?.active) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -195,58 +246,147 @@ class AtlasLayers {
     }, true);
   }
 
-  // Keep a single local save for flight, weather badges and the two chart layers.
   update() {
-    const save = flightPanel.weather;
-    this.weather = save && !save.scripted ? save : null;
+    updateServices();
+    const save = flightPanel.saved, current = flightPanel.weather;
+    const source = current && (current.live || !current.scripted) ? current : null;
+    const slider = $("outlook-time");
+    // Station labels, strikes, terrain, satellite and aircraft are observations
+    // or static data. Only gridded model products justify a forecast control.
+    const field = $("wx-field").value;
+    const model = ["visibility","humidity","temp","spread","ice","thunder","turbulence"].includes(field)
+      || $("wx-rain").checked || $("wx-wind").checked || this.pausedOptions?.["wx-wind"]
+      || (plan.tab === "profile" && ["vis","rain","wind","freeze","ice","thunder","turbulence"]
+        .some(id => $("wx-profile-"+id).checked || this.pausedOptions?.["wx-profile-"+id]));
+    const available = !model ? 0 : forecastWeather(source,24) ? 24 : source && forecastWeather(source,1) ?
+      Math.floor((1 - (source.elapsed % 1))*24 - .000001) : 0;
+    $("outlook-row").hidden = !available;
+    slider.max = available;
+    if (!available) slider.value = 0;
+    this.weather = forecastWeather(source,slider.valueAsNumber) || source;
     const wx = this.weather;
+    if (!wx?.hours) slider.value = 0;
+    $("outlook-end").textContent = "+" + available + " h";
+    $("outlook-clock").textContent = wx ? (wx.next ? "Tomorrow " : "") + wx.time + (wx.hours ? " · +" + wx.hours + " h" : "") : "";
+    slider.setAttribute("aria-valuetext", $("outlook-clock").textContent);
+    $("outlook-now").disabled = !wx?.hours;
     const has = key => wx && [...wx.local.values()].some(r => r[key] != null);
-    const vis = has("visibility"), rain = has("precipitation"), rh = has("humidity");
-    $("wx-status").textContent = save ? "Saved " + save.time : "Career save";
+    const vis = has("visibility"), rain = wx?.grid || has("precipitation"), rh = has("humidity");
+    const wind = wx && !wx.noWind, grid = wx?.grid;
+    const sky = wx && [...wx.stations.values()].some(s => s.sky);
+    $("wx-status").textContent = current ? weatherLabel(current) : "Weather";
     $("wx-upload").textContent = save ? "Replace .dsg" : "Upload .dsg";
     $("wx-remove").hidden = !save;
-    $("wx-note").textContent = !save ? "Upload a save for regional weather and airport prices." :
-      save.scripted ? "Weather layers are unavailable during scripted missions." :
-      "Regional conditions at save time. Precipitation shows intensity only.";
+    $("wx-note").textContent = current && !wx ? "Weather layers are unavailable during scripted missions." : "";
+    $("wx-source-help").dataset.help = !current ? "Connect to Deadstick or upload a save for weather and airport services." :
+      current.mixed ? "Saved regional data fills gaps in live weather." :
+      current.live ? "Live weather takes priority over an uploaded save. Times use the game clock." :
+      "The save provides regional weather. Connect for satellite imagery and lightning.";
+    // Temporarily suspend observations that have no matching forecast.
+    // Restore them when returning to Now, unless a different layer was picked.
+    if (!this.pausedOptions || !source || this.lastSource !== !!source.live) this.pausedOptions = {};
+    this.lastSource = !!source?.live;
     const enable = (id, allowed) => {
       const item = $(id);
       item.disabled = !allowed;
-      if (!allowed) item.checked = false;
+      if (!allowed) {
+        if (wx?.hours && item.checked) this.pausedOptions[id] = true;
+        item.checked = false;
+      } else if (this.pausedOptions[id]) {
+        item.checked = true;
+        delete this.pausedOptions[id];
+      }
     };
     const options = (id, availability) => {
       const select = $(id);
       for (const option of select.options) {
         if (option.value in availability) option.disabled = !availability[option.value];
       }
-      if (select.selectedOptions[0]?.disabled) select.value = "";
+      if (select.selectedOptions[0]?.disabled) {
+        if (wx?.hours) this.pausedOptions[id] = select.value;
+        select.value = "";
+      } else if (!select.value && this.pausedOptions[id] && availability[this.pausedOptions[id]]) {
+        select.value = this.pausedOptions[id];
+        delete this.pausedOptions[id];
+      }
       select.disabled = ![...select.options].some(o => o.value && !o.disabled);
     };
-    options("wx-field", {visibility: vis, humidity: rh});
-    const hasPrices = field => save && [...save.costs.values()].some(c => c?.[field] != null);
-    options("wx-airports", {visibility: vis, present: rain, fuel: hasPrices("fuel"), landing: hasPrices("landing")});
+    const ice = grid || wx && hasCover(wx);
+    const thunder = has("thunderstorms") || has("lightningFrequency");
+    options("wx-field", {visibility:vis, humidity:rh, temp:wx, ice:ice || source?.grid,
+      cloud:grid, spread:has("dewC"), turbulence:wx, thunder});
+    const hasPrices = field => [...flightPanel.airportData.costs.values()].some(c => c?.[field] != null);
+    options("wx-airports", {visibility:vis, present:has("precipitation"), fuel:hasPrices("fuel"), landing:hasPrices("landing"),
+      wind, density:wx, temp:wx, category:sky && vis, ceiling:sky});
     enable("wx-rain", rain);
+    enable("wx-wind", wind);
+    enable("wx-strikes", wx?.live && !wx.hours);
     enable("wx-profile-vis", vis);
     enable("wx-profile-rain", rain);
-    $("profile-upload").hidden = !!wx;
+    enable("wx-profile-cloud", grid);
+    enable("wx-profile-ice", ice);
+    enable("wx-profile-freeze", wx);
+    enable("wx-profile-wind", wind);
+    enable("wx-profile-thunder", thunder);
+    enable("wx-profile-turbulence", wind);
+    $("profile-sources").hidden = !!wx;
     $("profile-upload").textContent = $("wx-upload").textContent;
+    $("shading-help").dataset.help = this.shadingHelp($("wx-field").value);
     $("wx-buffer-row").hidden = $("wx-field").value !== "terrain";
     $("wx-opacity-row").hidden = !$("wx-field").value && !$("wx-rain").checked;
+    $("level-row").hidden = !["terrain","ice","temp","turbulence"].includes($("wx-field").value) && !$("wx-wind").checked;
     this.draw();
     this.updateProfile();
   }
 
+  shadingHelp(field) {
+    if (field === "ice" && this.weather) {
+      const {baseM,topM} = icingDeck(this.weather);
+      const feet = m => intFormat.format(Math.round(m/.3048));
+      const deck = feet(baseM) + "–" + feet(topM) + " ft MSL.";
+      return this.weather.grid ? "Icing follows the live cloud layer at " + deck :
+        "Forecast likelihood uses regional cloud cover and an assumed layer at " + deck;
+    }
+    return ({
+      cloud: "Visible imagery by day and infrared by night use the game’s cloud texture.",
+      thunder: "Warmer colors indicate greater relative lightning activity in the region.",
+      turbulence: "Relative strength near the surface, estimated from wind and surveyed terrain only.",
+      temp: "Air temperature at the altitude selected on the map.",
+      humidity: "Regional humidity comes directly from the game. Some saves report zero across the island.",
+      spread: "The difference between temperature and dew point at the regional reference elevation.",
+      visibility: "Regional visibility is capped at 10 km.",
+      terrain: "Terrain only. The level follows aircraft altitude when connected and cruise altitude otherwise."
+    })[field] || "Choose a single field to shade the chart. Use the map sliders to adjust time or altitude where available.";
+  }
+
   updateProfile() {
+    for (const button of $("profile-options").querySelectorAll("[popovertarget]")) {
+      const count = button.popoverTargetElement.querySelectorAll("input:enabled:checked").length;
+      button.dataset.count = count || "";
+    }
     this.profileVis = $("wx-profile-vis").checked;
     this.profileRain = $("wx-profile-rain").checked;
     if (plan.tab === "profile" && profilePanel.route) profilePanel.draw();
   }
 
-  syncFlight() {
-    if ($("wx-field").value === "terrain" && this.altitude !== flightPanel.settings?.altitude) this.draw();
+  setAircraft(sample) {
+    const next = sample ? Math.round(sample.feet / 50) * 50 : null;
+    if (next === this.aircraftAltitude) return;
+    this.aircraftAltitude = next;
+    if (this.manualAltitude || $("wx-field").value !== "terrain") return;
+    const now = performance.now();
+    if (sample && now - this.lastTerrain < 1000) return;
+    this.lastTerrain = now;
+    this.draw();
   }
 
-  key(name, entries = []) {
+  syncFlight() {
+    if (!this.manualAltitude && !$("level-row").hidden && this.altitude !== flightPanel.settings?.altitude) this.draw();
+  }
+
+  key(name, entries = [], symbol) {
     const row = element("div");
+    if (symbol) row.append(icon(symbol));
     row.append(element("strong", name));
     for (const [color, text] of entries) {
       const item = element("span");
@@ -268,22 +408,46 @@ class AtlasLayers {
     const field = $("wx-field").value, rain = $("wx-rain").checked;
     const airportMode = $("wx-airports").value;
     const alpha = $("wx-opacity").valueAsNumber / 100;
+    const level = $("overlay-level");
+    const live = field === "terrain" && Number.isFinite(this.aircraftAltitude);
+    this.altitude = this.manualAltitude ? level.valueAsNumber : live ? this.aircraftAltitude : flightPanel.settings?.altitude;
+    if (!Number.isFinite(this.altitude) && field !== "terrain") this.altitude = level.valueAsNumber;
+    if (Number.isFinite(this.altitude)) level.value = this.altitude;
+    this.altitudeSource = this.manualAltitude ? "Selected" : live ? "Aircraft" : "FPL cruise";
+    const altitude = Number.isFinite(this.altitude) ? intFormat.format(this.altitude) : "—";
+    $("level-readout").textContent = altitude;
+    level.setAttribute("aria-valuetext", altitude + " ft MSL");
+    const reset = live ? "Aircraft" : "FPL";
+    $("level-auto").querySelector("span").textContent = reset;
+    $("level-auto").title = live ? "Use aircraft altitude" : "Use FPL cruise altitude";
+    $("level-auto").setAttribute("aria-label", $("level-auto").title);
+    $("level-auto").disabled = !this.manualAltitude;
     if (field === "terrain") {
-      this.altitude = flightPanel.settings?.altitude;
       if (Number.isFinite(this.altitude)) {
         this.hazards(this.altitude, Number($("wx-buffer").value), alpha);
       } else {
         this.key("FPL cruise altitude unavailable");
       }
     }
-    if (this.weather && (rain || field === "visibility" || field === "humidity")) this.regions(field, rain, alpha);
+    if (this.weather) {
+      const regional = rain && !this.weather.grid;
+      if (regional || field === "visibility" || field === "humidity") this.regions(field, regional, alpha);
+      drawAtmosphere(this, field, alpha);
+      drawLightning(this);
+      if ($("wx-wind").checked) {
+        if (!profilePanel.terrain && !profilePanel.loading && !profilePanel.failed) profilePanel.load();
+        drawWind(this);
+      }
+    }
     if ($("wx-runways").checked) this.centerlines();
     if (airportMode) this.badges(airportMode);
+    moving?.showRangeKey();
     const key = $("map-key");
-    const snapshot = rain || field === "visibility" || field === "humidity" || airportMode;
-    $("toggle-key").textContent = snapshot ? "Legend · " + flightPanel.weather.time : "Legend";
+    const snapshot = this.weather && (rain || field && field !== "terrain" || $("wx-wind").checked ||
+      $("wx-strikes").checked || airportMode && !["landing","fuel"].includes(airportMode));
+    $("toggle-key").querySelector("span").textContent = snapshot && $("outlook-row").hidden ? "Legend · " + weatherLabel(this.weather) : "Legend";
     $("layer-key").hidden = !key.childElementCount;
-    $("wx").classList.toggle("enabled", !!key.childElementCount);
+    $("wx").classList.toggle("enabled", !!key.childElementCount || !!$("wx-options").querySelector("input:checked:enabled"));
     $("wx-feedback").textContent = this.notes.join(" ");
   }
 
@@ -300,7 +464,7 @@ class AtlasLayers {
       if (!region) continue;
       const a = nav.normalized(west, north), b = nav.normalized(east, south);
       const rect = {x: a.u*w, y: a.v*h, width: (b.u-a.u)*w, height: (b.v-a.v)*h, "data-area": name};
-      const tint = fieldColor(field, region[field]);
+      const tint = ["humidity","visibility"].includes(field) && fieldColor(field, region[field]);
       if (tint) {
         const clear = field === "visibility" && region.visibility >= 10000;
         profileSvg("rect", {...rect, fill: tint, opacity: opacity * (clear ? .25 : .88)}, svg);
@@ -309,16 +473,16 @@ class AtlasLayers {
       const wet = rain && precip(region);
       if (!wet) continue;
       wetCount++;
-      const pattern = profileSvg("pattern", {id: "wet-" + wetCount, patternUnits: "userSpaceOnUse", width: 33, height: 33}, defs);
-      profileSvg("rect", {width: 33, height: 33, fill: wet.color, opacity: tint ? .37 : .74}, pattern);
-      profileSvg("text", {x: 16, y: 22, "text-anchor": "middle", "font-size": 16,
-        fill: "#071f35", "font-weight": 700}, pattern, wet.glyph);
+      const size = wet.symbols.length > 1 ? 48 : 33;
+      const pattern = profileSvg("pattern", {id: "wet-" + wetCount, patternUnits: "userSpaceOnUse", width: size, height: size}, defs);
+      profileSvg("rect", {width: size, height: size, fill: wet.color, opacity: tint ? .37 : .74}, pattern);
+      precipSymbols(pattern, wet.symbols, size / 2, size / 2, 16);
       profileSvg("rect", {...rect, fill: "url(#wet-" + wetCount + ")", opacity: Math.min(1, opacity * 1.3)}, svg);
     }
     L.svgOverlay(svg, bounds, {pane: "chartShading", interactive: false}).addTo(this.overlay);
     if (field === "visibility") this.key("Visibility · km", VIS_BINS.map(([,c,t]) => [c,t]));
     if (field === "humidity") {
-      if (humidity.size === 1) this.key("Saved relative humidity · " + [...humidity][0] + "% across all reporting regions");
+      if (humidity.size === 1) this.key("Relative humidity · " + [...humidity][0] + "% across all reporting regions");
       else this.key("Humidity · %", RH_BINS.map(([,c,t]) => [c,t]));
     }
     if (rain) this.rainKey(wetCount > 0);
@@ -327,7 +491,13 @@ class AtlasLayers {
   rainKey(wet) {
     if (!wet) return this.key("No reported precipitation");
     this.key("Precipitation", Object.entries(RAIN_COLORS).map(([label, c]) => [c, label]));
-    this.key("⁝ Drizzle   ·   ● Rain   ·   ❄ Snow   ·   ϟ Thunder");
+    const row = element("div");
+    for (const [name, symbol] of Object.entries(WEATHER_ICONS)) {
+      const entry = element("span");
+      entry.append(icon(symbol), name[0].toUpperCase() + name.slice(1));
+      row.append(entry);
+    }
+    $("map-key").append(row);
   }
 
   badges(mode) {
@@ -335,20 +505,22 @@ class AtlasLayers {
     for (const entry of this.airports) {
       const a = entry.group.airport;
       const point = navPoint(a);
-      const item = stationBadge(mode, this.weather?.regionAt(point), flightPanel.weather.costs.get(a.name));
+      const item = stationBadge(mode, this.weather?.regionAt(point), flightPanel.airportData.costs.get(a.name)) ||
+        weatherBadge(mode,this.weather,point);
       if (item) labels.push({entry, item});
     }
     const title = {visibility: "Airport visibility", fuel: "Fuel · $/L", landing: "Listed landing fee", present: "Present weather"};
     if (mode === "present") {
       if (!$("wx-rain").checked) this.rainKey(labels.length > 0);
     }
-    else this.key(title[mode]);
+    else if (mode === "category") this.key(BADGE_NAMES.category,Object.entries(CATEGORY_COLORS).map(([k,c])=>[c,k]));
+    else this.key(title[mode] || BADGE_NAMES[mode]);
+    if (!labels.length && mode !== "present") this.notes.push("No matching airport reports.");
     // Retain the lowest visibility and cheapest fuel when labels would overlap.
     const score = ({entry: {group: {airport: a}}}) => mode === "visibility" ?
-      this.weather.regionAt(navPoint(a)).visibility : flightPanel.weather.costs.get(a.name)?.[mode] ?? 0;
+      this.weather.regionAt(navPoint(a)).visibility : flightPanel.airportData.costs.get(a.name)?.[mode] ?? 0;
     if (mode !== "present") labels.sort((a,b) => score(a) - score(b));
     const occupied = [];
-    let hidden = 0;
     for (const {entry, item} of labels) {
       const a = entry.group.airport;
       const p = map.latLngToContainerPoint(entry.position);
@@ -356,18 +528,20 @@ class AtlasLayers {
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > map.getSize().y) continue;
       const offset = [51, -51].find(d => p.x + d >= 45 && p.x + d <= width - 45 &&
         !occupied.some(q => Math.abs(q.x - p.x - d) < 91 && Math.abs(q.y - p.y) < 24));
-      if (!offset) { hidden++; continue; }
+      if (!offset) continue;
       const left = offset < 0;
       occupied.push({x: p.x + offset, y: p.y});
       const node = element("span", undefined, "wx-label");
-      node.append(element("small", a.ident), item.text);
+      node.append(element("small", a.ident));
+      if (item.symbols) node.append(...item.symbols.map(icon));
+      else node.append(item.text);
       node.style.backgroundColor = item.color;
       if (["#edac00","#dc8c09"].includes(item.color)) node.style.color = "#102546";
       if (left) node.style.transform = "translateX(-100%)";
-      const icon = L.divIcon({html: node, iconSize: [0,0], iconAnchor: [left ? 8 : -8, 11], className: "wx-marker"});
+      const badgeIcon = L.divIcon({html: node, iconSize: [0,0], iconAnchor: [left ? 8 : -8, 11], className: "wx-marker"});
       // The printed chart has transparent hit targets at nearby facilities.
       // Place visible labels above them, below the draggable ruler points.
-      const marker = L.marker(entry.position, {icon, title: a.name + " · " + item.title,
+      const marker = L.marker(entry.position, {icon:badgeIcon, title: a.name + " · " + item.title,
         zIndexOffset: 800, keyboard: false});
       marker.on("click", () => {
         if (ruler.active) return;
@@ -376,11 +550,10 @@ class AtlasLayers {
         // panning a tall airport card into view. Reuse search's close-up.
         if (map.getSize().x < 680 || map.getZoom() <= map.getBoundsZoom(bounds)) navigate(entry, a);
         else openFacility(entry, a);
-        if (mode === "visibility" || mode === "present") $("airport-tab-weather").click();
+        if (!["fuel","landing"].includes(mode)) $("airport-tab-weather").click();
       });
       marker.addTo(this.overlay);
     }
-    if (hidden) this.notes.push("Zoom in to separate airport labels.");
   }
 
   hazards(altitude, caution, opacity) {
@@ -408,9 +581,9 @@ class AtlasLayers {
     L.imageOverlay(this.raster, L.latLngBounds(sw, ne), {
       className: "wx-raster", pane: "chartShading", opacity, interactive: false
     }).addTo(this.overlay);
-    this.key("FPL cruise · " + intFormat.format(altitude) + " ft MSL",
+    this.key(this.altitudeSource + " · " + intFormat.format(altitude) + " ft MSL",
       [["#ee0f20","At or above"],["#ffd000","Within " + intFormat.format(caution) + " ft below"]]);
-    this.key("Hatching · No survey", [[null, "Terrain only"]]);
+    this.key("Hatching · No survey");
   }
 
   centerlines() {
@@ -438,42 +611,66 @@ class AtlasLayers {
     const style = {interactive: false, color: "#152952", weight: 1.3, className: "centerline"};
     L.polyline(lines, style).addTo(this.overlay);
     L.polyline(ticks, style).addTo(this.overlay);
-    this.key("Runways · 5 NM extensions", [[null, "1 NM ticks"]]);
   }
 
   profile(svg, box, x, legs) {
     this.spans = this.weather && (this.profileVis || this.profileRain) ? this.weather.sections(legs) : [];
-    profileBands(svg, this.spans, box, x, this.profileVis, this.profileRain);
+    const gridRain = this.profileRain && Boolean(this.weather?.grid);
+    profileBands(svg, this.spans, box, x, this.profileVis, this.profileRain && !gridRain, gridRain, $("wx-profile-thunder").checked);
     this.profileReadout();
   }
 
   profileReadout(nm) {
     const node = $("profile-weather");
-    if (flightPanel.weather?.scripted) {
+    if (flightPanel.weather?.scripted && !flightPanel.weather.live) {
       node.hidden = false;
       node.textContent = "Weather layers unavailable during scripted missions.";
       return;
     }
-    node.hidden = !this.weather || !(this.profileVis || this.profileRain);
-    if (node.hidden) return;
-    const labels = ["Saved " + this.weather.time];
-    if (nm == null) {
-      if (this.profileVis) labels.push("Shading · Visibility");
-      if (this.profileRain) labels.push("Precipitation");
-    } else {
-      const region = this.weather.regionAt(ProfileTerrain.position(profilePanel.legs, nm));
-      if (this.profileVis) labels.push(shortVisibility(region?.visibility) || "Visibility unavailable");
-      if (this.profileRain) labels.push(precip(region)?.text ||
-        (region?.precipitation === "None" ? "No precipitation" : "Precipitation unavailable"));
+    node.hidden = !this.weather || nm == null;
+    if (node.hidden) {
+      node.replaceChildren();
+      return;
     }
-    node.textContent = labels.join("   ·   ");
-    if (nm == null && this.profileRain) {
-      for (const [name,color] of Object.entries(RAIN_COLORS)) {
-        const item = element("span"), icon = element("i");
-        icon.style.background = color;
-        item.append(icon, name);
-        node.append(item);
+    const labels = [];
+    const p = ProfileTerrain.position(profilePanel.legs, nm);
+    const ft = profilePanel.profile && profileHeight(profilePanel.profile.path,nm);
+    const pixel = gridPixel(this.weather.grid,p);
+    if (pixel && $("wx-profile-cloud").checked) {
+      const feet = m => intFormat.format(Math.round(m/.3048));
+      labels.push(pixel.cloud > 0 ? feet(this.weather.grid.baseM)+"–"+feet(this.weather.grid.topM)+" ft MSL" : "No cloud");
+    }
+    if (Number.isFinite(ft)) {
+      if ($("wx-profile-wind").checked) {
+        const {east,north} = this.weather.at(p,ft);
+        const knots = Math.round(Math.hypot(east,north));
+        labels.push(knots ? NavData.pad3((Math.atan2(-east,-north)*180/Math.PI+360)%360) + "° / " + knots + " kt" : "Calm");
+      }
+      if ($("wx-profile-ice").checked) {
+        const {baseM,topM} = icingDeck(this.weather);
+        const risk = iceRisk(this.weather,p);
+        if (risk > 0 && ft*.3048 > baseM && ft*.3048 < topM)
+          labels.push(this.weather.grid ? "In icing zone" : "Icing · "+["","Low","Low–medium","Elevated","High"][risk]);
+      }
+      if ($("wx-profile-turbulence").checked) {
+        const strength = turbulenceStrength(this.weather,p,ft,profilePanel.terrain);
+        if (strength != null) labels.push("Turbulence · " + (strength <= 0 ? "None" :
+          strength < 1 ? "Low" : strength < 4 ? "Moderate" : strength < 16 ? "Elevated" : "High"));
       }
     }
+    const region = this.weather.regionAt(p);
+    if (pixel && this.profileRain) {
+      const level = PRECIP_SCALE.filter(([start]) => pixel.rain >= start).length;
+      labels.push(pixel.rain > .2 ? "Precipitation · " + level + "/5" : "No precipitation");
+    }
+    if ($("wx-profile-thunder").checked) {
+      const risk = thunderRisk(region);
+      if (risk != null) labels.push("Thunderstorms · " + (risk ? THUNDER_SCALE[risk-1][2] : "None"));
+    }
+    if (this.profileVis) labels.push(shortVisibility(region?.visibility) || "Visibility unavailable");
+    if (this.profileRain && !this.weather.grid) labels.push(precip(region)?.text ||
+      (region?.precipitation === "None" ? "No precipitation" : "Precipitation unavailable"));
+    node.hidden = !labels.length;
+    node.textContent = labels.join("   ·   ");
   }
 }

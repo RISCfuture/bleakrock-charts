@@ -9,6 +9,7 @@ import subprocess
 import sys
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 if __package__:
     from . import atlas_routes
@@ -65,6 +66,32 @@ def verify_edition(index, charts, edition=None, game_build=None):
             )
 
 
+def atlas_template(filename):
+    """Inline the selected Lucide icons so nested and offline pages need no icon requests."""
+    page = (SITE / filename).read_text(encoding="utf-8")
+    source = SITE.parent / "lucide"
+    license_text = (source / "LICENSE").read_text(encoding="utf-8").replace("---", "")
+    icons = {}
+    for path in sorted(source.glob("*.svg")):
+        svg = path.read_text(encoding="utf-8")
+        icons[path.stem] = svg[svg.index("<svg") :].strip()
+
+    def image(name):
+        svg = icons[name].replace("currentColor", "#102546")
+        return "data:image/svg+xml," + quote(" ".join(svg.split()))
+
+    symbols = []
+    for name, svg in icons.items():
+        shapes = svg.split(">", 1)[1].removesuffix("</svg>").strip()
+        symbols.append(f'<symbol id="i-{name}" viewBox="0 0 24 24">{shapes}</symbol>')
+    return (
+        page.replace("__LUCIDE_LICENSE__", f"<!-- {license_text.strip()} -->")
+        .replace("__LUCIDE_SYMBOLS__", "\n".join(symbols))
+        .replace("__FAVICON__", image("crosshair"))
+        .replace("__SELECT_CHEVRON__", image("chevron-down"))
+    )
+
+
 def write_frontend(output, repository, index):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository, flags=re.ASCII):
         raise ValueError("Use OWNER/REPOSITORY for --repository")
@@ -77,7 +104,7 @@ def write_frontend(output, repository, index):
         (output / "features.json").write_text(
             json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n"
         )
-    page = (SITE / "index.html").read_text(encoding="utf-8")
+    page = atlas_template("index.html")
     if index.get("preview"):
         page = page.replace(
             "__REPOSITORY_URL__/releases/download/__EDITION__/Bleakrock-Pilot-Chart-Pack.zip",
@@ -100,6 +127,21 @@ def write_frontend(output, repository, index):
         "navdata.js",
         "routes.js",
         "weather.js",
+        "moving.css",
+        "instruments.css",
+        "overlays.css",
+        "help.js",
+        "help.css",
+        "environment.js",
+        "atmosphere.js",
+        "overlays.js",
+        "vertical.js",
+        "diagram.js",
+        "moving.js",
+        "services.js",
+        "meteogram.js",
+        "instruments.js",
+        "survey.json",
         "layers.js",
         "ruler.js",
         "layers.css",
@@ -126,7 +168,7 @@ def write_frontend(output, repository, index):
         repository,
         index,
         page,
-        (SITE / "404.html").read_text(encoding="utf-8"),
+        atlas_template("404.html"),
     )
     for filename, query in OLD_LINKS.items():
         target = escape(f"index.html{query}", quote=True)

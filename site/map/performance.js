@@ -258,7 +258,7 @@ class FlightPerformance {
       return {seconds, fuel, totalSeconds, totalFuel, overCapacity: totalFuel > capacity,
         kt, windKt, windFrom, heading};
     });
-    return {cruise, rows, profile: {path, toc, tod, altitude}, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
+    return {cruise, rows, segments, clock: this.clock, profile: {path, toc, tod, altitude}, total: {nm, seconds: totalSeconds, gameSeconds: totalSeconds * this.clock,
       fuel: totalFuel, capacity, overCapacity: totalFuel > capacity, kt: nm * 3600 / totalSeconds}};
   }
 }

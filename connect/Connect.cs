@@ -3,7 +3,7 @@ using System.Globalization;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Bleakrock.Connect), "Bleakrock Connect", "0.1.0", "Bleakrock Charts")]
+[assembly: MelonInfo(typeof(Bleakrock.Connect), "Bleakrock Connect", "0.3.0", "Bleakrock Charts")]
 [assembly: MelonGame("Mythwright", "Deadstick - Bush Pilot Simulator")]
 
 namespace Bleakrock
@@ -11,7 +11,10 @@ namespace Bleakrock
     public sealed class Connect : MelonMod
     {
         private Bridge bridge;
-        private float nextSample;
+        private TabletPanel tablet;
+        private float nextSample, nextEnvironment;
+        private int revision;
+        private bool warnedEnvironment, warnedExtra;
         private bool warned;
 
         public override void OnInitializeMelon()
@@ -19,6 +22,8 @@ namespace Bleakrock
             try
             {
                 bridge = new Bridge();
+                tablet = new TabletPanel(bridge);
+                LoggerInstance.Msg("F7 opens tablet access (off by default).");
                 LoggerInstance.Msg("Listening on " + Bridge.Prefix + " (read-only, pairing required)");
             }
             catch (Exception e)
@@ -29,28 +34,15 @@ namespace Bleakrock
 
         public override void OnDeinitializeMelon()
         {
+            if (tablet != null) tablet.Dispose();
+            tablet = null;
             if (bridge != null) bridge.Dispose();
             bridge = null;
         }
 
         public override void OnGUI()
         {
-            if (bridge == null) return;
-            string origin = bridge.PendingOrigin;
-            if (origin == null) return;
-            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F8)
-            {
-                bridge.Approve(origin);
-                Event.current.Use();
-                return;
-            }
-            float width = Mathf.Min(570, Screen.width - 16);
-            var style = new GUIStyle(GUI.skin.box);
-            style.fontSize = 18;
-            style.alignment = TextAnchor.MiddleCenter;
-            GUI.depth = -100;
-            GUI.Box(new Rect((Screen.width - width) / 2, 24, width, 82),
-                "Bleakrock Connect   /   " + origin + "\nPress F8 to share aircraft telemetry for this session.", style);
+            if (tablet != null) tablet.Draw();
         }
 
         // Game objects stay on the main thread. The HTTP worker only sees copies.
@@ -58,10 +50,12 @@ namespace Bleakrock
         {
             if (bridge == null || Time.realtimeSinceStartup < nextSample) return;
             nextSample = Time.realtimeSinceStartup + 0.1f;
-            if (!bridge.Active) return;
+            if (!bridge.Active) { nextEnvironment = 0; return; }
             try
             {
-                bridge.Publish(Sample());
+                string packet = Sample();
+                if (packet == null) nextEnvironment = 0;
+                bridge.Publish(packet);
                 warned = false;
             }
             catch (Exception e)
@@ -72,7 +66,28 @@ namespace Bleakrock
             }
         }
 
-        private static string Sample()
+        private void UpdateEnvironment()
+        {
+            try
+            {
+                LiveWeather.OnUpdate();
+                if (Time.realtimeSinceStartup < nextEnvironment) return;
+                nextEnvironment = Time.realtimeSinceStartup + 5f;
+                string weather = LiveWeather.Sample();
+                string airports = Instruments.Airports();
+                bridge.PublishEnvironment("{\"v\":1,\"weather\":" + (weather ?? "null") +
+                    ",\"airports\":" + (airports ?? "{}") + "}");
+                revision++;
+                warnedEnvironment = false;
+            }
+            catch (Exception e)
+            {
+                if (!warnedEnvironment) LoggerInstance.Warning("Environment unavailable: " + e.Message);
+                warnedEnvironment = true;
+            }
+        }
+
+        private string Sample()
         {
             Player p = Player.LocalPlayer;
             if (p == null || !p.IsPlayerReady() || p.IsRestoringSave()) return null;
@@ -84,16 +99,27 @@ namespace Bleakrock
             if (world == null || ocean == null || body == null) return null;
             Transform t = plane.transform;
             Vector3 position = t.position - world.transform.position;
-            Vector3 v = body.linearVelocity;
+            // Deadstick advects the airborne transform separately from the rigidbody.
+            Vector3 v = plane.GetVelocityWorldFrame();
             float msl = t.position.y - ocean.transform.position.y;
             float heading = Mathf.Repeat(Mathf.Atan2(t.forward.x, t.forward.z) * Mathf.Rad2Deg, 360f);
             if (float.IsNaN(position.sqrMagnitude + v.sqrMagnitude + heading + msl) ||
                 float.IsInfinity(position.sqrMagnitude + v.sqrMagnitude + heading + msl)) return null;
+            UpdateEnvironment();
+            string extra = null;
+            try { extra = Instruments.AircraftData(plane); warnedExtra = false; }
+            catch (Exception e)
+            {
+                if (!warnedExtra) LoggerInstance.Warning("Instruments unavailable: " + e.Message);
+                warnedExtra = true;
+            }
             return string.Format(CultureInfo.InvariantCulture,
                 "{{\"v\":1,\"state\":\"ready\",\"x\":{0:F2},\"z\":{1:F2},\"altitudeM\":{2:F2}," +
                 "\"eastMps\":{3:F3},\"northMps\":{4:F3},\"upMps\":{5:F3},\"heading\":{6:F2}," +
-                "\"paused\":{7},\"onFoot\":{8}}}", position.x, position.z, msl, v.x, v.z, v.y, heading,
-                GameTime.paused || Time.timeScale == 0 ? "true" : "false", p.IsPlayerOnFoot() ? "true" : "false");
+                "\"paused\":{7},\"onFoot\":{8},\"environment\":{9},\"extra\":{10}}}",
+                position.x, position.z, msl, v.x, v.z, v.y, heading,
+                GameTime.paused || Time.timeScale == 0 ? "true" : "false", p.IsPlayerOnFoot() ? "true" : "false",
+                revision, extra ?? "{}");
         }
     }
 }

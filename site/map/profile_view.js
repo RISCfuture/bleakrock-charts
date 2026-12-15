@@ -23,6 +23,69 @@ function profileInterval(target) {
   return base * [1, 2, 2.5, 5, 10].find(n => n * base >= target);
 }
 
+// Use the same corridor maximum and flight path as the strike calculation.
+// Split at both sets of vertices and solve each threshold crossing on the
+// two linear segments. Never bridge a gap in the survey.
+function profileClearance(samples, path) {
+  const bands = [];
+  let i = 0, j = 0, previous;
+  while (i < samples.length || j < path.length) {
+    const nm = Math.min(samples[i]?.nm ?? Infinity, path[j]?.nm ?? Infinity);
+    if (samples[i]?.nm === nm) i++;
+    if (path[j]?.nm === nm) j++;
+    const ft = profileHeight(samples, nm);
+    if (ft === null) { previous = null; continue; }
+    const delta = profileHeight(path, nm) - ft;
+    if (previous && nm > previous.nm) {
+      const cuts = [0, 1];
+      for (const threshold of [500, 1000]) {
+        const t = (threshold - previous.delta) / (delta - previous.delta);
+        if (t > 0 && t < 1) cuts.push(t);
+      }
+      cuts.sort((a, b) => a - b);
+      const at = t => ({nm: previous.nm + (nm - previous.nm) * t, ft: previous.ft + (ft - previous.ft) * t});
+      for (let k = 1; k < cuts.length; k++) {
+        const a = cuts[k - 1], b = cuts[k];
+        const clearance = previous.delta + (delta - previous.delta) * (a + b) / 2;
+        if (clearance > 1000) continue;
+        const limit = clearance <= 500 ? 500 : 1000;
+        const start = at(a), end = at(b), band = bands.at(-1);
+        if (band?.limit === limit && Math.abs(band.points.at(-1).nm - start.nm) < 1e-8)
+          band.points.push(end);
+        else bands.push({limit, points: [start, end]});
+      }
+    }
+    previous = {nm, ft, delta};
+  }
+  return bands;
+}
+
+// Project each surveyed structure onto every pass within the corridor.
+// A bend can see the same structure from both legs. Show it once, at the
+// closest station, but retain later passes on a return or crossing route.
+function profileObstacles(legs, obstacles) {
+  const result = [];
+  for (const item of obstacles) {
+    let previous;
+    for (const leg of legs) {
+      const x = item.x - leg.from.x, z = item.z - leg.from.z;
+      const along = x * leg.dx + z * leg.dz;
+      if ((leg === legs[0] && along < 0) || (leg === legs.at(-1) && along > leg.nm * NM_M)) continue;
+      const offset = Math.max(0, Math.min(leg.nm * NM_M, along));
+      const distance = Math.hypot(x - offset * leg.dx, z - offset * leg.dz);
+      if (distance > ProfileTerrain.halfWidth) continue;
+      const nm = leg.total - leg.nm + offset / NM_M;
+      if (previous && nm - previous.nm < 2 * ProfileTerrain.halfWidth / NM_M) {
+        if (previous.distance <= distance) continue;
+        result.pop();
+      }
+      previous = {...item, distance, nm};
+      result.push(previous);
+    }
+  }
+  return result.sort((a, b) => a.nm - b.nm);
+}
+
 class ProfilePanel {
   constructor(build) {
     this.build = build;
@@ -30,6 +93,9 @@ class ProfilePanel {
     this.layer = L.layerGroup();
     this.chart = $("profile-chart");
     this.readout = $("profile-readout");
+    this.key = element("div", "", "profile-key profile-supplement");
+    this.chart.before(this.key);
+    $("profile-obstacles").addEventListener("change", () => { this.obstacleError = false; });
     this.resize = new ResizeObserver(() => {
       if (this.route && this.chart.clientWidth && this.chart.clientWidth !== this.width) this.draw();
     });
@@ -49,7 +115,7 @@ class ProfilePanel {
     }
     this.loading = false;
     this.render();
-    if ($("wx-field").value === "terrain") layers.draw();
+    if (["terrain", "turbulence"].includes($("wx-field").value) || $("wx-wind").checked) layers.draw();
   }
 
   hide() {
@@ -81,13 +147,17 @@ class ProfilePanel {
     // Make room for the panel even when the entire island fits onscreen.
     // Leaflet would otherwise center it *under* the panel at overview zoom.
     map.setMaxBounds(null);
-    map.fitBounds(L.latLngBounds(points), {paddingTopLeft: [32, beside ? 78 : top],
-      paddingBottomRight: [beside ? right : 54, 32], maxZoom: assets.maxZoom, animate: false});
+    const bottom = beside ? Math.min(size.y * .4, 36 + $("outlook-row").offsetHeight +
+      $("layer-key").offsetHeight + ($("outlook-row").hidden ? 0 : 10)) : 32;
+    const left = beside && !$("level-row").hidden ? 104 : 32;
+    map.fitBounds(L.latLngBounds(points), {paddingTopLeft: [left, beside ? 78 : top],
+      paddingBottomRight: [beside ? right : 54, bottom], maxZoom: assets.maxZoom, animate: false});
     map.setMaxBounds(bounds.pad(.08).extend(map.getBounds()));
   }
 
   update(route, profile, message) {
     if (route !== this.route) {
+      this.clearCursor();
       this.route = route;
       this.legs = ProfileTerrain.legs(route);
       this.samples = null;
@@ -100,7 +170,7 @@ class ProfilePanel {
 
   render() {
     if (!this.route) return;
-    this.clearCursor();
+    this.clearCursor(true);
     this.layer.clearLayers();
     this.preview(Boolean(plan.pending || plan.dragging));
     for (const edge of ProfileTerrain.edges(this.legs)) {
@@ -127,12 +197,20 @@ class ProfilePanel {
   }
 
   draw() {
-    this.clearCursor();
+    const focus = this.chart.contains(document.activeElement), station = this.cursorStation;
+    this.clearCursor(true);
     const width = this.width = this.chart.clientWidth;
     if (!width) return;
     const total = this.legs.at(-1).total, profile = this.profile;
     const samples = this.samples || [];
-    const peak = samples.reduce((ft, s) => Math.max(ft, s.ft || 0), profile?.altitude || 0);
+    this.key.replaceChildren();
+    const clearance = $("profile-clearance").checked && profile && samples.length;
+    if (clearance) this.key.append(element("span", "≤ 1,000 ft", "profile-yellow-key"),
+      element("span", "≤ 500 ft", "profile-red-key"));
+    const obstacles = $("profile-obstacles").checked ? this.obstacles() : [];
+    const peak = Math.max(moving?.peak() || 0,
+      obstacles.reduce((ft, s) => Math.max(ft, s.top_ft), 0),
+      samples.reduce((ft, s) => Math.max(ft, s.ft || 0), profile?.altitude || 0));
     const compact = width < 470;
     const increment = profileInterval(Math.max(500, peak * 1.08) / (compact ? 4 : 5));
     const ceiling = Math.max(increment, Math.ceil(peak * 1.08 / increment) * increment);
@@ -152,6 +230,8 @@ class ProfilePanel {
     profileSvg("path", {d: "M0,6L6,0", stroke: "#51412c", opacity: .32}, hatch);
     const box = {x: left, y: top, width: right - left, height: bottom - top};
     profileSvg("rect", {...box, fill: "url(#profile-sky)"}, svg);
+    drawVerticalWeather(svg, {box, x, y, total, ceiling, legs: this.legs, profile,
+      terrain: this.terrain, weather: layers.weather});
     layers.profile(svg, box, x, this.legs);
     const label = (x, y, text, anchor = "end", cls = "") =>
       profileSvg("text", {x, y, "text-anchor": anchor, class: cls}, svg, text);
@@ -188,6 +268,12 @@ class ProfilePanel {
       if (estimated) profileSvg("rect", {...box, x: x(samples[i].nm),
         width: x(samples[j - 1].nm) - x(samples[i].nm), fill: "url(#estimated)"}, land);
     });
+    if (clearance) {
+      for (const band of profileClearance(samples, profile.path)) {
+        profileSvg("polyline", {points: points(band.points), class: "clearance-" + band.limit,
+          "stroke-width": 4, "stroke-linejoin": "round", fill: "none"}, svg);
+      }
+    }
     label(left - 6, 18, "ft MSL");
     for (let ft = 0; ft <= ceiling; ft += increment) {
       label(left - 6, y(ft) + 4, intFormat.format(ft));
@@ -214,6 +300,7 @@ class ProfilePanel {
         lastLabel = at + gap(leg.to) / 2;
       }
     }
+    const visible = this.drawObstacles(svg, obstacles, x, y);
     if (profile) {
       const path = {points: points(profile.path), fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round"};
       profileSvg("polyline", {...path, stroke: "white", "stroke-width": 5}, svg);
@@ -224,9 +311,50 @@ class ProfilePanel {
       }
       for (const hit of this.strikes) strikeSymbol(svg, x(hit.nm), y(hit.ft));
     }
+    moving?.profile(svg, {x, y, box, total});
     this.chart.replaceChildren(svg);
     this.summary();
-    this.enableCursor(svg, {left, right, top, bottom, x, total});
+    this.enableCursor(svg, {left, right, top, bottom, x, total, visible, station});
+    if (focus) svg.focus({preventScroll: true});
+  }
+
+  obstacles() {
+    if (this.obstacleList) {
+      this.key.append(element("span", "Stock structures ≥ 20 ft", "profile-obstacle-key"));
+      return profileObstacles(this.legs, this.obstacleList);
+    }
+    if (!this.obstacleError && !this.fetchingObstacles) {
+      this.fetchingObstacles = true;
+      loadSurvey().then(data => { this.obstacleList = data.obstacles; })
+        .catch(() => { this.obstacleError = true; })
+        .finally(() => {
+          this.fetchingObstacles = false;
+          if (this.route && $("profile-obstacles").checked) this.draw();
+        });
+    }
+    this.key.append(element("span", this.obstacleError ? "Obstacle survey unavailable." : "Loading obstacles…"));
+    return [];
+  }
+
+  drawObstacles(svg, obstacles, x, y) {
+    // At overview scales retain the highest top for overlapping markers.
+    const visible = [];
+    for (const item of obstacles) {
+      const previous = visible.at(-1);
+      if (previous && x(item.nm) - x(previous.nm) < 5) {
+        if (previous.top_ft >= item.top_ft) continue;
+        visible.pop();
+      }
+      visible.push(item);
+    }
+    for (const item of visible) {
+      const cx = x(item.nm), cy = y(item.top_ft);
+      const g = profileSvg("g", {class: "profile-obstacle"}, svg);
+      profileSvg("title", {}, g, item.kind + " · " + intFormat.format(Math.round(item.top_ft)) + " ft MSL");
+      profileSvg("line", {x1: cx, x2: cx, y1: y(item.base_ft), y2: cy, stroke: "#283444", "stroke-width": 2}, g);
+      profileSvg("circle", {cx, cy, r: 2.6, stroke: "white", fill: "#283444"}, g);
+    }
+    return visible;
   }
 
   values(items) {
@@ -246,16 +374,18 @@ class ProfilePanel {
       ["Descent", nm(this.legs.at(-1).total - tod)]]);
   }
 
-  clearCursor() {
+  clearCursor(preserve = false) {
     this.dot?.remove();
     this.dot = null;
+    if (!preserve) this.cursorStation = null;
   }
 
-  enableCursor(svg, {left, right, top, bottom, x, total}) {
+  enableCursor(svg, {left, right, top, bottom, x, total, visible, station}) {
     let nm = 0;
     const guide = profileSvg("line", {y1: top, y2: bottom, stroke: "#102546", visibility: "hidden"}, svg);
     const inspect = value => {
       nm = Math.max(0, Math.min(value, total));
+      this.cursorStation = nm;
       guide.setAttribute("x1", x(nm));
       guide.setAttribute("x2", x(nm));
       guide.setAttribute("visibility", "visible");
@@ -265,8 +395,14 @@ class ProfilePanel {
         fillColor: "#102546", fillOpacity: 1, interactive: false, className: "profile-cursor"}).addTo(this.layer);
       else this.dot.setLatLng(position);
       const feet = value => value == null ? "—" : intFormat.format(Math.round(value)) + " ft";
-      this.values([["", nm.toFixed(1) + " NM"], ["Flight", feet(this.profile && profileHeight(this.profile.path, nm))],
-        ["Terrain", feet(this.samples && profileHeight(this.samples, nm))]]);
+      const altitude = this.profile && profileHeight(this.profile.path, nm);
+      const ground = this.samples && profileHeight(this.samples, nm);
+      const values = [["", nm.toFixed(1) + " NM"], ["Flight", feet(altitude)], ["Terrain", feet(ground)]];
+      if ($("profile-clearance").checked && altitude != null && ground != null)
+        values.push(["Clearance", feet(altitude - ground)]);
+      const near = visible.reduce((best, p) => Math.abs(p.nm - nm) < Math.abs((best?.nm ?? Infinity) - nm) ? p : best, null);
+      if (near && Math.abs(x(near.nm) - x(nm)) <= 5) values.push([near.kind, feet(near.top_ft)]);
+      this.values(values);
     };
     svg.onpointermove = svg.onpointerdown = event => {
       inspect((event.clientX - svg.getBoundingClientRect().left - left) / (right - left) * total);
@@ -282,5 +418,6 @@ class ProfilePanel {
       this.clearCursor();
       this.summary();
     };
+    if (station != null) inspect(station);
   }
 }

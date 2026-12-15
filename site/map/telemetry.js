@@ -3,23 +3,49 @@
 const LINK_MESSAGES = {
   idle: ["Bleakrock Connect", "Run Deadstick with the mod on this PC."],
   connecting: ["Connecting", "Looking for Deadstick on this PC…"],
-  pairing: ["Pairing", "Press F8 in Deadstick to connect this tab."],
   waiting: ["Connected", "Waiting for an aircraft. Load a flight in Deadstick."],
   stale: ["No update", "Waiting for fresh simulator data."],
   offline: ["Offline", "Check that Deadstick and Bleakrock Connect are running on this PC."],
+  retrying: ["Reconnecting", "Waiting for the gaming PC. Check Wi-Fi and tablet access in Deadstick."],
+  full: ["Device limit", "Use F7 in Deadstick to disconnect an unused device."],
   busy: ["Busy", "Another tab is waiting for approval. Try again shortly."],
   expired: ["Pairing expired", "Connect again and press F8 in Deadstick."],
   unsupported: ["Incompatible data", "Check the Bleakrock Connect version."]
 };
 
+const TABLET_MESSAGES = {
+  idle: ["Bleakrock Connect", "Connect to the gaming PC for live flight data."],
+  connecting: ["Connecting", "Contacting Deadstick…"],
+  offline: ["Offline", "Check Wi-Fi and tablet access on the gaming PC."]
+};
+
+function openConnectSetup() {
+  $("sim-install-dialog").showModal();
+}
+
+function connectSetupButton() {
+  const setup = button("Install Connect", openConnectSetup, "text-link connect-setup");
+  setup.title = "Download and install Bleakrock Connect for live weather";
+  setup.setAttribute("aria-haspopup", "dialog");
+  setup.setAttribute("aria-controls", "sim-install-dialog");
+  setup.prepend(icon("download"));
+  return setup;
+}
+
 class TelemetryPanel {
   constructor() {
     this.link = new BleakrockLink(sample => this.show(sample));
-    this.airports = [...nav.byIdent.values()].flat().filter(p => p.kind === "APT");
+    this.instruments = new InstrumentStrip();
     this.button = $("telemetry");
     this.strip = $("instruments");
     this.button.disabled = false;
-    $("sim-install").onclick = () => $("sim-install-dialog").showModal();
+    $("sim-install").onclick = openConnectSetup;
+    for (const row of document.querySelectorAll(".weather-sources")) row.append(connectSetupButton());
+    if (this.link.lan) {
+      $("sim-setup-intro").textContent = "Bleakrock Connect is already running on the PC serving this page. " +
+        "For live weather, tap Connect in Telemetry and approve the matching code with F8 in Deadstick. " +
+        "The ZIP below is for installation on a Windows gaming PC.";
+    }
     this.button.onclick = () => {
       if (!this.strip.hidden && this.link.token && !this.link.paired) this.link.disconnect();
       this.toggle(this.strip.hidden);
@@ -29,11 +55,11 @@ class TelemetryPanel {
       this.link.connect();
     };
     $("sim-stop").onclick = () => this.link.disconnect();
-    $("sim-center").onclick = () => this.center();
     // The bottom strip occupies its own row, including when a message wraps.
     this.resize = new ResizeObserver(() => map.invalidateSize({animate: false}));
     this.resize.observe($("map"));
     this.show({state:"idle"});
+    if (this.link.lan) this.toggle(true);
     if (this.link.resume()) {
       this.keepView = true;
       this.toggle(true);
@@ -81,9 +107,11 @@ class TelemetryPanel {
     const ready = state === "ready";
     const active = Boolean(this.link.token);
     this.positionMarker(ready ? sample : null);
+    const code = state === "pairing" && this.link.token.slice(0,6).toUpperCase();
     const [label, message] = ready ?
       [sample.paused ? "Paused" : sample.onFoot ? "On foot" : "Live", this.position ? "" : "Off chart"] :
-      LINK_MESSAGES[state];
+      code ? ["Pairing", "Match code " + code + " in Deadstick, then press F8 on the PC."] :
+      (this.link.lan && TABLET_MESSAGES[state]) || LINK_MESSAGES[state];
     this.strip.dataset.state = state;
     this.strip.classList.toggle("paused", Boolean(sample.paused));
     this.button.classList.toggle("enabled", this.link.paired === true);
@@ -94,20 +122,38 @@ class TelemetryPanel {
     set("sim-status", label);
     set("sim-message", message);
     $("sim-data").hidden = !ready;
-    $("sim-center").hidden = !this.position;
-    $("sim-install").hidden = active;
+    $("sim-install").hidden = active || this.link.lan;
     $("sim-connect").hidden = active;
     $("sim-stop").hidden = !active;
-    if (!ready) return;
+    this.latest = ready ? sample : null;
+    drawPlateAircraft(this.latest);
+    const progress = moving.show(this.latest);
+    this.instruments.show(this.latest, progress);
+    flightPanel.setAircraft(this.latest, progress);
+    layers.setAircraft(this.latest);
+    this.environment(this.latest);
+  }
 
-    const nearest = this.airports.reduce((a,b) => NavData.distance(sample,a) <= NavData.distance(sample,b) ? a : b);
-    const climb = Math.round(sample.fpm / 10) * 10;
-    set("sim-speed", String(Math.round(sample.knots)));
-    set("sim-track", sample.track === null ? "—" : NavData.pad3(sample.track) + "°");
-    set("sim-heading", NavData.pad3(sample.heading) + "°");
-    set("sim-alt", intFormat.format(Math.round(sample.feet)));
-    set("sim-vs", climb ? (climb > 0 ? "+" : "−") + intFormat.format(Math.abs(climb)) : "0");
-    set("sim-nearest", nearest.ident);
-    set("sim-range", NavData.distance(sample,nearest).toFixed(1));
+  // Fetch the larger weather grid once per revision. A disconnect, a new
+  // pairing or a stale revision must never leave old reports marked live.
+  async environment(sample) {
+    const revision = sample?.environment;
+    if (!revision) {
+      this.revision = this.pending = null;
+      clearTimeout(this.expiry);
+      flightPanel.setLive(null);
+      return;
+    }
+    if (this.pending || this.revision === revision) return;
+    const token = this.link.token;
+    const request = this.pending = this.link.request("environment", token);
+    const snapshot = await request.catch(() => null);
+    if (this.pending !== request || this.link.token !== token) return;
+    this.pending = null;
+    this.revision = revision;
+    if (snapshot?.v !== 1 || (!snapshot.weather && !snapshot.airports)) return;
+    clearTimeout(this.expiry);
+    this.expiry = setTimeout(() => flightPanel.setLive(null), 13000);
+    flightPanel.setLive(snapshot);
   }
 }

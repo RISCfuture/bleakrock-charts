@@ -5,11 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   __METADATA__
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23102546' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='10.5'/%3E%3Cpath d='M16 1v10m0 10v10M1 16h10m10 0h10'/%3E%3C/svg%3E">
+  __LUCIDE_LICENSE__
+  <link rel="icon" href="__FAVICON__">
   <link rel="stylesheet" href="__BASE__vendor/leaflet.css">
+  <style>:root { --select-chevron: url("__SELECT_CHEVRON__"); }</style>
   <link rel="stylesheet" href="__BASE__style.css">
   <link rel="stylesheet" href="__BASE__layers.css">
   <link rel="stylesheet" href="__BASE__telemetry.css">
+  <link rel="stylesheet" href="__BASE__moving.css">
+  <link rel="stylesheet" href="__BASE__instruments.css">
+  <link rel="stylesheet" href="__BASE__overlays.css">
+  <link rel="stylesheet" href="__BASE__help.css">
+  <script defer src="__BASE__help.js"></script>
   <script defer src="__BASE__vendor/leaflet.js"></script>
   <script defer src="__BASE__navdata.js"></script>
   <script defer src="__BASE__routes.js"></script>
@@ -23,29 +30,23 @@
   <script defer src="__BASE__ruler.js"></script>
   <script defer src="__BASE__connect.js"></script>
   <script defer src="__BASE__telemetry.js"></script>
+  <script defer src="__BASE__environment.js"></script>
+  <script defer src="__BASE__atmosphere.js"></script>
+  <script defer src="__BASE__overlays.js"></script>
+  <script defer src="__BASE__vertical.js"></script>
+  <script defer src="__BASE__diagram.js" data-survey="__BASE__survey.json"></script>
+  <script defer src="__BASE__moving.js"></script>
+  <script defer src="__BASE__services.js"></script>
+  <script defer src="__BASE__meteogram.js"></script>
+  <script defer src="__BASE__instruments.js"></script>
   <script defer src="__BASE__app.js"></script>
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
-    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0H4ZM12 5v2M5.5 8l1.4 1.4M4 14h2M18 14h2M13 13l4-5"/><circle cx="12" cy="14" r="1.6"/></symbol>
-    <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m3 21 4-4m-2-5 7 7m-7-7 2-2m5 9 2-2M6 13a3.6 3.6 0 0 0 5 5M21 3l-4 4m-5-2 7 7m-7-7-2 2m9 5-2 2m-4-8a3.6 3.6 0 0 1 5 5M3 3l18 18"/></symbol>
-    <symbol id="i-target" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5"/><path d="M16 1v10m0 10v10M1 16h10m10 0h10"/><circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 16v4h16v-4"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
-    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="m2 16 14-14 6 6L8 22ZM5 13l2 2m1-5 3 3m0-6 2 2m1-5 3 3"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></symbol>
-    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
-    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></symbol>
-    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
+    __LUCIDE_SYMBOLS__
   </svg>
   <header class="masthead">
-    <h1><svg class="brand-mark" aria-hidden="true"><use href="#i-target"/></svg><strong>Bleakrock</strong><span>Chart atlas</span></h1>
+    <h1><svg class="brand-mark" aria-hidden="true"><use href="#i-crosshair"/></svg><strong>Bleakrock</strong><span>Chart atlas</span></h1>
     <a class="download" href="__REPOSITORY_URL__/releases/download/__EDITION__/Bleakrock-Pilot-Chart-Pack.zip" aria-label="Download chart pack" title="Download chart pack">
       <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download chart pack</span>
     </a>
@@ -66,48 +67,88 @@
       <div class="wx-head">
         <h2>Layers</h2>
         <button class="text-link" id="wx-reset">Reset</button>
-        <button class="icon-button" id="wx-close" aria-label="Close layers"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button class="icon-button" id="wx-close" aria-label="Close layers"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <div class="wx-body">
         <div class="wx-import">
-          <span id="wx-status"></span>
-          <button class="text-link" id="wx-upload" aria-haspopup="dialog">Upload .dsg</button>
-          <button class="icon-button" id="wx-remove" hidden title="Remove save" aria-label="Remove save"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <div class="help-row"><span id="wx-status"></span><button type="button" class="help" id="wx-source-help" aria-label="About weather sources" data-help="Connect to Deadstick or upload a save to see weather and airport services."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+          <div class="weather-sources">
+            <button class="text-link" id="wx-upload" aria-haspopup="dialog" aria-controls="weather-dialog">Upload .dsg</button>
+            <button class="icon-button" id="wx-remove" hidden title="Remove save" aria-label="Remove save"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
         </div>
         <p class="wx-note" id="wx-note"></p>
         <form id="wx-options">
           <fieldset>
-            <legend class="sr-only">Map layers</legend>
-            <label>Shading<select id="wx-field">
+            <legend>Conditions</legend>
+            <div class="help-select"><label for="wx-field">Shading</label><button type="button" class="help" id="shading-help" aria-label="About map shading" data-help="Choose one field to shade the chart. Satellite imagery requires a live connection."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button><select id="wx-field">
               <option value="">Off</option>
               <option value="visibility">Visibility</option>
               <option value="humidity">Relative humidity</option>
+              <option value="temp">Temperature</option>
+              <option value="spread">Dew point spread</option>
+              <option value="cloud">Satellite</option>
+              <optgroup label="Model guidance">
+                <option value="ice">Icing</option>
+                <option value="thunder">Thunderstorms</option>
+                <option value="turbulence">Turbulence</option>
+              </optgroup>
               <option value="terrain">Terrain hazards</option>
-            </select></label>
+            </select></div>
             <label id="wx-buffer-row" hidden>Caution, ft<select id="wx-buffer"><option>500</option><option selected>1000</option><option>2000</option></select></label>
-            <label class="wx-check"><input type="checkbox" id="wx-rain">Precipitation</label>
-            <label>Airports<select id="wx-airports">
+            <div class="help-row"><label class="wx-check"><input type="checkbox" id="wx-rain">Precipitation</label><button type="button" class="help" id="wx-rain-help" aria-label="About precipitation" data-help="Live precipitation shows relative intensity. Saves and forecasts use regional precipitation settings."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+            <div class="help-row"><label class="wx-check"><input type="checkbox" id="wx-wind">Wind barbs</label><button type="button" class="help" id="wx-wind-help" aria-label="Reading wind barbs" data-help="The shaft points into the wind. A half barb is 5 kt, a full barb 10 kt and a flag 50 kt. A bare shaft means light wind and a circle means calm."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+            <div class="help-row"><label class="wx-check"><input type="checkbox" id="wx-strikes">Recent lightning</label><button type="button" class="help" id="wx-strikes-help" aria-label="About recent lightning" data-help="Deadstick only reports lightning near the aircraft. Connect to see strikes."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+            <label id="wx-opacity-row" hidden>Opacity<input id="wx-opacity" type="range" min="10" max="95" value="55"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Airports</legend>
+            <div class="help-select"><label for="wx-airports">Labels</label><button type="button" class="help" id="label-help" aria-label="About airport labels" data-help="Zoom in to separate overlapping airport labels. Select a label to open its airport card."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button><select id="wx-airports">
               <option value="">Off</option>
               <option value="visibility">Visibility</option>
+              <option value="category">Flight category</option>
+              <option value="ceiling">Ceiling</option>
+              <option value="wind">Surface wind</option>
+              <option value="density">Density altitude</option>
+              <option value="temp">Temperature</option>
               <option value="present">Present weather</option>
               <option value="fuel">Fuel price / L</option>
               <option value="landing">Landing fee</option>
-            </select></label>
-            <label class="wx-check"><input type="checkbox" id="wx-runways">Centerlines</label>
-            <label id="wx-opacity-row" hidden>Opacity<input id="wx-opacity" type="range" min="10" max="95" value="55"></label>
+            </select></div>
+            <div class="help-row"><label class="wx-check"><input type="checkbox" id="wx-runways">Centerlines</label><button type="button" class="help" id="wx-runways-help" aria-label="About centerlines" data-help="Runway extensions reach 5 NM from each threshold. Ticks mark every nautical mile."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+          </fieldset>
+          <fieldset>
+            <legend>Aircraft</legend>
+            <div class="aircraft-layers">
+              <label class="wx-check"><input type="checkbox" id="moving-vector">Track vector</label>
+              <label class="wx-check"><input type="checkbox" id="moving-trail">Breadcrumbs</label>
+              <div class="help-row"><label class="wx-check"><input type="checkbox" id="moving-range">Fuel range</label><button type="button" class="help" id="moving-range-help" aria-label="About fuel range" data-help="Connect or load a save for position and usable fuel. Range uses cruise settings from Flight and excludes climb, descent and terrain."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+            </div>
           </fieldset>
         </form>
         <p class="wx-note" id="wx-feedback" role="status"></p>
       </div>
     </section>
+    <aside class="surface wx-slider" id="level-row" hidden aria-label="Layer altitude">
+      <label for="overlay-level">ft MSL</label>
+      <output for="overlay-level" id="level-readout"></output>
+      <input type="range" id="overlay-level" min="0" max="18000" step="500" value="5000" aria-label="Altitude in feet MSL" aria-orientation="vertical">
+      <button type="button" id="level-auto"><svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span>FPL</span></button>
+    </aside>
+    <aside class="surface wx-slider" id="outlook-row" hidden aria-label="Forecast">
+      <div><span class="help-row"><label for="outlook-time">Forecast</label><button type="button" class="help" id="outlook-help" aria-label="About forecast time" data-help="Game time. Forecasts use daily regional presets and estimated winds. Changing the forecast leaves flight calculations at current conditions."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></span><output for="outlook-time" id="outlook-clock"></output></div>
+      <button type="button" id="outlook-now" title="Return to current conditions">Now</button>
+      <input type="range" id="outlook-time" min="0" max="24" step="1" value="0" aria-label="Forecast hours from now">
+      <span id="outlook-end"></span>
+    </aside>
     <aside class="surface" id="layer-key" hidden>
-      <button type="button" id="toggle-key" aria-controls="map-key" aria-expanded="true">Legend</button>
+      <button type="button" id="toggle-key" aria-controls="map-key" aria-expanded="true"><span>Legend</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
       <div id="map-key"></div>
     </aside>
     <div class="surface" id="ruler-panel" hidden>
       <output id="ruler-reading"></output>
       <button id="ruler-reset" class="text-link">Clear</button>
-      <button id="ruler-close" class="icon-button" aria-label="Exit ruler"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button id="ruler-close" class="icon-button" aria-label="Exit ruler"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="fpl-tools">
       <button class="fpl-button surface" type="button" id="fpl" aria-label="Flight plan" aria-expanded="false" aria-controls="fpl-panel" title="Flight plan" disabled>FPL</button>
@@ -120,7 +161,7 @@
             <button type="button" role="tab" id="tab-profile" aria-controls="fpl-profile" aria-selected="false" tabindex="-1" disabled>Profile</button>
           </div>
           <button type="button" class="text-link copy-link" id="copy-plan"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
-          <button class="icon-button" type="button" id="fpl-close" aria-label="Close flight plan"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <button class="icon-button" type="button" id="fpl-close" aria-label="Close flight plan"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
         </div>
         <div class="fpl-body" role="tabpanel" id="fpl-route" aria-labelledby="tab-route">
           <form id="route-form">
@@ -128,7 +169,7 @@
             <textarea id="route-text" rows="3" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="APT:MTN V11 VOR:BS V15 APT:ESL" aria-describedby="route-help"></textarea>
             <div class="route-buttons">
               <button type="submit" class="action">Update route</button>
-              <button type="button" class="text-link" id="route-reverse"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>Reverse</button>
+              <button type="button" class="text-link" id="route-reverse"><svg class="icon" aria-hidden="true"><use href="#i-arrow-down-up"/></svg>Reverse</button>
               <button type="button" class="text-link" id="route-clear">Clear</button>
             </div>
           </form>
@@ -181,7 +222,7 @@
             <label class="flight-label" for="flight-aircraft">Aircraft type</label>
             <div class="flight-line">
               <select id="flight-aircraft"></select>
-              <button type="button" id="configure" aria-label="Configure aircraft" title="Configure aircraft" aria-haspopup="dialog">•••</button>
+              <button type="button" id="configure" aria-label="Configure aircraft" title="Configure aircraft" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
             </div>
             <div class="flight-pair">
               <div>
@@ -189,7 +230,7 @@
                 <div class="flight-field"><input id="flight-altitude" inputmode="numeric" autocomplete="off" aria-describedby="flight-message"><span>ft MSL</span></div>
               </div>
               <div>
-                <label class="flight-label" for="flight-weight">Takeoff weight</label>
+                <div class="help-row flight-label"><label for="flight-weight">Takeoff weight</label><button type="button" class="help" id="weight-help" aria-label="About takeoff weight" data-help="Include installed equipment in the takeoff weight."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
                 <div class="flight-field"><input id="flight-weight" inputmode="decimal" autocomplete="off" aria-describedby="flight-message">
                   <select id="weight-unit" aria-label="Weight unit"><option>lb</option><option>kg</option></select>
                 </div>
@@ -197,59 +238,82 @@
             </div>
             <div class="power-label">
               <span id="power-label">Cruise power</span>
-              <button type="button" id="power-help" aria-label="About cruise power" aria-haspopup="dialog" aria-controls="power-dialog" title="About cruise power">?</button>
+              <button type="button" id="power-help" aria-label="About cruise power" aria-haspopup="dialog" aria-controls="power-dialog" title="About cruise power"><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button>
             </div>
             <div id="power-options" role="radiogroup" aria-labelledby="power-label"></div>
+            <div class="sim-import" id="sim-import" hidden>
+              <div class="help-row" id="sim-fuel-row"><span id="sim-fuel"></span><button type="button" class="help" id="sim-fuel-help" aria-label="About usable fuel" data-help=""><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+              <button type="button" class="text-link" id="sim-equipment">Use equipment</button>
+              <button type="button" class="text-link" id="sim-weight">Use weight</button>
+            </div>
             <section class="weather" aria-labelledby="weather-label">
               <div class="flight-line">
                 <h3 id="weather-label">Weather</h3>
-                <div class="weather-actions">
-                  <button type="button" id="weather-remove" class="text-link" aria-label="Remove saved weather" hidden>Remove</button>
+                <button type="button" id="weather-remove" class="text-link" aria-label="Remove saved weather" hidden>Remove</button>
+                <div class="weather-sources">
                   <button type="button" id="weather-upload" class="action" aria-haspopup="dialog" aria-controls="weather-dialog">
                     <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>Upload .dsg</span>
                   </button>
                 </div>
               </div>
-              <p class="flight-warning" id="weather-status" role="status">Using ISA and calm winds until you upload a Deadstick save.</p>
+              <p class="flight-warning" id="weather-status" role="status">Using ISA and calm winds until you connect or upload a Deadstick save.</p>
             </section>
           </div>
           <p class="flight-warning" id="flight-message" role="status"></p>
           <button type="button" id="retry-flight" class="text-link" hidden>Retry performance data</button>
           <section class="cruise-card" id="cruise-card" hidden aria-live="polite">
-            <h3>Estimated cruise performance</h3>
+            <div class="help-row"><h3>Estimated cruise performance</h3><button type="button" class="help" id="cruise-help" aria-label="About cruise estimates" data-help="Fuel flow is per game hour. Estimates cover airborne time only."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
             <dl>
               <div><dt>TAS</dt><dd id="cruise-kt"></dd></div>
               <div><dt>Fuel flow</dt><dd id="cruise-lph"></dd></div>
             </dl>
           </section>
-          <p class="flight-note">Fuel flow is per game hour. Estimates cover airborne time only.</p>
         </div>
         <div class="fpl-body" role="tabpanel" id="fpl-profile" aria-labelledby="tab-profile" hidden>
           <div class="profile-key">
             <span class="profile-path-key">Flight path</span>
-            <span class="profile-terrain-key">Terrain · 0.5 NM wide</span>
+            <span class="profile-terrain-key">Terrain · 0.5 NM wide<button type="button" class="help" id="profile-estimate" aria-label="About hatched terrain" data-help="Hatching marks terrain estimated from the game map. Strike locations there are approximate." hidden><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></span>
             <span><svg id="profile-strike-key" aria-hidden="true" viewBox="-8 -8 16 16" width="1em" height="1em"></svg>Strike</span>
           </div>
           <p class="flight-warning" id="profile-message" role="status"></p>
           <button type="button" id="retry-terrain" class="text-link" hidden>Retry terrain</button>
           <div id="profile-chart"></div>
           <div id="profile-readout"></div>
-          <div id="profile-options" role="group" aria-label="Profile weather">
-            <label><input type="checkbox" id="wx-profile-vis">Visibility</label>
-            <label><input type="checkbox" id="wx-profile-rain">Precipitation</label>
-            <button class="text-link" id="profile-upload" aria-haspopup="dialog">Upload .dsg</button>
+          <div id="profile-options" role="group" aria-label="Profile layers">
+            <button type="button" popovertarget="profile-display">Display<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+            <div popover id="profile-display" class="surface" role="group" aria-label="Profile display">
+              <label><input type="checkbox" id="profile-live" checked>Aircraft</label>
+              <label><input type="checkbox" id="profile-trail">Breadcrumbs</label>
+              <label><input type="checkbox" id="profile-vector">Vector</label>
+              <label><input type="checkbox" id="profile-clearance">Clearance</label>
+              <label><input type="checkbox" id="profile-obstacles">Obstacles</label>
+            </div>
+            <button type="button" popovertarget="profile-conditions">Weather<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+            <div popover id="profile-conditions" class="surface" role="group" aria-label="Profile weather">
+              <label><input type="checkbox" id="wx-profile-cloud">Clouds</label>
+              <label><input type="checkbox" id="wx-profile-freeze">Freezing level</label>
+              <label><input type="checkbox" id="wx-profile-wind">Winds</label>
+              <div class="help-row"><label><input type="checkbox" id="wx-profile-vis">Visibility</label><button type="button" class="help" id="wx-profile-vis-help" aria-label="About profile visibility" data-help="Vertical shading shows regional visibility along the route. Move across the profile to read the distance."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+              <div class="help-row"><label><input type="checkbox" id="wx-profile-rain">Precipitation</label><button type="button" class="help" id="wx-profile-rain-help" aria-label="About profile precipitation" data-help="The top strip shows precipitation. Live intensity ranges from 1 (weak) to 5 (strong). Regional estimates use green for light, amber for moderate and red for heavy."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+              <div class="help-row"><label><input type="checkbox" id="wx-profile-ice">Icing</label><button type="button" class="help" id="wx-profile-ice-help" aria-label="About profile icing" data-help="Hatching shows the current icing zone. Forecast shading estimates the likelihood of encountering it. Blue on the flight path marks exposure."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+              <div class="help-row"><label><input type="checkbox" id="wx-profile-thunder">Thunderstorms</label><button type="button" class="help" id="wx-profile-thunder-help" aria-label="About profile thunderstorms" data-help="The upper strip shows relative thunderstorm activity. Warmer colors indicate more activity."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+              <div class="help-row"><label><input type="checkbox" id="wx-profile-turbulence">Turbulence</label><button type="button" class="help" id="wx-profile-turbulence-help" aria-label="About profile turbulence" data-help="Shading estimates relative turbulence near surveyed terrain. Warmer colors indicate stronger disturbances."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+            </div>
+            <div class="weather-sources" id="profile-sources">
+              <button class="text-link" id="profile-upload" aria-haspopup="dialog" aria-controls="weather-dialog">Upload .dsg</button>
+            </div>
           </div>
           <div id="profile-weather" hidden></div>
-          <p class="flight-note" id="profile-estimate" hidden>Hatching marks terrain estimated from the game map. Strike locations there are approximate.</p>
         </div>
       </section>
     </div>
     <div id="map" aria-label="Bleakrock chart map" aria-describedby="chart-help"></div>
     <div class="zoom-tools surface" role="group" aria-label="Map view">
       <button class="icon-button" type="button" id="copy-view" aria-label="Copy map view" title="Copy map view" disabled><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg></button>
+      <button class="icon-button" type="button" id="moving-follow" title="Follow aircraft" aria-label="Follow aircraft" aria-pressed="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-locate-fixed"/></svg></button>
       <button class="icon-button" type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <button class="icon-button" type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out" disabled><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-      <button class="icon-button" type="button" id="fit" aria-label="Fit island" title="Fit island" disabled><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      <button class="icon-button" type="button" id="fit" aria-label="Fit island" title="Fit island" disabled><svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg></button>
     </div>
     <div id="notice" class="notice surface" role="status">Loading chart…</div>
     <div class="copy-status" role="status"></div>
@@ -260,17 +324,9 @@
     <button type="button" id="sim-install" class="text-link" aria-haspopup="dialog" aria-controls="sim-install-dialog">
       <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download &amp; install
     </button>
-    <dl id="sim-data" hidden>
-      <div><dt>Ground speed</dt><dd><span id="sim-speed"></span> kt</dd></div>
-      <div title="Course over ground, grid north"><dt>Track</dt><dd><span id="sim-track"></span></dd></div>
-      <div title="Aircraft nose direction, grid north"><dt>Heading</dt><dd><span id="sim-heading"></span></dd></div>
-      <div><dt>Altitude MSL</dt><dd><span id="sim-alt"></span> ft</dd></div>
-      <div><dt>Vertical speed</dt><dd><span id="sim-vs"></span> fpm</dd></div>
-      <div><dt>Nearest airport</dt><dd><span id="sim-nearest"></span> <span id="sim-range"></span> NM</dd></div>
-    </dl>
+    <dl id="sim-data" hidden></dl>
     <div class="sim-actions">
       <button id="sim-connect">Connect</button>
-      <button class="icon-button" id="sim-center" title="Center on aircraft" aria-label="Center on aircraft" hidden><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
       <button class="icon-button" id="sim-stop" title="Disconnect" aria-label="Disconnect" hidden><svg class="icon" aria-hidden="true"><use href="#i-unplug"/></svg></button>
     </div>
   </section>
@@ -278,29 +334,32 @@
   <dialog id="sim-install-dialog" aria-labelledby="sim-install-title">
     <div class="dialog-head">
       <h2 id="sim-install-title">Install Bleakrock Connect</h2>
-      <button class="icon-button" type="button" aria-label="Close installation instructions" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button class="icon-button" type="button" aria-label="Close installation instructions" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="sim-setup">
-      <p>For the Deadstick demo on Windows x64, build __GAME_BUILD__. Run the atlas and game on the same PC.</p>
+      <p id="sim-setup-intro">For the Deadstick demo on Windows x64, build __GAME_BUILD__. Install the connector on the gaming PC.</p>
       <a class="download" id="sim-download" href="__BASE__Bleakrock-Connect.zip" download="Bleakrock-Connect.zip">
         <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download ZIP
       </a>
       <ol>
         <li>Close Deadstick. Install <a href="https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3" target="_blank" rel="noopener noreferrer">MelonLoader 0.7.3</a> (x64) in the game folder if needed.</li>
         <li>Extract the ZIP into the Deadstick folder. Check that <code>BleakrockConnect.dll</code> is directly inside <code>Mods</code>.</li>
-        <li>Launch Deadstick from Steam. Choose <strong>Connect</strong> in the atlas, check the address in the game, then press <strong>F8</strong> within 45 seconds.</li>
+        <li>Launch Deadstick from Steam. Open <strong>Telemetry</strong> in the atlas, select <strong>Connect</strong>, check the address in the game, then press <strong>F8</strong> within 45 seconds.</li>
       </ol>
+      <p><strong>Using an iPad?</strong> On trusted home Wi-Fi, press F7 at the game menu, enable network access and scan the QR code. Tap Connect in Safari and match the pairing code before pressing F8. Local traffic is unencrypted.</p>
+      <p>Version 0.3 shares instruments, equipment, weather and airport services. Disconnect to stop sharing.</p>
     </div>
   </dialog>
   <dialog id="search-dialog" aria-labelledby="search-title">
-    <div class="dialog-head"><h2 id="search-title">Find a location</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2 id="search-title">Find a location</h2><button class="icon-button" type="button" aria-label="Close search" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <label class="sr-only" for="query">Airport, navaid or waypoint name or identifier</label>
+    <select id="search-service" aria-label="Filter airports by service" hidden></select>
     <input id="query" type="search" placeholder="Name or identifier" autocomplete="off" spellcheck="false">
     <div id="search-results"></div>
     <p class="sr-only" role="status" id="result-count"></p>
   </dialog>
   <dialog id="plate-dialog" aria-labelledby="plate-heading">
-    <div class="dialog-head"><h2 id="plate-heading">Terminal plates</h2><button class="icon-button" type="button" aria-label="Close plate" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2 id="plate-heading">Terminal plates</h2><button class="icon-button" type="button" aria-label="Close plate" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="plate-toolbar">
       <label class="sr-only" for="viewer-select">Terminal plate</label><select id="viewer-select"></select>
       <button type="button" class="text-link copy-link" id="copy-plate"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
@@ -311,28 +370,26 @@
   </dialog>
   <dialog id="power-dialog" aria-labelledby="power-title">
     <div class="dialog-head"><h2 id="power-title">Cruise power</h2>
-      <button class="icon-button" type="button" aria-label="Close cruise power help" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button class="icon-button" type="button" aria-label="Close cruise power help" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <dl id="power-profiles"></dl>
   </dialog>
   <dialog id="aircraft-dialog" aria-labelledby="aircraft-title">
     <div class="dialog-head"><h2 id="aircraft-title">Configure aircraft</h2>
-      <button class="icon-button" type="button" aria-label="Cancel changes" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button class="icon-button" type="button" aria-label="Cancel changes" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <form id="equipment-form">
       <div id="equipment-options"></div>
-      <p class="flight-note">Include installed equipment in the takeoff weight.</p>
       <div class="flight-line"><button class="text-link" type="button" id="stock-equipment">Reset to stock</button><button class="action" type="submit">Apply</button></div>
     </form>
   </dialog>
   <dialog id="weather-dialog" aria-labelledby="weather-title" aria-describedby="weather-intro">
     <div class="dialog-head">
-      <h2 id="weather-title">Import weather</h2>
-      <button class="icon-button" type="button" aria-label="Close weather import" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <div class="help-row"><h2 id="weather-title">Import weather</h2><button type="button" class="help" id="import-help" aria-label="About importing a save" data-help="Your save stays on this device. Reloading clears imported weather, aircraft data and airport prices. Without a current briefing, the atlas can still use regional weather."><svg class="icon" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button></div>
+      <button class="icon-button" type="button" aria-label="Close weather import" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <form id="weather-form">
       <p id="weather-intro">Get a fresh <strong>weather briefing</strong> in Deadstick, then make a manual career save.</p>
-      <p>Without a current briefing, the atlas can still use regional weather.</p>
       <div class="flight-line">
         <h3>Windows saves folder</h3>
         <button type="button" id="weather-copy" class="text-link" aria-live="polite">Copy path</button>
@@ -346,7 +403,7 @@
         <span id="weather-hint" role="status">or drop it here</span>
       </button>
       <p class="flight-warning" id="weather-error" role="alert"></p>
-      <p class="flight-note">Your save stays on this device. Reloading clears imported weather and airport prices.</p>
+      <div class="weather-sources"><span>Prefer live weather?</span></div>
       <div class="flight-line weather-footer">
         <button type="button" id="weather-cancel" class="text-link">Cancel</button>
         <button type="submit" id="weather-apply" class="action" disabled>Apply weather</button>
@@ -354,7 +411,7 @@
     </form>
   </dialog>
   <dialog id="copy-dialog" aria-labelledby="copy-title">
-    <div class="dialog-head"><h2 id="copy-title">Copy this link</h2><button class="icon-button" type="button" aria-label="Close link" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2 id="copy-title">Copy this link</h2><button class="icon-button" type="button" aria-label="Close link" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <input id="copy-url" aria-label="Link to copy" readonly>
   </dialog>
 </body>

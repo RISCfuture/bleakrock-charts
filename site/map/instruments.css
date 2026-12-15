@@ -1,0 +1,54 @@
+/* Native selectors retain keyboard and touch behavior. The compact caption
+   stays centered regardless of the longest item in the list. */
+#sim-data dt { position: relative; line-height: 1.55; }
+#sim-data dt .icon { display: inline-block; vertical-align: -.22em; margin-left: .24em; width: 1.1em; height: 1.1em; }
+#sim-data select { position: absolute; inset: -3px 0; width: 100%; height: calc(100% + 6px); opacity: 0; cursor: pointer; color: var(--ink); }
+#sim-data dt:hover, #sim-data dt:focus-within { color: white; text-decoration: underline; text-underline-offset: .2em; }
+#sim-data dt:focus-within { outline: 2px solid #ffbc58; outline-offset: 1px; border-radius: 3px; }
+#sim-data dd span.instrument-compact { font-size: 1.15rem; }
+#sim-data dd span.instrument-long { font-size: .88rem; }
+#sim-data dd span + span:not(:empty) { margin-left: .25em; }
+#sim-data .instrument-distance:not(:empty)::after { content: " NM"; }
+#sim-data .instrument-warning dd span { color: #ff978c; }
+
+/* Each forecast hour gets the same width so both temperature traces align
+   with the readings as the pilot scrolls the airport card. */
+.feature .meteogram-heading { display: flex; align-items: center; gap: .3rem; }
+.meteogram { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; container-type: inline-size; }
+.meteogram table {
+  --hour-width: calc((100cqi - 4rem) / 4);
+  width: calc(4rem + 25 * var(--hour-width)); table-layout: fixed; border-spacing: 0;
+  font-size: .73rem; line-height: 1.24; font-variant-numeric: tabular-nums;
+}
+@container (width < 16rem) {
+  .meteogram table { --hour-width: calc((100cqi - 4rem) / 3); }
+}
+.meteogram th, .meteogram td {
+  padding: .23rem 0; text-align: center; white-space: pre-line; border-bottom: 1px solid var(--faint);
+}
+.meteogram th:first-child {
+  position: sticky; left: 0; text-align: left; background: white; width: 4rem; border-right: 1px solid var(--faint);
+}
+.meteogram thead th { border-top: 1px solid var(--faint); }
+.meteogram .tomorrow { background: #dce9f3; }
+.meteogram tbody td:nth-child(even) { background: #f6f9fb; }
+.meteogram .baseC { color: #b34118; font-weight: 650; }
+.meteogram .dewC { color: #117478; font-weight: 650; }
+.meteogram td:is([data-flight-category], [data-threat]) { font-weight: 700; }
+.meteogram .forecast-category td[data-flight-category] { background: color-mix(in srgb, currentColor 10%, white); }
+.meteogram tbody td[data-threat="light"] { color: #177344; }
+.meteogram tbody td[data-threat="moderate"] { color: #854700; background: #fff1cd; }
+.meteogram tbody td[data-threat="high"] { color: #a81920; background: #ffe5e5; }
+.meteogram .meteogram-plot { padding: 0; }
+.meteogram-plot svg { display: block; width: 100%; height: 44px; }
+
+#search-service { flex: none; margin: -.3rem 1rem .85rem; font-size: .9rem; }
+#search-service:disabled { color: var(--body); background: #f4f6f7; cursor: default; }
+.feature .best-headwind {
+  color: white; background: var(--teal); border-radius: 2px; text-align: center;
+  box-shadow: 0 0 0 2px var(--teal);
+}
+[data-flight-category="LIFR"] { color: #782092; }
+[data-flight-category="IFR"] { color: #bb2026; }
+[data-flight-category="MVFR"] { color: #155cb0; }
+[data-flight-category="VFR"] { color: #177344; }

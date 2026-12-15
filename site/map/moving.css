@@ -1,0 +1,29 @@
+#map.show-active-leg .route-line { stroke-opacity: .12; }
+.track-vector, .flown-trail, .fuel-limit, .fuel-reserve { filter: drop-shadow(0 0 1px white); }
+#fuel-key span::before { content: ""; width: 1.5rem; border-top: 3px solid #00785f; }
+#fuel-key .empty-key::before { border-top: 3px dashed #c02c38; }
+#fuel-key .in-reserve { color: #ac2433; font-weight: 700; }
+#fuel-key .in-reserve::before { display: none; }
+.moving-profile { pointer-events: none; }
+.moving-profile .profile-history, .moving-profile .profile-prediction {
+  fill: none; stroke: #0064d8; stroke-width: 2; stroke-linejoin: round;
+}
+.moving-profile .profile-prediction { stroke-dasharray: 5 3; }
+.moving-profile .profile-aircraft {
+  fill: #0064d8; stroke: white; stroke-width: 1.4; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #11243f66);
+}
+.profile-supplement:empty { display: none; }
+.profile-supplement:not(:empty) { margin: .2rem 0; }
+.profile-yellow-key::before, .profile-red-key::before {
+  content: ""; width: 1.25rem; height: 4px; background: #ffda00;
+  box-shadow: 0 0 0 .5px #47434188; border-radius: 1px;
+}
+.profile-red-key::before { background: #e51f33; }
+.profile-obstacle-key::before {
+  content: ""; width: .65rem; height: .75rem;
+  background: radial-gradient(circle at 50% 25%, #283444 2.5px, transparent 3px),
+    linear-gradient(#283444, #283444) center bottom / 2px .58rem no-repeat;
+}
+.clearance-500 { stroke: #e51f33; }
+.clearance-1000 { stroke: #ffda00; }

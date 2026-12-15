@@ -1,0 +1,36 @@
+button.help {
+  display: inline-grid; place-items: center; flex: none;
+  width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  color: var(--link); vertical-align: middle; cursor: help;
+}
+button.help .icon { width: 18px; height: 18px; }
+button.help:is(:hover,:focus-visible,[aria-describedby]) { color: var(--teal); background: var(--pale); }
+#atlas-tip {
+  position: fixed; inset: auto; margin: 0; width: max-content;
+  max-width: min(17.5rem, 100vw - 16px); padding: .53rem .7rem;
+  border: none; border-radius: 6px; box-shadow: 0 3px 12px #0b233d38;
+  font: 450 .81rem/1.45 "Segoe UI", sans-serif; background: var(--ink);
+  color: white; text-align: left; text-wrap: pretty;
+}
+.help-row { display: flex; align-items: center; gap: .1rem; }
+#profile-options .help-row label { flex: 1; }
+#profile-options .help-row button { margin-right: .15rem; }
+#wx-options .help-select { display: flex; align-items: center; min-height: 40px; }
+#wx-options .help-select select { margin-left:auto; }
+#wx-options .help-select button { margin-left: .15rem; }
+#outlook-row .help-row { min-height: 0; }
+#outlook-row button.help { margin-block: -.23rem; background: transparent; padding: 0; }
+#outlook-row button.help:hover { color: var(--teal); }
+#profile-estimate { margin: -.2rem -.25rem -.2rem -.15rem; }
+.profile-key .profile-terrain-key { gap: .2rem; }
+#cruise-card .help-row { gap: .24rem; margin-bottom: .55rem; }
+#cruise-card h3 { margin: 0; }
+.airport-snapshot .help-row { gap: 0; }
+.meteogram-heading button.help { margin-inline: -.15rem; }
+.flight-label button.help { margin-block: -.24rem; }
+#wx-status { white-space: nowrap; }
+#weather-dialog .dialog-head .help-row { gap: .25rem; }
+@media (pointer:coarse) {
+  button.help { cursor: pointer; }
+  #profile-options button.help, #wx-options button.help { width: 30px; height: 30px; }
+}

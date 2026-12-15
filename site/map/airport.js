@@ -1,7 +1,7 @@
 "use strict";
 
 // Keep the native picker for touch and keyboard use. Its hit area covers the
-// entire styled name, identifier and triangle in the card header.
+// entire styled name, identifier and chevron in the card header.
 function facilityPicker(panel, facilities, initial, onSelect) {
   const heading = panel.querySelector("h2");
   const picker = element("div", undefined, "facility-picker");
@@ -12,9 +12,11 @@ function facilityPicker(panel, facilities, initial, onSelect) {
     select.add(new Option(type + " · " + item.name + " (" + item.ident + ")", type));
   }
   select.selectedIndex = facilities.indexOf(initial);
+  const arrow = icon("chevron-down");
+  heading.append(arrow);
   select.onchange = () => {
     const item = facilities[select.selectedIndex];
-    heading.replaceChildren(item.name, " ", element("span", item.ident, "ident"));
+    heading.replaceChildren(item.name, " ", element("span", item.ident, "ident"), arrow);
     onSelect(item);
   };
   heading.replaceWith(picker);
@@ -75,7 +77,7 @@ function renderAirportPlates(panel, airport) {
     const item = element("li");
     const view = button("", () => openPlate(airport, plate.index));
     view.setAttribute("aria-haspopup", "dialog");
-    view.append(element("strong", plate.index), element("span", plate.title));
+    view.append(element("strong", plate.index), element("span", plate.title), icon("chevron-right"));
     item.append(view);
     list.append(item);
   }
@@ -88,12 +90,22 @@ function refreshAirportWeather() {
     "airport-tab-info": renderAirportInfo, "airport-tab-weather": renderAirportWeather
   }[body?.getAttribute("aria-labelledby")];
   if (!active?.group?.airport || !render) return;
-  const restoreFocus = body.contains(document.activeElement);
+  const focus = document.activeElement;
+  const restoreFocus = body.contains(focus);
   const scrollTop = body.scrollTop;
-  body.replaceChildren();
-  render(body, active.group.airport);
-  body.scrollTop = scrollTop;
-  if (restoreFocus) body.focus({preventScroll: true});
+  const scrollLeft = body.querySelector(".meteogram")?.scrollLeft;
+  const forecastFocus = focus?.closest(".meteogram, .meteogram-heading");
+  preserveHelp(body, () => {
+    body.replaceChildren();
+    render(body, active.group.airport);
+    body.scrollTop = scrollTop;
+  });
+  const forecast = body.querySelector(".meteogram");
+  if (forecast && scrollLeft) forecast.scrollLeft = scrollLeft;
+  if (restoreFocus) {
+    const target = (focus.id && $(focus.id)) || (forecastFocus && forecast);
+    (target || body).focus({preventScroll: true});
+  }
 }
 
 // Facing down the runway, arrows point where the air is moving.
@@ -107,7 +119,7 @@ function windComponent(value, lateral) {
   cell.title = kt + (kt === 1 ? " knot " : " knots ") + description;
   cell.setAttribute("role", "img");
   cell.setAttribute("aria-label", cell.title);
-  const arrow = icon("i-wind");
+  const arrow = icon("arrow-right");
   arrow.style.transform = "rotate(" + angle + "deg)";
   cell.append(arrow, String(kt), element("small", code));
   return cell;
@@ -116,8 +128,9 @@ function windComponent(value, lateral) {
 function renderRunways(panel, airport) {
   const wx = flightPanel.weather?.airport(navPoint(airport));
   const winds = wx && !wx.calm ? wx.runways : [];
+  const best = preferredRunway(wx);
   const title = element("h3", airport.runways.length === 1 ? "Runway" : "Runways", "runway-heading");
-  if (winds.length) title.append(element("small", "Estimated wind (kt)"));
+  if (winds.length) title.append(element("small", wx.liveWind ? "Live wind (kt)" : "Estimated wind (kt)"));
   panel.append(title);
   for (const rwy of airport.runways) {
     const row = element("div", undefined, "runway");
@@ -126,7 +139,13 @@ function renderRunways(panel, airport) {
     if (ends.every(Boolean)) {
       row.classList.add("with-wind");
       for (const [i, {end, head, cross}] of ends.entries()) {
-        row.append(element("strong", end), windComponent(head, false), windComponent(cross, true),
+        const number = element("strong", end);
+        if (end === best?.end) {
+          number.className = "best-headwind";
+          number.title = "Greatest headwind component";
+          number.setAttribute("aria-label", "Runway " + end + ", greatest headwind component");
+        }
+        row.append(number, windComponent(head, false), windComponent(cross, true),
           element("span", i ? rwy.surface : size, "runway-detail"));
       }
     } else {
@@ -145,41 +164,63 @@ function visibilityText(metres) {
 
 function renderAirportWeather(panel, airport) {
   const save = flightPanel.weather;
+  const actions = element("div", undefined, "weather-sources");
   const upload = $("weather-upload").cloneNode(true);
   upload.id = "airport-upload";
   upload.onclick = flightPanel.openWeather;
+  actions.append(upload, connectSetupButton());
   if (!save) {
-    panel.append(element("p", flightPanel.defaultWeatherText, "flight-warning"), upload);
+    panel.append(element("p", flightPanel.defaultWeatherText, "flight-warning"), actions);
     return;
   }
-  const wx = save.airport(navPoint(airport));
+  const point = navPoint(airport), wx = save.airport(point);
   const top = element("div", undefined, "airport-snapshot");
   upload.className = "text-link";
   upload.replaceChildren("Replace .dsg");
-  top.append(element("strong", "Saved " + save.time + " game time"), upload);
+  const stamp = element("div", undefined, "help-row");
+  stamp.append(element("strong", (save.live ? "Live " : "Saved ") + save.time + " game time"));
+  top.append(stamp);
+  if (!save.live) top.append(actions);
   panel.append(top);
   const {briefing} = wx;
   const rows = [];
-  if (!briefing || briefing.expired) {
+  if (!save.live && (!briefing || briefing.expired)) {
     const status = briefing ? "Briefing expired." : "No briefing for this airport.";
     panel.append(element("p", status + " Get a fresh briefing in Deadstick, then save and import again.", "flight-warning"));
-  } else {
+  } else if (!save.live) {
     const age = briefing.age;
     rows.push(["Briefing age", age >= 60 ? Math.floor(age / 60) + " h " + age % 60 + " min" : age + " min"]);
     rows.push(["Valid until", briefing.until + (briefing.tomorrow ? " tomorrow" : "")]);
   }
   const temp = c => Number.isFinite(c) ? String(Math.round(c)).replace("-", "−") : "—";
   const wind = wx.calm ? "Calm" : NavData.pad3(wx.from) + "° · " + Math.round(wx.speed) + " kt";
+  const category = flightCategory(wx, airport.elevation_ft);
+  if (category?.category) rows.push(["Flight category", category.category]);
+  rows.push([wx.liveWind ? "Live wind" : "Estimated wind", wind], ["Visibility", visibilityText(wx.visibility)]);
+  const cover = {CLR: "Clear", FEW: "Few", SCT: "Scattered", BKN: "Broken", OVC: "Overcast"};
+  if (Object.hasOwn(cover, wx.sky)) {
+    rows.push(["Sky", cover[wx.sky]]);
+    if (Number.isFinite(wx.baseM) && wx.sky !== "CLR") {
+      const ft = Math.max(0, wx.baseM / .3048 - airport.elevation_ft);
+      rows.push([Number.isFinite(category?.ft) ? "Ceiling" : "Cloud base",
+        intFormat.format(Math.round(ft)) + " ft AGL"]);
+    }
+  }
   rows.push(
-    ["Estimated wind", wind],
-    ["Visibility", visibilityText(wx.visibility)],
     ["Precipitation", wx.precipitation ?? "—"],
     ["Thunderstorms", wx.thunderstorms ?? "—"],
     ["Temp / dew point", temp(wx.baseC) + " / " + temp(wx.dewC) + " °C"],
     ["QNH", wx.qnh + " hPa"]
   );
-  panel.append(facts(rows));
-  panel.append(element("small", save.scripted ?
+  const details = facts(rows);
+  if (category?.category) details.querySelector("dd").dataset.flightCategory = category.category;
+  panel.append(details);
+  const note = save.live ?
+    (save.mixed ? "Live conditions with saved regional data where live readings are missing." :
+      "Temperature, visibility and precipitation are regional.") :
+    save.scripted ?
     "Regional temperatures at save time. Scripted weather can change during missions." :
-    "Regional temperatures at save time. Check winds in game, especially after sleeping.", "airport-weather-note"));
+    "Regional temperatures at save time. Check winds in game, especially after sleeping.";
+  stamp.append(helpButton("airport-wx-help","About airport weather",note));
+  addMeteogram(panel, save, point);
 }

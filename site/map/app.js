@@ -7,7 +7,7 @@ for (const link of document.querySelectorAll('a[href$="vfr.pdf"], #sim-download'
   link.href = new URL(link.getAttribute("href"), document.baseURI).href;
 }
 const intFormat = new Intl.NumberFormat("en-US");
-let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel, layers, ruler;
+let chart, routes, selected, shownPlate, nav, flightPanel, profilePanel, layers, ruler, moving, telemetry;
 let restoring = false;
 let map, assets, bounds, tiles, popup, active, plateAirport;
 let entries = [];
@@ -160,7 +160,7 @@ async function recoverTiles(layer) {
 function loadTiles() {
   if (tiles) tiles.remove();
   const layer = L.tileLayer(atlasRoot + assets.layers[chart].tiles, {
-    bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 1,
+    bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 5,
     minNativeZoom: 0, maxNativeZoom: assets.maxZoom, noWrap: true, keepBuffer: 1
   });
   tiles = layer;
@@ -175,6 +175,7 @@ function setChart(selected) {
     if (item.fix.kind === "VP") item.marker.getElement().hidden = chart !== "vfr";
   }
   loadTiles();
+  moving?.drawRange();
   for (const control of layerButtons) {
     control.disabled = false;
     control.setAttribute("aria-pressed", String(control.dataset.chart === chart));
@@ -200,7 +201,7 @@ function panelShell(title, ident) {
   if (ident) heading.append(" ", element("span", ident, "ident"));
   const close = button("", setReturnFocus, "icon-button");
   close.setAttribute("aria-label", "Close details");
-  close.append(document.querySelector('#search-dialog [data-dismiss] svg').cloneNode(true));
+  close.append(icon("x"));
   head.append(heading, close);
   panel.append(head);
   return panel;
@@ -259,6 +260,7 @@ function showPlate(index) {
   $("viewer-select").value = plate.index;
   const image = $("plate-image");
   image.hidden = true;
+  drawPlateAircraft();
   $("plate-status").textContent = "Loading plate…";
   // Both actions refer to the displayed chart number, never its book page.
   const {viewer, pdf} = routes.plateURL(plate, chart);
@@ -268,6 +270,7 @@ function showPlate(index) {
   image.onload = () => {
     $("plate-status").textContent = "";
     image.hidden = false;
+    drawPlateAircraft();
   };
   image.onerror = () => { $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate."; };
   image.src = atlasRoot + files.image;
@@ -309,13 +312,10 @@ function serves(panel, point) {
 }
 
 function renderAirportInfo(panel, airport) {
-  const costs = flightPanel.weather?.costs.get(airport.name);
   panel.append(facts([
     ["Elevation", intFormat.format(airport.elevation_ft) + " ft"],
     ["UNICOM", mhz(airport.unicom) + " MHz"],
-    ["Fuel", costs ? (costs.fuel != null ? "$" + costs.fuel.toFixed(2) + " / L" : "—") :
-      (airport.fuel ? "Available" : "None")],
-    ...(costs ? [["Landing fee", "$" + costs.landing]] : []),
+    ...serviceRows(airport),
     ["Runway lighting", airport.lighting ? "Yes" : "No"]
   ]));
   renderRunways(panel, airport);
@@ -606,6 +606,7 @@ function renderSearch() {
   const results = [];
   for (const entry of entries) {
     for (const facility of [entry.group.airport, ...entry.group.navaids].filter(Boolean)) {
+      if (!matchesService(entry, facility)) continue;
       const kind = facility.type || "Airport";
       const label = [facility.name, facility.ident, kind].join(" ").toLowerCase();
       if (!label.includes(term)) continue;
@@ -618,6 +619,7 @@ function renderSearch() {
     }
   }
   for (const fix of [...nav.fixes, ...nav.visual]) {
+    if ($("search-service").value) break;
     const type = fix.kind === "VP" ? fix.ident + " · VFR reporting point" : "Intersection";
     if (!(fix.name + " " + type + " fix").toLowerCase().includes(term)) continue;
     const control = button(fix.name, () => {
@@ -640,7 +642,7 @@ function enableControls() {
     if (chart !== control.dataset.chart) setChart(control.dataset.chart);
   };
   const fit = () => map.fitBounds(bounds, {padding: [10, 10], animate: false});
-  $("fit").onclick = fit;
+  $("fit").onclick = () => { moving?.follow(false); fit(); };
   $("fit").disabled = false;
   $("zoom-in").onclick = () => map.zoomIn(1);
   $("zoom-out").onclick = () => map.zoomOut(1);
@@ -674,7 +676,7 @@ function enableControls() {
     recordRoute();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && popup.isOpen() && !document.querySelector("dialog[open]")) {
+    if (e.key === "Escape" && !document.querySelector(":popover-open") && popup.isOpen() && !document.querySelector("dialog[open]")) {
       setReturnFocus();
     }
   });
@@ -742,7 +744,7 @@ function navlogFix(point, index, result) {
   const grip = element("td", undefined, "navlog-grip");
   const handle = button("", () => {}, "grip");
   handle.setAttribute("aria-label", "Move " + nav.token(point) + " (arrow keys)");
-  handle.append(icon("i-grip"));
+  handle.append(icon("grip-vertical"));
   handle.addEventListener("pointerdown", (e) => dragRow(e, index));
   handle.addEventListener("keydown", (e) => {
     const to = e.key === "ArrowUp" ? index - 1 : e.key === "ArrowDown" ? index + 1 : null;
@@ -768,7 +770,7 @@ function navlogFix(point, index, result) {
   const remove = element("td", undefined, "navlog-remove");
   const x = button("", () => deleteWaypoint(index), "icon-button");
   x.setAttribute("aria-label", "Remove " + nav.token(point) + " from route");
-  x.append(icon("i-close"));
+  x.append(icon("x"));
   remove.append(x);
   row.append(grip, cell, remove);
   return row;
@@ -779,7 +781,7 @@ function icon(id) {
   svg.setAttribute("class", "icon");
   svg.setAttribute("aria-hidden", "true");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", "#" + id);
+  use.setAttribute("href", "#i-" + id);
   svg.append(use);
   return svg;
 }
@@ -852,7 +854,20 @@ function duration(seconds) {
     two(Math.floor(n / 60) % 60) + ":" + two(n % 60);
 }
 
+function renderFuel(total) {
+  const available = flightPanel.fuel;
+  const remaining = flightPanel.progress?.fuel;
+  const short = Number.isFinite(available) && total && (remaining ?? total.fuel) > available;
+  $("fpl-navlog").querySelector('[data-total="fuel"]').classList.toggle("over-capacity", !!(total?.overCapacity || short));
+  const warning = total?.overCapacity ?
+    "Trip fuel exceeds the aircraft’s usable capacity of " + total.capacity.toFixed(1) + " L." : short ?
+    (remaining == null ? "Trip" : "Remaining route") + " requires " + (remaining ?? total.fuel).toFixed(1) +
+      " L. " + available.toFixed(1) + " L usable " + (flightPanel.sample?.extra?.fuelL != null ? "on board." : "in save.") : "";
+  if ($("fuel-warning").textContent !== warning) $("fuel-warning").textContent = warning;
+}
+
 function renderPerformance(result, message) {
+  if (moving) flightPanel.progress = moving.redraw();
   layers?.syncFlight();
   if (plan.tab === "profile") profilePanel.update(plan.result, result.profile, message);
   const nm = plan.result?.legs.at(-1)?.total || 0;
@@ -867,9 +882,7 @@ function renderPerformance(result, message) {
   for (const el of document.querySelectorAll("[data-total]")) {
     el.textContent = fields[el.dataset.total] ?? "—";
   }
-  $("fpl-navlog").querySelector('[data-total="fuel"]').classList.toggle("over-capacity", Boolean(total?.overCapacity));
-  $("fuel-warning").textContent = total?.overCapacity ?
-    "Trip fuel exceeds the aircraft’s usable capacity of " + total.capacity.toFixed(1) + " L." : "";
+  renderFuel(total);
   $("navlog").querySelectorAll(".navlog-leg").forEach((row, i) => {
     const leg = result.rows?.[i];
     row.querySelector(".leg-wind").textContent = leg?.windKt == null ? "—" : leg.windKt < .5 ?
@@ -891,6 +904,7 @@ const ROUTE = {color: "#c4128c", opacity: .3, interactive: false, lineCap: "roun
 function drawRoute(result, insert = plan.pending) {
   if (plan.tab === "profile") profilePanel.preview(Boolean(insert));
   plan.layer.clearLayers();
+  moving?.redraw();
   const points = result.waypoints.map(({point}) => coordinate(point.u, point.v));
   if (insert) points.splice(insert.index, 0, insert.latlng);
   if (points.length > 1) {
@@ -972,6 +986,8 @@ function showPlan(tab) {
   $("fpl-panel").hidden = !open;
   $("fpl").setAttribute("aria-expanded", String(open));
   plan.tab = tab;
+  if (tab !== "profile") $("profile-options").querySelector(":popover-open")?.hidePopover();
+  layers?.update();
   if (!open) return;
   for (const name of planTabs) {
     const on = name === tab;
@@ -1065,7 +1081,7 @@ async function start() {
     const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     map = L.map("map", {
       crs: L.CRS.Simple, zoomControl: false, attributionControl: false, minZoom: -3,
-      maxZoom: assets.maxZoom + 1, zoomSnap: .25, zoomDelta: .5, closePopupOnClick: false,
+      maxZoom: assets.maxZoom + 5, zoomSnap: .25, zoomDelta: .5, closePopupOnClick: false,
       maxBoundsViscosity: 1, zoomAnimation: motion, fadeAnimation: motion, markerZoomAnimation: motion
     });
     bounds = L.latLngBounds(coordinate(0, 0), coordinate(1, 1));
@@ -1097,11 +1113,12 @@ async function start() {
     });
     ruler = new MapRuler();
     layers = new AtlasLayers();
+    moving = new MovingMap();
     enablePlanner();
     enableRouteDrag();
     restoreRoute(history.state);
     enableControls();
-    new TelemetryPanel();
+    telemetry = new TelemetryPanel();
     window.addEventListener("popstate", event => restoreRoute(event.state));
     map.on("resize", () => {
       if (!popup.isOpen() || !active?.group) return;

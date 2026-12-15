@@ -154,6 +154,31 @@ class SavedWeather {
     const {x, z} = profile.PlayerPosition || {};
     if (![x, z].every(Number.isFinite)) throw new Error("Missing position");
     this.position = {x, z};
+    this.elapsed = elapsed;
+    this.stations = new Map();
+    this.outlook = new Map();
+    this.services = new Map();
+    for (const {name} of airports) {
+      const item = record("Airport:" + name);
+      if (!item) continue;
+      const flags = item.FacilityUnlocked;
+      const slots = {cell:1, maintenance:2, fuel:3, hangar:4, medical:7};
+      const services = Array.isArray(flags) && flags.length >= 8 ?
+        Object.keys(slots).filter(key => flags[slots[key]] === true) : null;
+      this.services.set(name,{services,discovered:item.Discovered});
+    }
+    const tanks = ["Port", "Starboard"].map(side => record("FuelTank:" + side + "FuelTank")?.currentFuel);
+    if (tanks.every(t => Number.isFinite(t) && t >= 0 && t < 83)) {
+      this.fuelL = tanks.reduce((sum,t) => sum + Math.max(0, Math.min(78.19275,t - 3.63685)),0);
+    }
+    const installed = id => record("UpgradeItemGameObject:" + id)?.AttachOnLoad;
+    const prop = Array.from("ABCDEF").filter(id => installed("Propeller" + id));
+    const wheels = ["13A","13B","16","19","22","24","26"].filter(id =>
+      record("UpgradeItemTyres:MainWheels" + id)?.AttachOnLoad);
+    if (prop.length === 1 && wheels.length === 1) this.equipment = {
+      prop:prop[0], wheels:wheels[0], Slats:installed("Slats"), WingDroops:installed("WingDroops"),
+      VortexGenerators:installed("VortexGenerators")
+    };
     const day = elapsed % 1, mins = Math.floor(elapsed * 1440);
     this.time = SavedWeather.clock(mins);
     this.costs = new Map(airports.map(a => [a.name, SavedWeather.costs(a, record)]));
@@ -175,10 +200,20 @@ class SavedWeather {
       }
       const cloud = intro?.cloud ?? record("RegionCloudDatas:" + name)?.generatedCloudData;
       const region = SavedWeather.conditions(data, cloud, day, baseC);
+      region.cover = cloud?._Metar;
+      region.lightningFrequency = cloud?.LightingFrequency;
       try {
         const rh = SavedWeather.temperature(data.currentDayRelativeHumidity?.keys, day);
         if (rh >= 0 && rh <= 100) region.humidity = rh;
       } catch { /* Optional in older saves. Never infer RH from a rounded dew point. */ }
+      const nextWind = record("RegionalWindDatas:" + name)?.savedNextWindData;
+      this.outlook.set(name, {
+        temperature:data.currentDayTimeTemperature?.keys, nextTemperature:data.nextDayTimeTemperature?.keys,
+        rh:data.currentDayRelativeHumidity?.keys, nextRh:data.nextDayRelativeHumidity?.keys,
+        dew:data.currentDayDewPoint?.keys, nextDew:data.nextDayDewPoint?.keys,
+        cloud, nextCloud:record("RegionCloudDatas:" + name)?.generatedCloudDataTomorrow,
+        nextKt:nextWind && nextWind.maxWindSpeed === nextWind.minWindSpeed ? nextWind.minWindSpeed * 1.94384 : null
+      });
       this.local.set(name, region);
       return {x, z, baseC, kt: speed * 1.94384};
     });
@@ -192,7 +227,7 @@ class SavedWeather {
   // Intersect each centerline leg with the actual rectangular game regions.
   // Strict midpoint tests leave edge-aligned legs and out-of-bounds spans blank.
   sections(legs) {
-    if (this.scripted) return [];
+    if (this.scripted && !this.live) return [];
     const sections = [];
     for (const leg of legs) {
       if (!leg.nm) continue;
@@ -219,7 +254,9 @@ class SavedWeather {
 
   airport(point) {
     const {facility} = point;
-    const {east, north} = this.at(point, facility.elevation_ft);
+    const station = this.stations.get(facility.name);
+    const {east, north} = station && [station.east,station.north].every(Number.isFinite) ?
+      station : this.at(point, facility.elevation_ft);
     const speed = Math.hypot(east, north);
     const from = (Math.atan2(-east, -north) * 180 / Math.PI + 360) % 360;
     // Project the unrounded vector onto the surveyed runway axes. Positive
@@ -233,6 +270,7 @@ class SavedWeather {
     });
     return {
       ...this.regionAt(point), briefing: this.briefings.get(facility.name),
+      sky:station?.sky, baseM:station?.baseM, liveWind:Number.isFinite(station?.east),
       speed, from, calm: speed < .5, runways, qnh: 1013 // Game station uses standard pressure at sea level.
     };
   }
@@ -240,7 +278,7 @@ class SavedWeather {
   blend(x, y, z) {
     let sum = 0, temperatures = 0, speeds = 0;
     for (const r of this.regions) {
-      const weight = Math.max(0, 1 - Math.hypot(r.x - x, y, r.z - z) / 40000);
+      const weight = Math.max(0, 1 - Math.hypot(r.x - x, y - (r.y || 0), r.z - z) / 40000);
       sum += weight;
       temperatures += weight * r.baseC;
       speeds += weight * r.kt;

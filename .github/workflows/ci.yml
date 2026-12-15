@@ -68,10 +68,10 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-ui.txt
           python -m pip install "pytest>=8"
       - name: Check aircraft tables and flight calculations
-        run: node --test tests/flight.test.cjs
+        run: node --test tests/*.test.cjs
       # Synthetic chart PDFs with the committed feature index; no released edition is needed.
       - name: Test airport, navaid and plate clicks against a fixture site
         env:
           BLEAKROCK_MAP_UI: require
           BLEAKROCK_MAP_UI_CHANNEL: chrome
-        run: python -m pytest -q tests/test_tools_check_map_ui.py
+        run: python -m pytest -q tests/test_tools_check_map_ui.py tests/test_instruments.py

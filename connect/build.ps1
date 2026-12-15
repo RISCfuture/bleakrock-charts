@@ -10,14 +10,18 @@ $assembly = Join-Path $managed 'Assembly-CSharp.dll'
 if ((Get-FileHash -LiteralPath $assembly).Hash -ne '36E00FFA91EFF6FD3A4F5C5E951ECB50433AF76C865841FB51B0B0A10CD205AC') {
     throw 'This preview is tested with Deadstick demo build 27120041 only.'
 }
-$references = @('mscorlib','System','System.Core','Assembly-CSharp','netstandard',
+$references = @('mscorlib','System','System.Core','System.IO.Compression','Assembly-CSharp','netstandard',
     'UnityEngine','UnityEngine.CoreModule','UnityEngine.PhysicsModule','UnityEngine.IMGUIModule',
+    'Newtonsoft.Json','Unity.Collections','Unity.RenderPipelines.HighDefinition.Runtime',
+    'Unity.RenderPipelines.Core.Runtime','UnityEngine.ParticleSystemModule',
     'UnityEngine.InputLegacyModule','UnityEngine.TextRenderingModule') | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
 $references += '/reference:' + (Join-Path $LoaderRoot 'MelonLoader\net35\MelonLoader.dll')
 $bin = New-Item -Path (Join-Path $PSScriptRoot bin) -ItemType Directory -Force
 $dll = Join-Path $bin.FullName 'BleakrockConnect.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /warnaserror+ "/out:$dll" @references (Join-Path $PSScriptRoot 'Connect.cs') (Join-Path $PSScriptRoot 'Bridge.cs')
+$sources = @('Connect.cs','Bridge.cs','Weather.cs','Instruments.cs',
+    'TabletHost.cs','TabletPanel.cs','TabletQr.cs','Atlas.cs','Pages.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /warnaserror+ /nowarn:1701 "/out:$dll" @references @sources
 if ($LASTEXITCODE) { throw 'C# compilation failed.' }
 & (Join-Path $PSScriptRoot 'archive.ps1')
 if ($Install) {

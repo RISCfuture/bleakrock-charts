@@ -32,6 +32,16 @@ def test_map_can_be_served_from_repository_subdirectory(tmp_path):
     markup = (out / "index.html").read_text(encoding="utf-8")
     assert "https://github.com/example/forked-charts" in markup
     assert "__EDITION__" not in markup and "__GAME_BUILD__" not in markup
+    symbols = set(re.findall(r'<symbol id="i-([a-z-]+)"', markup))
+    assert "circle-question-mark" in symbols and "Lucide Icons" in markup
+    assert set(re.findall(r'<use href="#i-([a-z-]+)"', markup)) <= symbols
+    for script in build_site.SITE.glob("*.js"):
+        assert (
+            set(
+                re.findall(r'\bicon\("([a-z-]+)"\)', script.read_text(encoding="utf-8"))
+            )
+            <= symbols
+        )
     links = AssetLinks()
     links.feed(markup)
     assert links.paths

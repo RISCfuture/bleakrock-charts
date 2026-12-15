@@ -18,6 +18,7 @@ class FlightPanel {
     };
     // Airport cards share this session's import, even if aircraft tables fail.
     this.onWeatherChange = onWeatherChange;
+    this.airportData = airportData(null, null);
     this.defaultWeatherText = $("weather-status").textContent;
     this.enableWeatherImport();
     $("weather-remove").onclick = () => {
@@ -36,6 +37,16 @@ class FlightPanel {
     $("configure").onclick = () => {
       this.renderEquipment(this.settings.equipment);
       $("aircraft-dialog").showModal();
+    };
+    $("sim-equipment").onclick = () => {
+      this.edit({equipment: {...this.equipment}});
+      if (!this.invalid) announce("Aircraft equipment applied");
+    };
+    $("sim-weight").onclick = () => {
+      this.settings = {...this.settings,weight:this.weight};
+      this.displayWeight();
+      this.edit();
+      if (!this.invalid) announce("Takeoff weight applied");
     };
     $("stock-equipment").onclick = () => this.renderEquipment(FlightPerformance.defaults(this.aircraft).equipment);
     $("equipment-form").onsubmit = event => {
@@ -106,7 +117,50 @@ class FlightPanel {
   }
 
   setWeather(weather) {
-    this.weather = weather;
+    this.saved = weather;
+    this.resolveWeather();
+  }
+
+  setLive(snapshot) {
+    if (snapshot === (this.snapshot || null)) return;
+    this.snapshot = snapshot;
+    this.resolveWeather();
+  }
+
+  setAircraft(sample, progress) {
+    this.sample = sample;
+    this.progress = progress;
+    this.updateAircraft();
+    renderFuel(this.result?.total);
+  }
+
+  updateAircraft() {
+    const extra = this.sample?.extra;
+    this.fuel = extra?.fuelL ?? this.saved?.fuelL;
+    if (!this.settings || !this.catalog) return;
+    const valid = patch => FlightPerformance.valid(this.catalog, {...this.settings, ...patch});
+    this.weight = extra?.weightLb;
+    this.equipment = extra?.equipment || this.saved?.equipment;
+    const config = $("sim-equipment"), weight = $("sim-weight");
+    weight.hidden = !Number.isFinite(this.weight) || !valid({weight:this.weight});
+    config.hidden = !this.equipment || !valid({equipment:this.equipment});
+    const kg = this.settings.unit === "kg";
+    const label = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+    if (!weight.hidden) label(weight, "Use " + (this.weight * (kg ? .45359236 : 1)).toFixed(1) + (kg ? " kg" : " lb"));
+    label(config, extra?.equipment ? "Use live equipment" : "Use saved equipment");
+    $("sim-fuel-row").hidden = !Number.isFinite(this.fuel);
+    if (Number.isFinite(this.fuel)) {
+      label($("sim-fuel"), this.fuel.toFixed(1) + " L usable");
+      const source = extra?.fuelL != null ? "Live usable fuel from the aircraft." : "Usable fuel from the uploaded save.";
+      const tip = $("sim-fuel-help");
+      if (tip.dataset.help !== source) tip.dataset.help = source;
+    }
+    $("sim-import").hidden = !Number.isFinite(this.fuel) && config.hidden && weight.hidden;
+  }
+
+  resolveWeather() {
+    this.weather = liveWeather(this.snapshot?.weather, this.sample, this.saved) || this.saved;
+    this.airportData = airportData(this.snapshot, this.saved);
     this.refresh();
     this.onWeatherChange();
   }
@@ -167,7 +221,7 @@ class FlightPanel {
         const data = await file.text();
         if (revision !== selection || !dialog.open) return;
         pending = SavedWeather.parse(data, entries.map(e => e.group.airport).filter(Boolean));
-        hint.textContent = "Saved at " + pending.time + " game time · Choose another";
+        hint.textContent = "Saved at " + pending.time + " game time";
         apply.disabled = false;
       } catch {
         if (revision !== selection || !dialog.open) return;
@@ -219,14 +273,14 @@ class FlightPanel {
 
   renderWeather(legs) {
     const status = $("weather-status");
-    $("weather-remove").hidden = !this.weather;
-    $("weather-upload").querySelector("span").textContent = this.weather ? "Replace .dsg" : "Upload .dsg";
+    $("weather-remove").hidden = !this.saved;
+    $("weather-upload").querySelector("span").textContent = this.saved ? "Replace .dsg" : "Upload .dsg";
     status.classList.toggle("flight-warning", !this.weather);
     if (!this.weather) {
       status.textContent = this.defaultWeatherText;
       return;
     }
-    status.textContent = "Saved " + this.weather.time + " game time";
+    status.textContent = weatherLabel(this.weather) + " game time";
     return this.weather.reference(legs, this.settings.altitude);
   }
 
@@ -320,18 +374,21 @@ class FlightPanel {
   }
 
   refresh() {
+    this.updateAircraft();
+    this.model = null;
     let results = {};
     const legs = plan.result?.legs || [];
     const air = this.catalog && this.renderWeather(legs);
     let message = this.invalid || this.error;
     if (!this.catalog) message = "The aircraft catalog is unavailable. Retry on Flight.";
-    else if (!message && (plan.tab === "flight" || plan.result?.legs.length)) {
+    else if (!message && (plan.tab === "flight" || plan.result?.legs.length || $("moving-range").checked)) {
       const digest = FlightPerformance.tableKey(this.aircraft, this.settings.equipment);
       const key = this.aircraft.id + "/" + digest;
       const model = this.tables.get(key);
       if (model) {
         this.loading = null;
         try {
+          this.model = model;
           results = model.calculate(legs, this.settings, undefined, this.weather);
           if (plan.tab === "flight") this.renderTargets(model, air);
           message = results.warning;
@@ -354,6 +411,7 @@ class FlightPanel {
       $("cruise-kt").textContent = Math.round(kt) + " kt";
       $("cruise-lph").textContent = lph.toFixed(1) + " L/h";
     }
+    this.result = results;
     this.onUpdate(results, message);
   }
 }

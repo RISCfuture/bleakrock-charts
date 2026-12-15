@@ -50,6 +50,9 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-maps.txt
           python tools/build_site.py --charts "$RUNNER_TEMP/charts" --repository "$GITHUB_REPOSITORY" --output _site
+      - name: Package the offline tablet atlas and checksum
+        if: steps.edition.outputs.published == 'true'
+        run: python tools/atlas_bundle.py _site
       - name: Test airport and navaid clicks in Chrome
         if: steps.edition.outputs.published == 'true'
         run: |

@@ -10,8 +10,10 @@
 #wx-panel .icon-button, #ruler-panel .icon-button { width: 32px; min-height: 32px; border-radius: 4px; }
 #wx-panel .icon, #ruler-panel .icon { width: 17px; height: 17px; }
 .wx-body { overflow: auto; padding: .7rem .94rem .88rem; overscroll-behavior: contain; }
-.wx-import { justify-content: space-between; gap: .35rem; }
-#wx-upload { margin-left: auto; white-space: nowrap; }
+.wx-import { flex-wrap: wrap; justify-content: space-between; gap: .15rem .35rem; }
+.wx-import .weather-sources { gap: .1rem .72rem; }
+#wx-panel #wx-remove { margin-inline: -.7rem -.35rem; }
+#wx-panel #wx-remove .icon { width: 15px; height: 15px; }
 .wx-note { margin-top: .4rem; font-size: .8rem; color: var(--body); }
 .wx-note:empty { display: none; }
 #wx-options fieldset { margin: .8rem 0 0; padding: .5rem 0 0; border: 0; min-width: 0; border-top: 1px solid var(--faint); }
@@ -26,20 +28,18 @@
 #profile-options { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; margin-top: .45rem; font-size: .83rem; }
 #profile-options label { display: inline-flex; align-items: center; gap: .4rem; min-height: 30px; cursor: pointer; font-weight: 550; }
 #profile-options label:has(:disabled) { color: #606f7e; cursor: default; }
-#profile-upload { margin-left: auto; font-size: inherit; }
+#profile-sources { margin-left: auto; font-size: inherit; }
+#profile-sources .text-link { font-size: inherit; }
 #layer-key { bottom: 16px; max-width: min(395px, 100% - 88px); z-index: 1; font-size: .78rem; line-height: 1.5; }
 #map-key { padding: 0 .72rem .5rem; overflow: auto; max-height: 33dvh; }
 #toggle-key { display: flex; align-items: center; gap: 1rem; justify-content: space-between; width: 100%; font-weight: 700; padding: .35rem .72rem; }
-#toggle-key::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-bottom: 3px; }
-#toggle-key[aria-expanded=false]::after { transform: rotate(225deg); margin: 3px 0 0; }
+#toggle-key .icon { width: 15px; height: 15px; }
+#toggle-key[aria-expanded=false] .icon { transform: rotate(180deg); }
 #toggle-key[aria-expanded=false] + div { display: none; }
-@media(min-width: 1040px) and (min-height: 800px) {
-  main:has(#fpl-profile:not([hidden])):has(#fpl-panel:not([hidden])) #layer-key { left: auto; right: 76px; }
-}
-#map-key div, #profile-weather { display: flex; flex-wrap: wrap; align-items: center; gap: .16rem .55rem; }
+#map-key div { display: flex; flex-wrap: wrap; align-items: center; gap: .16rem .55rem; }
 #map-key div + div { margin-top: .15rem; }
-#map-key span, #profile-weather span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
-#map-key i, #profile-weather i { width: .8rem; height: .8rem; border-radius: 2px; border: 1px solid #10254640; }
+#map-key span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+#map-key i { width: .8rem; height: .8rem; border-radius: 2px; border: 1px solid #10254640; }
 #profile-weather { font-size: .78rem; padding-top: .4rem; color: var(--body); }
 #profile-chart .region-text { font-size: 10px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 2.5px; }
 .wx-raster { image-rendering: pixelated; }
