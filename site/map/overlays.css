@@ -14,7 +14,7 @@ main:has(#outlook-row:not([hidden])) { --time-space: 68px; }
   border-radius: 4px; background: var(--pale); white-space: nowrap;
 }
 .wx-slider button:disabled { background: transparent; opacity: 1; color: var(--body); }
-.wx-slider button:hover:enabled { color: white; background: var(--teal); }
+.wx-slider button:hover:enabled { color: var(--on-active); background: var(--teal); }
 #level-row {
   top: calc(var(--map-edge) + 60px); width: 4.75rem; padding: .5rem .23rem .35rem;
   grid-template-columns: minmax(0, 1fr);
@@ -42,7 +42,7 @@ main:has(#outlook-row:not([hidden])) { --time-space: 68px; }
 #layer-key { bottom: calc(var(--map-edge) + var(--time-space)); }
 main:has(#level-row:not([hidden])) #map-key { max-height: max(36px, calc(57dvh - var(--time-space) - 270px)); }
 #profile-options [popover]:not(:popover-open) { display: none; }
-#moving-follow[aria-pressed="true"] { background: var(--ink); color: white; }
+#moving-follow[aria-pressed="true"] { background: var(--active); color: var(--on-active); }
 .wx-cloud { filter: drop-shadow(0 2px 2px #091d3990); }
 main:has(.wx-cloud) .leaflet-tile-pane { filter: brightness(.76) saturate(.75); }
 main:has(.wx-cloud.infrared) .leaflet-tile-pane { filter: brightness(.54) saturate(.57); }
@@ -54,7 +54,7 @@ main:has(.wx-cloud.infrared) .leaflet-tile-pane { filter: brightness(.54) satura
 #profile-options [popovertarget] .icon { width: 15px; height: 15px; }
 #profile-options [popovertarget]:hover, #profile-options [popovertarget]:has(+ :popover-open) { background: var(--pale); }
 #profile-options [popovertarget][data-count]:not([data-count=""])::before {
-  content: attr(data-count); background: var(--teal); color: white; font-size: .72rem;
+  content: attr(data-count); background: var(--teal); color: var(--on-active); font-size: .72rem;
   text-align: center; border-radius: 50%; width: 1.1rem; line-height: 1.1rem;
 }
 #profile-options [popover] {
@@ -96,7 +96,7 @@ main:has(.wx-cloud.infrared) .leaflet-tile-pane { filter: brightness(.54) satura
 .sim-import .help-row { margin-right: auto; }
 .wind-symbol { filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white); }
 .surface-wind { display: inline-flex; align-items: center; gap: 2px; }
-.surface-wind .wind-symbol { background: white; border-radius: 2px; height: 20px; width: 20px; filter: none; }
+.surface-wind .wind-symbol { background: var(--surface); border-radius: 2px; height: 20px; width: 20px; filter: none; }
 .lightning-strike .icon { fill: #861065; stroke: white; stroke-width: 1.5; filter: drop-shadow(0 0 2px white); }
 .precip-symbol { fill: none; stroke: #071f35; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 #map-key .icon, .wx-label .icon { width: 15px; height: 15px; }

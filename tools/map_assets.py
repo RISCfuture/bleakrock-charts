@@ -11,6 +11,11 @@ from tempfile import TemporaryDirectory
 import pymupdf
 from PIL import Image
 
+if __package__:
+    from . import night_charts
+else:
+    import night_charts
+
 ROOT = Path(__file__).resolve().parents[1]
 FEATURES = ROOT / "site" / "map" / "features.json"
 LAYERS = {"vfr": "Bleakrock-VFR-Sectional.pdf", "ifr": "Bleakrock-IFR-Enroute.pdf"}
@@ -151,13 +156,25 @@ def render_plates(source, stage):
                     {k: document.metadata[k] for k in ("author", "subject")}
                 )
                 single.save(stage / pdf, garbage=4, deflate=True, no_new_id=True)
-            scale = PLATE_WIDTH / page.rect.width
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-            raster = Image.frombytes("RGB", (pix.width, pix.height), pix.samples_mv)
-            raster.save(stage / image, lossless=True, method=3)
             plates.append(
-                {"page": number, "pdf": pdf, "image": image, "links": plate_links(page)}
+                {
+                    "page": number,
+                    "pdf": pdf,
+                    "image": image,
+                    "darkImage": f"plates/{number}-dark.webp",
+                    "links": plate_links(page),
+                }
             )
+        # Export the original single-page PDFs before changing any inks.
+        for key in ("image", "darkImage"):
+            if key == "darkImage":
+                night_charts.recolor(document, "plate")
+            for plate in plates:
+                page = document[plate["page"] - 1]
+                scale = PLATE_WIDTH / page.rect.width
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+                raster = Image.frombytes("RGB", (pix.width, pix.height), pix.samples_mv)
+                raster.save(stage / plate[key], lossless=True, method=3)
     return plates
 
 
@@ -216,9 +233,12 @@ def build(charts, output, features_path=FEATURES):
                     page, source["frame"], source["world_bounds_m"]
                 )
                 width, height = render_layer(page, frame, stage / tile_root / layer)
+                night_charts.recolor(document, layer)
+                render_layer(document[0], frame, stage / tile_root / (layer + "-dark"))
             manifest.update(width=width, height=height)
             manifest["layers"][layer] = {
-                "tiles": f"{tile_root.as_posix()}/{layer}/{{z}}/{{x}}/{{y}}.webp"
+                "tiles": f"{tile_root.as_posix()}/{layer}/{{z}}/{{x}}/{{y}}.webp",
+                "darkTiles": f"{tile_root.as_posix()}/{layer}-dark/{{z}}/{{x}}/{{y}}.webp",
             }
         manifest["plates"] = render_plates(charts / TERMINAL, stage)
         (stage / "map-assets.json").write_text(

@@ -798,7 +798,7 @@ def check(base_url, browser_channel):
         page.goto(base_url + "?" + query)
         dialog = page.locator("#plate-dialog")
         expect(dialog).to_be_visible()
-        picker = dialog.get_by_role("combobox")
+        picker = dialog.get_by_role("combobox", name="Terminal plate", exact=True)
         expect(picker.locator("option")).to_have_count(len(airport["plates"]))
         copy_plate = dialog.get_by_role("button", name="Copy link")
         copy_plate.click()

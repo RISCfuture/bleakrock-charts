@@ -1,0 +1,140 @@
+/* The native picker also works in the modal plate viewer and on touch screens. */
+.masthead { gap: .65rem; }
+.appearance {
+  position: relative;
+  flex: none;
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+.appearance:hover { background: var(--pale); }
+.appearance:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.appearance select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+.appearance .icon { display: none; width: 20px; height: 20px; }
+[data-appearance=system] .appearance svg:nth-of-type(1),
+[data-appearance=light] .appearance svg:nth-of-type(2),
+[data-appearance=dark] .appearance svg:nth-of-type(3) { display: block; }
+#plate-dialog .dialog-head { gap: .5rem; }
+@media (max-width: 620px) {
+  .appearance { height: 36px; }
+  .masthead { gap: .4rem; }
+}
+@media (max-width: 360px) {
+  .masthead h1 span { display: none; }
+}
+
+:root {
+  --surface: white;
+  --active: var(--ink);
+  --on-active: white;
+  --badge: var(--ink);
+  --focus: #a25110;
+  --stripe: #f5f8f9;
+  --muted: #606f7e;
+  --caution: #5a3500;
+  --caution-bg: #fff4e0;
+  --caution-edge: #b86a00;
+  --danger: #b42318;
+  --route: #c4128c;
+  --obstacle: #283444;
+}
+:root[data-theme=dark] {
+  background: #101923;
+  --surface: #162331;
+  --ink: #e6eef8;
+  --body: #b9cbdc;
+  --link: #91d9ff;
+  --teal: #63e1c6;
+  --rule: #71899f;
+  --faint: #34475a;
+  --pale: #25384a;
+  --stripe: #1c2d3e;
+  --muted: #a0b6c8;
+  --shadow: 0 3px 14px #0008;
+  --active: #77d6ed;
+  --on-active: #081d2a;
+  --badge: #0a141f;
+  --focus: #ffbc58;
+  --caution: #ffe1a9;
+  --caution-bg: #43321b;
+  --caution-edge: #eeab52;
+  --danger: #ff938d;
+  --route: #ff67d8;
+  --obstacle: #ebf5ff;
+  --sky-top: #0b1c32;
+  --sky-bottom: #224965;
+  --grid: #c6deef;
+  --hatch: #f8c99d;
+  --no-data: #354052;
+  --ridge: #e5bc88;
+  /* Match the sectional's eight elevation thresholds. */
+  --terrain-0: #102d27;
+  --terrain-1000: #1b3c32;
+  --terrain-2000: #343830;
+  --terrain-3000: #403c2c;
+  --terrain-5000: #50412a;
+  --terrain-7000: #584032;
+  --terrain-9000: #603b2b;
+  --terrain-12000: #673332;
+}
+[data-theme=dark] #map { background: #081320; }
+[data-theme=dark] .surface { border-color: var(--rule); }
+[data-theme=dark] dialog::backdrop { background: #01060dbc; }
+[data-theme=dark] .plate-paper { background: #080e16; }
+[data-theme=dark] #sim-connect { background: var(--active); color: var(--on-active); }
+[data-theme=dark] #sim-connect:hover { background: var(--link); }
+[data-theme=dark] .chart-tools .enabled::after { background: var(--teal); }
+[data-theme=dark] .location-hit:is(:hover, :focus-visible, .active)::after {
+  box-shadow: 0 0 0 2px #09121e, inset 0 0 0 1px #09121e;
+}
+[data-theme=dark] .leaflet-popup.pinned::before { box-shadow: 0 0 0 1px #050b14ad; }
+
+/* Flight categories, forecast hazards and weather controls. */
+[data-theme=dark] .meteogram .tomorrow { background: var(--pale); }
+[data-theme=dark] .meteogram .baseC { color: #ffaa85; }
+[data-theme=dark] .meteogram .dewC { color: var(--teal); }
+[data-theme=dark] .meteogram tbody td[data-threat="light"],
+[data-theme=dark] [data-flight-category="VFR"] { color: #7de6a4; }
+[data-theme=dark] .meteogram tbody td[data-threat="moderate"] { color: var(--caution); background: var(--caution-bg); }
+[data-theme=dark] .meteogram tbody td[data-threat="high"] { color: #ffaaa9; background: #51202b; }
+[data-theme=dark] [data-flight-category="LIFR"] { color: #e0a3ff; }
+[data-theme=dark] [data-flight-category="IFR"] { color: var(--danger); }
+[data-theme=dark] [data-flight-category="MVFR"] { color: #89c3ff; }
+[data-theme=dark] #map-key i { border-color: #fff5; }
+
+/* Keep the weather raster scales intact. Re-ink map vectors and their halos. */
+[data-theme=dark] :is(.centerline, .ruler-line, .profile-corridor, .wind-symbol, .track-vector, .flown-trail, .fuel-limit, .fuel-reserve) {
+  filter: drop-shadow(0 0 1px black) drop-shadow(0 0 1px black);
+}
+[data-theme=dark] :is(.centerline, .ruler-line, .profile-corridor) { stroke: var(--ink); }
+[data-theme=dark] .runway-number { text-shadow: -1px -1px black, 1px -1px black, -1px 1px black, 1px 1px black; }
+[data-theme=dark] .wind-symbol g { stroke: var(--ink); fill: var(--badge); }
+[data-theme=dark] .wind-symbol path[fill] { fill: var(--ink); }
+[data-theme=dark] .surface-wind .wind-symbol { filter: none; }
+[data-theme=dark] :is(.route-line, .route-fix, .active-leg, .upcoming-legs) { stroke: var(--route); }
+[data-theme=dark] .route-line { stroke-opacity: .52; }
+[data-theme=dark] .route-fix { fill: var(--route); fill-opacity: .52; }
+[data-theme=dark] .route-handle { border-color: var(--badge); }
+[data-theme=dark] .fuel-limit { stroke: var(--danger); }
+[data-theme=dark] .fuel-reserve { stroke: var(--teal); }
+[data-theme=dark] #fuel-key .empty-key::before { border-color: var(--danger); }
+[data-theme=dark] #fuel-key .in-reserve { color: var(--danger); }
+[data-theme=dark] #fuel-key span:not(.empty-key)::before { border-color: var(--teal); }
+[data-theme=dark] :is(.track-vector, .flown-trail, .profile-history, .profile-prediction) { stroke: #6cbcff; }
+[data-theme=dark] .profile-aircraft { fill: #6cbcff; stroke: var(--badge); }
+[data-theme=dark] .profile-cursor { fill: var(--ink); stroke: var(--badge); }
+[data-theme=dark] #profile-chart .region-text { stroke: var(--badge); }
+[data-theme=dark] .profile-terrain-key::before {
+  background: linear-gradient(to top, #438468 40%, #b59761 40% 65%, #cd7664 65%);
+}

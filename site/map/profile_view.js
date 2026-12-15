@@ -224,10 +224,10 @@ class ProfilePanel {
           $("profile-message").textContent) + " Use the arrow keys to inspect distances."});
     const defs = profileSvg("defs", {}, svg);
     const sky = profileSvg("linearGradient", {id: "profile-sky", x2: 0, y2: 1}, defs);
-    profileSvg("stop", {offset: 0, "stop-color": "#aad8f1"}, sky);
-    profileSvg("stop", {offset: 1, "stop-color": "#f2faff"}, sky);
+    profileSvg("stop", {offset: 0, "stop-color": "var(--sky-top, #aad8f1)"}, sky);
+    profileSvg("stop", {offset: 1, "stop-color": "var(--sky-bottom, #f2faff)"}, sky);
     const hatch = profileSvg("pattern", {id: "estimated", width: 6, height: 6, patternUnits: "userSpaceOnUse"}, defs);
-    profileSvg("path", {d: "M0,6L6,0", stroke: "#51412c", opacity: .32}, hatch);
+    profileSvg("path", {d: "M0,6L6,0", stroke: "var(--hatch, #51412c)", opacity: .32}, hatch);
     const box = {x: left, y: top, width: right - left, height: bottom - top};
     profileSvg("rect", {...box, fill: "url(#profile-sky)"}, svg);
     drawVerticalWeather(svg, {box, x, y, total, ceiling, legs: this.legs, profile,
@@ -236,7 +236,7 @@ class ProfilePanel {
     const label = (x, y, text, anchor = "end", cls = "") =>
       profileSvg("text", {x, y, "text-anchor": anchor, class: cls}, svg, text);
     const line = (x1, y1, x2, y2, extra) =>
-      profileSvg("line", {x1, y1, x2, y2, stroke: "#385769", ...extra}, svg);
+      profileSvg("line", {x1, y1, x2, y2, stroke: "var(--grid, #385769)", ...extra}, svg);
     const points = list => list.map(p => x(p.nm).toFixed(2) + "," + y(p.ft).toFixed(2)).join(" ");
 
     // Clip the sectional's elevation bands to the exact line that is used
@@ -253,16 +253,16 @@ class ProfilePanel {
     runs(p => p.ft !== null, (known, i, j) => {
       const x1 = x(samples[i].nm), x2 = x(samples[j - 1].nm);
       if (!known) {
-        profileSvg("rect", {...box, x: x1, width: x2 - x1, fill: "#dce2e6"}, svg);
+        profileSvg("rect", {...box, x: x1, width: x2 - x1, fill: "var(--no-data, #dce2e6)"}, svg);
         return;
       }
       const ridge = points(samples.slice(i, j));
       profileSvg("polygon", {points: x1 + "," + bottom + " " + ridge + " " + x2 + "," + bottom}, clip);
-      profileSvg("polyline", {points: ridge, stroke: "#73613f", "stroke-width": 1.8, fill: "none"}, svg);
+      profileSvg("polyline", {points: ridge, stroke: "var(--ridge, #73613f)", "stroke-width": 1.8, fill: "none"}, svg);
     });
     const land = profileSvg("g", {"clip-path": "url(#profile-land)"}, svg);
     for (const [ft, fill] of this.terrain?.meta.tints || []) {
-      if (ft < ceiling) profileSvg("rect", {...box, height: y(ft) - top, fill}, land);
+      if (ft < ceiling) profileSvg("rect", {...box, height: y(ft) - top, fill: `var(--terrain-${ft}, ${fill})`}, land);
     }
     runs(p => p.estimated, (estimated, i, j) => {
       if (estimated) profileSvg("rect", {...box, x: x(samples[i].nm),
@@ -303,11 +303,11 @@ class ProfilePanel {
     const visible = this.drawObstacles(svg, obstacles, x, y);
     if (profile) {
       const path = {points: points(profile.path), fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round"};
-      profileSvg("polyline", {...path, stroke: "white", "stroke-width": 5}, svg);
+      profileSvg("polyline", {...path, stroke: "var(--surface)", "stroke-width": 5}, svg);
       profileSvg("polyline", {...path, class: "profile-flight"}, svg);
       for (const nm of [profile.toc, profile.tod]) {
         if (nm > 0 && nm < total) profileSvg("circle", {cx: x(nm), cy: y(profile.altitude),
-          r: 3.2, fill: "white", stroke: ROUTE.color, "stroke-width": 2}, svg);
+          r: 3.2, fill: "var(--surface)", stroke: "var(--route)", "stroke-width": 2}, svg);
       }
       for (const hit of this.strikes) strikeSymbol(svg, x(hit.nm), y(hit.ft));
     }
@@ -351,8 +351,8 @@ class ProfilePanel {
       const cx = x(item.nm), cy = y(item.top_ft);
       const g = profileSvg("g", {class: "profile-obstacle"}, svg);
       profileSvg("title", {}, g, item.kind + " · " + intFormat.format(Math.round(item.top_ft)) + " ft MSL");
-      profileSvg("line", {x1: cx, x2: cx, y1: y(item.base_ft), y2: cy, stroke: "#283444", "stroke-width": 2}, g);
-      profileSvg("circle", {cx, cy, r: 2.6, stroke: "white", fill: "#283444"}, g);
+      profileSvg("line", {x1: cx, x2: cx, y1: y(item.base_ft), y2: cy, stroke: "var(--obstacle)", "stroke-width": 2}, g);
+      profileSvg("circle", {cx, cy, r: 2.6, stroke: "var(--surface)", fill: "var(--obstacle)"}, g);
     }
     return visible;
   }
@@ -382,7 +382,7 @@ class ProfilePanel {
 
   enableCursor(svg, {left, right, top, bottom, x, total, visible, station}) {
     let nm = 0;
-    const guide = profileSvg("line", {y1: top, y2: bottom, stroke: "#102546", visibility: "hidden"}, svg);
+    const guide = profileSvg("line", {y1: top, y2: bottom, stroke: "var(--ink)", visibility: "hidden"}, svg);
     const inspect = value => {
       nm = Math.max(0, Math.min(value, total));
       this.cursorStation = nm;

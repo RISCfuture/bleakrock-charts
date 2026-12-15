@@ -82,6 +82,8 @@ class AtlasAssetsTests(unittest.TestCase):
         )
         for layer in ("vfr", "ifr"):
             template = manifest["layers"][layer]["tiles"]
+            dark = manifest["layers"][layer]["darkTiles"]
+            self.assertNotEqual(template, dark)
             with pymupdf.open(self.root / map_assets.LAYERS[layer]) as source:
                 for zoom in range(3):
                     divisor = 1 << (2 - zoom)
@@ -94,6 +96,10 @@ class AtlasAssetsTests(unittest.TestCase):
                     stitched = Image.new("RGB", expected.size)
                     for x in range(math.ceil(pix.width / 256)):
                         for y in range(math.ceil(pix.height / 256)):
+                            with Image.open(
+                                self.output / dark.format(z=zoom, x=x, y=y)
+                            ) as night:
+                                self.assertEqual(night.size, (256, 256))
                             with Image.open(
                                 self.output / template.format(z=zoom, x=x, y=y)
                             ) as tile:
@@ -119,6 +125,10 @@ class AtlasAssetsTests(unittest.TestCase):
                 )
             with Image.open(self.output / plate["image"]) as image:
                 self.assertEqual(image.size, (240, 360))
+                self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+            with Image.open(self.output / plate["darkImage"]) as dark_image:
+                self.assertEqual(dark_image.size, (240, 360))
+                self.assertEqual(dark_image.getpixel((0, 0)), (0, 0, 0))
         self.assertFalse((self.output / "plates/1.pdf").exists())
         original_plate = (self.output / "plates/2.pdf").read_bytes()
         (self.output / "plates/obsolete.pdf").touch()

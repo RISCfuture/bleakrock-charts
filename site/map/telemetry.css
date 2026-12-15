@@ -2,7 +2,7 @@
 .ownship svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px #0c285591); }
 #instruments {
   display: flex; align-items: center; gap: 1rem; padding: .625rem clamp(.8rem, 1.8vw, 2rem);
-  background: var(--ink); color: white; box-shadow: 0 -2px 8px #10254622;
+  background: var(--badge); color: white; box-shadow: 0 -2px 8px #10254622;
   font-variant-numeric: tabular-nums; min-height: 72px;
 }
 #sim-state { flex: 1; display: grid; gap: .15rem; font-size: .91rem; }
@@ -30,7 +30,7 @@
 .sim-actions .icon-button { border: 1px solid #ffffff45; }
 .sim-actions .icon-button:hover:enabled { background: #ffffff20; }
 .sim-actions button:focus-visible { outline-color: #ffbc58; }
-#sim-connect { background: white; color: var(--ink); padding: .55rem 1rem; font-weight: 650; font-size: .9rem; }
+#sim-connect { background: var(--surface); color: var(--ink); padding: .55rem 1rem; font-weight: 650; font-size: .9rem; }
 #sim-connect:hover { background: var(--pale); }
 #sim-install { color: #dae7f2; font-size: .85rem; gap: .4rem; }
 #sim-install:hover { color: white; }

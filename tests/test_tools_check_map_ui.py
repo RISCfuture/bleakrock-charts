@@ -145,6 +145,54 @@ def test_airport_navaid_and_plate_clicks(fixture_site):
     check_map_ui.check(url, CHANNEL)
 
 
+def test_appearance_follows_system_and_persists_without_changing_links(fixture_site):
+    url, _ = fixture_site
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel=CHANNEL)
+        page = browser.new_page(color_scheme="dark")
+        page.goto(url + "airport/mtn/?chart=ifr")
+        picker = page.locator(".masthead .appearance select")
+        root = page.locator("html")
+        expect = playwright.expect
+        expect(picker).to_have_value("system")
+        expect(root).to_have_attribute("data-theme", "dark")
+        page.wait_for_selector('.leaflet-tile-loaded[src*="/ifr-dark/"]')
+        # Let Leaflet finish bringing the airport card inside the viewport.
+        page.wait_for_selector(".leaflet-popup.pinned")
+        page.wait_for_selector(".leaflet-pan-anim", state="detached")
+        pos = page.evaluate("[map.getCenter(), map.getZoom()]")
+        page.emulate_media(color_scheme="light")
+        page.wait_for_selector('.leaflet-tile-loaded[src*="/ifr/"]')
+        picker.select_option("dark")
+        page.wait_for_selector('.leaflet-tile-loaded[src*="/ifr-dark/"]')
+        assert page.evaluate("[map.getCenter(), map.getZoom()]") == pos
+        expect(page.locator(".leaflet-popup")).to_be_visible()
+        expect(page).to_have_url(url + "airport/mtn/?chart=ifr")
+
+        page.goto(url + "plate/23-1/")
+        page.wait_for_selector('.leaflet-tile-loaded[src*="/vfr-dark/"]')
+        page.wait_for_selector('#plate-image[src*="-dark.webp"]')
+        plate_picker = page.locator("#plate-dialog .appearance select")
+        expect(plate_picker).to_have_value("dark")
+        paper = page.locator(".plate-paper")
+        paper.evaluate("node => node.scrollTop = 120")
+        plate_picker.select_option("light")
+        page.wait_for_selector('#plate-image:not([src*="-dark.webp"])')
+        assert paper.evaluate("node => node.scrollTop") == 120
+        expect(page.locator("#plate-pdf")).to_have_attribute(
+            "href", url + "plate/23-1.pdf"
+        )
+        expect(page).to_have_url(url + "plate/23-1/")
+        page.emulate_media(color_scheme="dark")
+        expect(root).to_have_attribute("data-theme", "light")
+        page.reload()
+        expect(plate_picker).to_have_value("light")
+        plate_picker.select_option("system")
+        page.wait_for_selector('#plate-image[src*="-dark.webp"]')
+        expect(picker).to_have_value("system")
+        browser.close()
+
+
 def test_credit_links_follow_the_printed_plate_on_resize(fixture_site):
     url, _ = fixture_site
     with playwright.sync_playwright() as p:

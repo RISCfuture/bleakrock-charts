@@ -22,8 +22,8 @@
 .profile-red-key::before { background: #e51f33; }
 .profile-obstacle-key::before {
   content: ""; width: .65rem; height: .75rem;
-  background: radial-gradient(circle at 50% 25%, #283444 2.5px, transparent 3px),
-    linear-gradient(#283444, #283444) center bottom / 2px .58rem no-repeat;
+  background: radial-gradient(circle at 50% 25%, var(--obstacle) 2.5px, transparent 3px),
+    linear-gradient(var(--obstacle), var(--obstacle)) center bottom / 2px .58rem no-repeat;
 }
 .clearance-500 { stroke: #e51f33; }
 .clearance-1000 { stroke: #ffda00; }

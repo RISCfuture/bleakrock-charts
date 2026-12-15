@@ -157,9 +157,14 @@ async function recoverTiles(layer) {
   if (tiles === layer) showNotice("Some chart tiles could not load.");
 }
 
+function darkMode() {
+  return document.documentElement.dataset.theme === "dark";
+}
+
 function loadTiles() {
   if (tiles) tiles.remove();
-  const layer = L.tileLayer(atlasRoot + assets.layers[chart].tiles, {
+  const source = assets.layers[chart];
+  const layer = L.tileLayer(atlasRoot + (darkMode() && source.darkTiles || source.tiles), {
     bounds, tileSize: assets.tileSize, minZoom: -3, maxZoom: assets.maxZoom + 5,
     minNativeZoom: 0, maxNativeZoom: assets.maxZoom, noWrap: true, keepBuffer: 1
   });
@@ -263,6 +268,20 @@ function plateLink({url, label, box}) {
   return link;
 }
 
+function loadPlateImage(files) {
+  const image = $("plate-image");
+  const path = darkMode() && files.darkImage || files.image;
+  image.style.visibility = "hidden";
+  image.src = atlasRoot + path + "?v=" + encodeURIComponent(assets.edition);
+}
+
+window.addEventListener("themechange", () => {
+  if (tiles) loadTiles();
+  if (shownPlate && $("plate-dialog").open) {
+    loadPlateImage(assets.plates.find(item => item.page === shownPlate.page));
+  }
+});
+
 function showPlate(index) {
   const plate = plateAirport.plates.find((item) => item.index === index);
   const files = assets.plates.find((item) => item.page === plate.page);
@@ -282,11 +301,17 @@ function showPlate(index) {
   image.onload = () => {
     $("plate-status").textContent = "";
     image.hidden = false;
+    image.style.visibility = "";
     $("plate-links").replaceChildren(...(files.links || []).map(plateLink));
     drawPlateAircraft();
   };
-  image.onerror = () => { $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate."; };
-  image.src = atlasRoot + files.image + "?v=" + encodeURIComponent(assets.edition);
+  image.onerror = () => {
+    image.hidden = true;
+    $("plate-links").replaceChildren();
+    drawPlateAircraft();
+    $("plate-status").textContent = "Preview unavailable. Open the PDF to read this plate.";
+  };
+  loadPlateImage(files);
   image.closest(".plate-paper").scrollTop = 0;
   if (!dialog.open) dialog.showModal();
   shownPlate = plate;

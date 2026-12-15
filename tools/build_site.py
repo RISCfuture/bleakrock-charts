@@ -103,10 +103,18 @@ def atlas_template(filename):
         symbols.append(f'<symbol id="i-{name}" viewBox="0 0 24 24">{shapes}</symbol>')
     return (
         page.replace("__LUCIDE_LICENSE__", f"<!-- {license_text.strip()} -->")
+        .replace("__THEME__", (SITE / "theme.js").read_text(encoding="utf-8"))
+        .replace(
+            "__APPEARANCE__", (SITE / "appearance.html").read_text(encoding="utf-8")
+        )
         .replace("__LUCIDE_SYMBOLS__", "\n".join(symbols))
         .replace("__MARK__", image(MARK.read_text(encoding="utf-8")))
         .replace("__FAVICON__", image(app_icon()))
         .replace("__SELECT_CHEVRON__", image(icons["chevron-down"]))
+        .replace(
+            "__DARK_CHEVRON__",
+            image(icons["chevron-down"].replace("currentColor", "#e6eef8")),
+        )
     )
 
 
@@ -163,7 +171,10 @@ def write_frontend(output, repository, index):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository, flags=re.ASCII):
         raise ValueError("Use OWNER/REPOSITORY for --repository")
     shutil.copytree(
-        SITE, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.html")
+        SITE,
+        output,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("index.html", "appearance.html", "theme.js"),
     )
     # A local review may use a fresh sectional with the previous released
     # terminal book. The routed HTML and the downloaded index must agree.
@@ -194,6 +205,7 @@ def write_frontend(output, repository, index):
         "manifest.json",
         "apple-touch-icon.png",
         "style.css",
+        "theme.css",
         "navdata.js",
         "routes.js",
         "weather.js",

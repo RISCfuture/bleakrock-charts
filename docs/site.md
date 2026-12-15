@@ -4,6 +4,12 @@ The [Bleakrock map](https://riscfuture.github.io/bleakrock-charts/) displays the
 
 Airport cards have four tabs. **Info** lists field data, runways and remarks. **Weather** uses an imported save. **Nearby** lists reporting points and published minimum sector altitudes. Under **Plates**, select a chart number or title to open its viewer. Only airports with published procedures have plates.
 
+## Appearance
+
+Use the sun and moon control beside **Download chart pack** or in the plate viewer. **System** follows the device, including automatic changes at sunset. **Light** and **Dark** override it. Your choice applies to open tabs at the same address and stays in this browser. The public site and the PC’s tablet server have separate preferences. Shared links use the recipient’s preference.
+
+Switching appearance keeps the map position, flight plan and scroll position on the open plate. The night sectional uses green lowlands, warm high terrain, cyan VORs and magenta airports. The night enroute chart uses white Victor airways, tan LF/MF routes and green instrument airports. Plates use white ink on black with deep blue water and stepped brown relief. **Open PDF**, individual PDF links and the pilot pack always use the original light charts.
+
 ## Add the atlas as an app
 
 **iPhone and iPad.** Open the [public atlas](https://riscfuture.github.io/bleakrock-charts/) in Safari for ordinary planning. For live instruments on a second device, open the address from the gaming PC’s **F7** panel instead. In Safari, choose **Share → Add to Home Screen**, leave **Open as Web App** enabled if offered, and tap **Add**. [Apple’s iPad guide](https://support.apple.com/guide/ipad/open-as-web-app-ipad8f1f7a29/ipados) shows the steps.
@@ -262,6 +268,14 @@ The small file [features.json](../site/map/features.json) registers each facilit
 4. Inspect airport and radio hit targets on both layers and open the new or revised plates. Commit the feature index with the edition. Pages generates the tiles and individual plates during deployment.
 
 For the browser interface, edit [the map frontend](../site/map/). For tile density, image encoding and plate export, edit [the asset builder](../tools/map_assets.py).
+
+### Night rendering
+
+[The night renderer](../tools/night_charts.py) works on the generated PDF streams in memory after the original assets have been extracted. It maps vector inks, backing colors and multiply blends separately from the embedded terrain and coastline rasters. Both themes use identical chart frames, tile coordinates and plate link rectangles. The manifest pairs `tiles` with `darkTiles` and `image` with `darkImage`. The browser fetches just the selected style. The offline bundle includes both.
+
+The plate treatment follows [Jeppesen’s day and night guidance](https://support.jeppesen.com/jeppdox/lib/view_attachment.php?id=863_zYDO8ZGZw9ibvlGdhNWasBHchxnZkBnLlRWa1dkclNXVfFjLw4SMfNHbvJHdu92Qk5WdvJ3R#page=29) and [night chart examples](https://forum.navigraph.com/t/cyyt-tigor-3-arrival-chart-overlay-upside-down/11901). The secondary colors are visual approximations. The VFR and IFR palettes are original to this atlas.
+
+When changing the chart generator’s colors, check the PDF drawing commands and terrain palettes in the renderer. Keep the profile elevation colors in [theme.css](../site/map/theme.css) in sync. Run `python -m pytest tests/test_night_charts.py tests/test_map_assets.py` and inspect composite charts at several zoom levels. The tests check the nominal colors before shading and antialiasing, targeting [4.5:1 for text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [3:1 for key lines](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
 
 ## Deploy
 

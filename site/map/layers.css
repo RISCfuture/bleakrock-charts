@@ -1,5 +1,5 @@
 .chart-tools .icon-button { position: relative; width: 46px; }
-.chart-tools :is([aria-expanded=true], [aria-pressed=true].icon-button):enabled { color: white; background: var(--ink); border-color: var(--ink); }
+.chart-tools :is([aria-expanded=true], [aria-pressed=true].icon-button):enabled { color: var(--on-active); background: var(--active); border-color: var(--active); }
 .chart-tools .enabled::after { content: ""; position: absolute; height: 3px; bottom: 4px; left: 24%; width: 52%; border-radius: 2px; background: #1aaba3; }
 #wx-panel, #layer-key, #ruler-panel { position: absolute; left: 16px; font-size: .875rem; }
 #wx-panel, #ruler-panel { z-index: 4; top: 68px; width: min(320px, 100% - 32px); }
@@ -19,15 +19,15 @@
 #wx-options fieldset { margin: .8rem 0 0; padding: .5rem 0 0; border: 0; min-width: 0; border-top: 1px solid var(--faint); }
 #wx-options label { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 40px; font-weight: 550; }
 #wx-options .wx-check { cursor: pointer; justify-content: flex-start; gap: .6rem; min-height: 34px; }
-#wx-options label:has(:disabled) { color: #606f7e; cursor: default; }
+#wx-options label:has(:disabled) { color: var(--muted); cursor: default; }
 #wx-options select, #wx-opacity { width: 58%; min-width: 0; font-size: .85rem; font-weight: 500; }
 #wx-options select { padding-block: .33rem; padding-left: .56rem; height: 34px; border-radius: 4px; border: 1px solid var(--rule); }
 #wx-options input, #profile-options input { accent-color: var(--teal); margin: 0; }
 #wx-options input[type=checkbox], #profile-options input { width: 16px; height: 16px; cursor: inherit; }
-#wx-options :disabled { background-color: #f5f7f8; }
+#wx-options :disabled { background-color: var(--stripe); }
 #profile-options { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; margin-top: .45rem; font-size: .83rem; }
 #profile-options label { display: inline-flex; align-items: center; gap: .4rem; min-height: 30px; cursor: pointer; font-weight: 550; }
-#profile-options label:has(:disabled) { color: #606f7e; cursor: default; }
+#profile-options label:has(:disabled) { color: var(--muted); cursor: default; }
 #profile-sources { margin-left: auto; font-size: inherit; }
 #profile-sources .text-link { font-size: inherit; }
 #layer-key { bottom: 16px; max-width: min(395px, 100% - 88px); z-index: 1; font-size: .78rem; line-height: 1.5; }
@@ -46,7 +46,7 @@
 .centerline { filter: drop-shadow(0 0 1px white); }
 .ruler-line { filter: drop-shadow(0 0 1.4px white) drop-shadow(0 0 1px white); }
 .runway-number { text-align: center; line-height: 16px; color: var(--ink); font-size: 12px; font-weight: 750; text-shadow: -1px -1px white, 1px -1px white, -1px 1px white, 1px 1px white; }
-.wx-label { width: max-content; position: relative; white-space: nowrap; display: inline-flex; gap: .35em; align-items: center; border-radius: 4px; border: 1px solid white; padding: .1rem .33rem; font-size: 12px; font-weight: 700; color: white; background: var(--ink); box-shadow: 0 1px 4px #12294765; }
+.wx-label { width: max-content; position: relative; white-space: nowrap; display: inline-flex; gap: .35em; align-items: center; border-radius: 4px; border: 1px solid white; padding: .1rem .33rem; font-size: 12px; font-weight: 700; color: white; background: var(--badge); box-shadow: 0 1px 4px #12294765; }
 .wx-label:hover { outline: solid 2px var(--ink); }
 .wx-label small { font-size: .85em; font-weight: 550; }
 #ruler-panel { padding: .42rem .45rem .42rem .85rem; }
@@ -54,7 +54,7 @@
 #map.measuring { cursor: crosshair !important; }
 #map.measuring :is(.wx-marker,.wx-label,.route-handle) { pointer-events: none; }
 #map.measuring .route-handle { display: none; }
-.ruler-point { display: grid; place-items: center; border: 2px solid white; background: var(--ink); border-radius: 50%; color: white; font: 700 12px/1 "Segoe UI",sans-serif; box-shadow: var(--shadow); }
+.ruler-point { display: grid; place-items: center; border: 2px solid white; background: var(--badge); border-radius: 50%; color: white; font: 700 12px/1 "Segoe UI",sans-serif; box-shadow: var(--shadow); }
 @media(max-width: 620px) {
   #wx-panel, #layer-key, #ruler-panel { left: 10px; }
   #wx-panel, #ruler-panel { top: 61px; width: min(320px, 100% - 20px); }

@@ -27,15 +27,15 @@
   padding: .23rem 0; text-align: center; white-space: pre-line; border-bottom: 1px solid var(--faint);
 }
 .meteogram th:first-child {
-  position: sticky; left: 0; text-align: left; background: white; width: 4rem; border-right: 1px solid var(--faint);
+  position: sticky; left: 0; text-align: left; background: var(--surface); width: 4rem; border-right: 1px solid var(--faint);
 }
 .meteogram thead th { border-top: 1px solid var(--faint); }
 .meteogram .tomorrow { background: #dce9f3; }
-.meteogram tbody td:nth-child(even) { background: #f6f9fb; }
+.meteogram tbody td:nth-child(even) { background: var(--stripe); }
 .meteogram .baseC { color: #b34118; font-weight: 650; }
 .meteogram .dewC { color: #117478; font-weight: 650; }
 .meteogram td:is([data-flight-category], [data-threat]) { font-weight: 700; }
-.meteogram .forecast-category td[data-flight-category] { background: color-mix(in srgb, currentColor 10%, white); }
+.meteogram .forecast-category td[data-flight-category] { background: color-mix(in srgb, currentColor 10%, var(--surface)); }
 .meteogram tbody td[data-threat="light"] { color: #177344; }
 .meteogram tbody td[data-threat="moderate"] { color: #854700; background: #fff1cd; }
 .meteogram tbody td[data-threat="high"] { color: #a81920; background: #ffe5e5; }
@@ -43,9 +43,9 @@
 .meteogram-plot svg { display: block; width: 100%; height: 44px; }
 
 #search-service { flex: none; margin: -.3rem 1rem .85rem; font-size: .9rem; }
-#search-service:disabled { color: var(--body); background: #f4f6f7; cursor: default; }
+#search-service:disabled { color: var(--body); background: var(--stripe); cursor: default; }
 .feature .best-headwind {
-  color: white; background: var(--teal); border-radius: 2px; text-align: center;
+  color: var(--on-active); background: var(--teal); border-radius: 2px; text-align: center;
   box-shadow: 0 0 0 2px var(--teal);
 }
 [data-flight-category="LIFR"] { color: #782092; }
